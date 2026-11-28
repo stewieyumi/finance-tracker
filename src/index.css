@@ -360,3 +360,10 @@ input::-webkit-inner-spin-button {
   .wallet-card-stack { scroll-behavior: auto; scroll-snap-type: none; }
   .wallet-card-stack .wallet-account-card { transform: none; will-change: auto; }
 }
+
+/* Small editable text triggers automatic focus zoom on iOS. Keep touch fields readable. */
+@media (max-width: 639px), (pointer: coarse) {
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]), select, textarea):not(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, .text-9xl) {
+    font-size: max(16px, 1em);
+  }
+}
