@@ -334,3 +334,36 @@ input::-webkit-inner-spin-button {
 .google-sign-in-frame iframe {
   color-scheme: only light;
 }
+
+/* Keep wallet controls and totals outside the mobile card scroller. */
+@media (max-width: 639px) {
+  .wallet-card-stack {
+    height: var(--wallet-stack-height, auto);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    align-content: start;
+    grid-auto-rows: max-content;
+    padding: 12px;
+    scroll-padding-block: 12px;
+    scroll-snap-type: y proximity;
+    perspective: 1100px;
+  }
+  .wallet-card-stack .wallet-account-card {
+    scroll-snap-align: start;
+    transform: rotateX(var(--wallet-roll, 0deg));
+    transform-origin: center;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+}
+@media (max-width: 639px) and (prefers-reduced-motion: reduce) {
+  .wallet-card-stack { scroll-behavior: auto; scroll-snap-type: none; }
+  .wallet-card-stack .wallet-account-card { transform: none; will-change: auto; }
+}
+
+/* Small editable text triggers automatic focus zoom on iOS. Keep touch fields readable. */
+@media (max-width: 639px), (pointer: coarse) {
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]), select, textarea):not(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, .text-9xl) {
+    font-size: max(16px, 1em);
+  }
+}

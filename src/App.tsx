@@ -189,6 +189,14 @@ function safeLoadAll(sub: string | null = getFinanceSubject()): UnifiedFinanceDa
 
 export default function App() {
   const { updateAvailable } = useAppUpdate();
+  const [compactMonthLabels, setCompactMonthLabels] = useState(() => Boolean(window.matchMedia?.("(max-width: 639px)")?.matches));
+  React.useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 639px)");
+    if (!query) return;
+    const changed = () => setCompactMonthLabels(query.matches);
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, []);
   const appInstall = useAppInstall();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [incomeReminderToast, setIncomeReminderToast] = useState<{ owner: string; notification: AppNotification } | null>(null);
@@ -1179,8 +1187,8 @@ const copySummaryToClipboard = async () => {
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 sm:flex sm:flex-wrap sm:gap-2">
             <div className="flex min-w-0 items-center gap-1 bg-surface-elevated border border-inverse/[0.08] px-2 py-1.5 rounded-xl text-[10px] shadow-md min-[375px]:text-[11px] sm:gap-1.5 sm:px-3 sm:text-xs">
               <Calendar size={13} className="shrink-0 text-blue-400 cursor-pointer" onClick={() => setShowDatePickerModal(true)} />
-              <select value={selectedMonth} onChange={(e) => { if (e.target.value === "CUSTOM_DATE_JUMP") setShowDatePickerModal(true); else setSelectedMonth(e.target.value); }} className="min-w-0 w-full bg-transparent text-strong font-semibold outline-none cursor-pointer sm:w-auto">
-                {dropdownMonths.map(m => <option key={m} value={m} className="bg-surface-modal">{m}</option>)}
+              <select aria-label="Reporting month" title={selectedMonth} value={selectedMonth} onChange={(e) => { if (e.target.value === "CUSTOM_DATE_JUMP") setShowDatePickerModal(true); else setSelectedMonth(e.target.value); }} className="min-w-0 w-full bg-transparent text-strong font-semibold outline-none cursor-pointer sm:w-auto">
+                {dropdownMonths.map(m => <option key={m} value={m} className="bg-surface-modal">{compactMonthLabels ? m.replace(/^([A-Za-z]{3})[A-Za-z]*/, "$1") : m}</option>)}
                 <option disabled>──────────</option>
                 <option value="CUSTOM_DATE_JUMP" className="bg-surface-modal font-semibold text-blue-400">Select Month...</option>
               </select>

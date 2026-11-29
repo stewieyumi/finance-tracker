@@ -28,6 +28,7 @@ for (const width of [320, 360, 375, 390, 430, 568, 768, 1024, 1280, 1920]) for (
       else expect(heading!.y + heading!.height).toBeLessThanOrEqual(boxes[0].y);
       const monthControl = page.getByRole("combobox").first();
       const month = await monthControl.boundingBox();
+      if (width < 640) expect(await monthControl.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
       if (width < 640) expect(await monthControl.evaluate(el => {
         const select = el as HTMLSelectElement;
         const context = document.createElement("canvas").getContext("2d")!;
@@ -83,16 +84,21 @@ test("narrow month labels fit wider fonts", async ({ page, isolatedApp }, info) 
   for (const family of ["Arial", "Verdana", "sans-serif", "system-ui"]) {
     await month.evaluate((el, family) => {
       (el as HTMLElement).style.fontFamily = family;
-      (el as HTMLElement).style.fontSize = "12px";
+      (el as HTMLElement).style.fontSize = "16px";
     }, family);
     expect(await month.evaluate(el => {
       const select = el as HTMLSelectElement;
       const context = document.createElement("canvas").getContext("2d")!;
       context.font = getComputedStyle(select).font;
       return context.measureText(select.selectedOptions[0].text).width + 16 <= select.clientWidth;
-    }), `Month label fits ${family} at 12px`).toBe(true);
+    }), `Month label fits ${family} at 16px`).toBe(true);
     for (const name of ["Runway", "Yearly"]) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await page.screenshot({ path: info.outputPath("narrow-header-wider-fonts.png") });
+  await expect(month).toHaveValue("September 2026");
+  await expect(month.locator("option:checked")).toHaveText("Sep 2026");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(month.locator("option:checked")).toHaveText("September 2026");
+  await expect(month).toHaveValue("September 2026");
   expect(await storedData(page)).toEqual(before);
 });
