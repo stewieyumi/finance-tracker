@@ -369,4 +369,13 @@ export type FinanceTransitionCommitter = <T extends { ok: boolean; data: Unified
 ) => T;
 
 export type WalletMutationOutcome = { ok: true } | { ok: false; error: string };
-export type WalletMutationHandler = (walletId: string, amount: number) => WalletMutationOutcome | void;
+export interface WalletIncrementOptions {
+  title?: string;
+  date?: string;
+}
+
+export type WalletMutationHandler = (
+  walletId: string,
+  amount: number,
+  options?: WalletIncrementOptions
+) => WalletMutationOutcome | void;

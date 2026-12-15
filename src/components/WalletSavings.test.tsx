@@ -46,4 +46,17 @@ describe('wallet Savings controls', () => {
     expect(screen.getByRole('dialog', { name: 'Savings' })).toBeVisible();
     expect(current.settings?.walletSavings).toBeUndefined();
   });
+
+  it('supports custom Add Money with note in the wallet modal without mutating via commit', () => {
+    const commit = vi.fn(() => ({ ok: true as const }));
+    const increment = vi.fn(() => ({ ok: true as const }));
+    render(<WalletGrid wallets={{ main: 1000 }} customWallets={[{ id: 'main', label: 'MariBank' }]} onCommit={commit} onIncrement={increment} />);
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Add Money' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Amount to add' }), { target: { value: '750.5' } });
+    fireEvent.change(screen.getByLabelText('Note / source (optional)'), { target: { value: 'Client bonus' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Money' }));
+    expect(increment).toHaveBeenCalledWith('main', 750.5, { title: 'Client bonus' });
+    expect(commit).not.toHaveBeenCalled();
+  });
 });

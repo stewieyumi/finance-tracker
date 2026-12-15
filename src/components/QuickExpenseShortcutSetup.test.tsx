@@ -94,3 +94,16 @@ it("offers mobile-data troubleshooting without sending or retrying an expense", 
   expect(screen.getByRole("link", { name: "Apple’s mobile data instructions" })).toHaveAttribute("href", "https://support.apple.com/guide/iphone/view-or-change-cellular-data-settings-iph3dd5f213/ios");
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("refreshes connected wallets and renews expiry without rotating or showing a new key", async () => {
+  const refreshed = { ...active, walletId: "cash", walletLabel: "Cash", walletSelection: "each-run", expiresAt: Date.now() + 172800000 };
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(active))).mockResolvedValueOnce(new Response(JSON.stringify(refreshed)));
+  render(<QuickExpenseShortcutSetup globalData={data} />);
+  fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
+  await screen.findByRole("button", { name: "Refresh wallets & renew" });
+  fireEvent.change(screen.getByLabelText("Preferred shortcut wallet"), { target: { value: "cash" } });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh wallets & renew" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("existing Apple Shortcut key still works");
+  expect(vi.mocked(fetch).mock.calls[1][1]?.body).toBe(JSON.stringify({ action: "refresh", walletId: "cash", walletSelection: "each-run" }));
+  expect(screen.queryByLabelText("Private shortcut key")).not.toBeInTheDocument();
+});

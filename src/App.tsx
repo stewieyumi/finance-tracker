@@ -1339,6 +1339,7 @@ const copySummaryToClipboard = async () => {
             onOpenAnalytics={(tab = "overview") => setShowAnalyticsModal(tab)}
             onOpenYearlyModal={() => setShowYearlyModal(true)}
             onOpenLedger={() => setShowTransactionHistoryModal(true)}
+            onTransfer={() => openLedger("transfer")}
             activeBills={activeBills}
           />
         )}

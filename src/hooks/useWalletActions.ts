@@ -1,6 +1,13 @@
 import { applyWalletSavings } from "../utils/walletSavings";
 import { parseWalletBalance, validateActiveWalletAssignment } from "../utils/financeHelpers";
-import type { UnifiedFinanceData, FinanceTransitionCommitter, WalletMutationOutcome } from "../types/finance";
+import { isValidDateKey } from "../utils/dateHelpers";
+import { generateId } from "../utils/idHelpers";
+import type { UnifiedFinanceData, FinanceTransitionCommitter, WalletMutationOutcome, WalletIncrementOptions, ManualTransaction } from "../types/finance";
+
+function todayDateKey(now: number): string {
+  const date = new Date(now);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 interface UseWalletActionsParams {
   setGlobalData?: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
@@ -43,7 +50,7 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
     });
   };
 
-  const incrementWallet = (key: string, addAmount: number): WalletMutationOutcome | void => {
+  const incrementWallet = (key: string, addAmount: number, options?: WalletIncrementOptions): WalletMutationOutcome | void => {
     const now = Date.now();
     return execute(prev => {
       const validation = validateActiveWalletAssignment(key, prev.settings, prev.wallets);
@@ -59,9 +66,32 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
       if (!Number.isSafeInteger(finalCents)) {
         return { ok: false, error: "The new wallet balance would be out of range.", data: prev };
       }
+      const title = typeof options?.title === "string" && options.title.trim()
+        ? options.title.trim().slice(0, 120)
+        : "Quick Add Money";
+      const date = isValidDateKey(options?.date) ? options!.date! : todayDateKey(now);
+      const historyEntry: ManualTransaction = {
+        id: generateId("mt_inc"),
+        title,
+        amount: addedCents / 100,
+        type: "income",
+        wallet: key,
+        category: "Income",
+        date,
+        createdAt: now,
+        postingMode: "wallet",
+      };
       return {
         ok: true,
-        data: { ...prev, wallets: { ...prev.wallets, [key]: finalCents / 100 }, updatedAt: now },
+        data: {
+          ...prev,
+          wallets: { ...prev.wallets, [key]: finalCents / 100 },
+          library: {
+            ...prev.library,
+            manualTransactions: [historyEntry, ...(prev.library.manualTransactions ?? [])],
+          },
+          updatedAt: now,
+        },
       };
     });
   };
