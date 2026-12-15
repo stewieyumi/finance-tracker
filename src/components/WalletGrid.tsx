@@ -39,9 +39,10 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       stack.style.removeProperty("--wallet-stack-height");
       stack.style.removeProperty("--wallet-track-height");
       stack.style.removeProperty("--wallet-card-height");
+      stack.style.removeProperty("--wallet-stage-top");
       cards.forEach(card => {
         card.style.removeProperty("--wallet-roll"); card.style.removeProperty("--wallet-card-top"); card.style.removeProperty("--wallet-card-blur");
-        card.style.removeProperty("opacity"); card.style.removeProperty("visibility"); card.style.removeProperty("z-index");
+        card.style.removeProperty("opacity"); card.style.removeProperty("visibility"); card.style.removeProperty("z-index"); card.style.removeProperty("pointer-events");
         card.inert = false; card.removeAttribute("aria-hidden");
       });
     };
@@ -62,6 +63,9 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       }
       stack.dataset.rollingStack = "true";
       setStackReady(true);
+      const maxScroll = (cards.length - 1) * WALLET_SCROLL_STEP;
+      const stageTop = Math.max(0, Math.min(maxScroll, stack.scrollTop));
+      stack.style.setProperty("--wallet-stage-top", `${stageTop}px`);
       const position = Math.max(0, Math.min(cards.length - 1, stack.scrollTop / WALLET_SCROLL_STEP));
       const selected = Math.round(position);
       const settled = reduced.matches || Math.abs(position - selected) * WALLET_SCROLL_STEP < 2;
@@ -71,6 +75,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
         const distance = index - progress;
         const offset = Math.max(-1, Math.min(1, distance));
         const opacity = Math.max(0, Math.min(1, 1.5 - Math.abs(distance)));
+        const interactive = index === selected && settled;
         card.style.setProperty("--wallet-card-top", `${20 + WALLET_PEEK - offset * WALLET_PEEK}px`);
         // Integer stops are flat. Cards gently roll only while moving between stops.
         const turn = reduced.matches ? 0 : -Math.sin(Math.PI * Math.min(1, Math.abs(distance))) * 18;
@@ -79,9 +84,10 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
         card.style.opacity = String(opacity);
         card.style.visibility = opacity > 0 ? "visible" : "hidden";
         card.style.zIndex = String(index === selected ? cards.length + 1 : cards.length - Math.abs(index - selected));
+        card.style.pointerEvents = interactive ? "auto" : "none";
         // A moving card cannot take focus and interrupt native scrolling.
-        card.inert = index !== selected || !settled;
-        card.setAttribute("aria-hidden", String(index !== selected || !settled));
+        card.inert = !interactive;
+        card.setAttribute("aria-hidden", String(!interactive));
       });
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };

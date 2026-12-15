@@ -1102,13 +1102,13 @@ const copySummaryToClipboard = async () => {
       )}
 
       {toastMessage && (
-        <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex items-center gap-2 bg-surface-high sm:inset-x-auto sm:bottom-auto sm:right-6 sm:top-12 text-strong text-xs px-4 py-2.5 rounded-xl border border-inverse/10 shadow-2xl animate-fade-in">
+        <div className="pointer-events-none fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex items-center gap-2 bg-surface-high sm:inset-x-auto sm:bottom-auto sm:right-6 sm:top-12 text-strong text-xs px-4 py-2.5 rounded-xl border border-inverse/10 shadow-2xl animate-fade-in">
           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
           {toastAction && (toastAction === undoPayment || toastAction === redoPayment) && (
             <button
               onClick={() => runPaymentAction(toastAction)}
-              className="ml-1 px-2 py-0.5 rounded-lg chip-blue hover:brightness-95 font-semibold transition"
+              className="pointer-events-auto ml-1 px-2 py-0.5 rounded-lg chip-blue hover:brightness-95 font-semibold transition"
             >
               {toastAction.label}
             </button>
