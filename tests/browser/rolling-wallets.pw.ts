@@ -1,5 +1,5 @@
 import { test, expect, navigate, returningData, storedData } from './fixtures';
-for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the front card whole, next above and previous below in ${theme}`, async ({ page, isolatedApp, browserName }, info) => {
+for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the front card whole, previous peeking left and next peeking right in ${theme}`, async ({ page, isolatedApp, browserName }, info) => {
   const data = returningData(); data.settings!.theme = theme;
   data.settings!.customWallets = Array.from({ length: 6 }, (_, index) => ({ id: index ? `bank-${index}` : 'main', label: index ? `Savings bank ${index}` : 'Everyday bank with a longer name' }));
   data.wallets = Object.fromEntries(data.settings!.customWallets.map(wallet => [wallet.id, 1000]));
@@ -27,9 +27,10 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
   if (mobile) {
     await expect(stack).toHaveAttribute('data-rolling-stack', 'true');
     await stack.scrollIntoViewIfNeeded();
-    await expect.poll(() => stack.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect.poll(() => stack.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    expect(await stack.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
     for (let index = 0; index < 6; index++) {
-      await stack.evaluate((element, index) => { element.scrollTop = index * 200; }, index);
+      await stack.evaluate((element, index) => { element.scrollLeft = index * 200; }, index);
       selected = cards.nth(index);
       await expect(selected).toHaveAttribute('aria-hidden', 'false');
       await expect(selected).toHaveCSS('filter', 'blur(0px)');
@@ -37,21 +38,23 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
       await checkFrame();
       if (index > 0 && index < 5) {
         const front = (await selected.boundingBox())!;
-        expect((await cards.nth(index + 1).boundingBox())!.y).toBeLessThan(front.y);
-        expect((await cards.nth(index - 1).boundingBox())!.y).toBeGreaterThan(front.y);
+        const prev = (await cards.nth(index - 1).boundingBox())!;
+        const next = (await cards.nth(index + 1).boundingBox())!;
+        expect(prev.x).toBeLessThan(front.x);
+        expect(next.x + next.width).toBeGreaterThan(front.x + front.width);
         expect(await cards.nth(index + 1).evaluate(element => element.hasAttribute("inert"))).toBe(true);
         expect(await cards.nth(index - 1).evaluate(element => parseFloat(getComputedStyle(element).filter.slice(5)))).toBeGreaterThan(0);
       }
     }
-    await stack.evaluate(element => { element.scrollTop = 200; });
+    await stack.evaluate(element => { element.scrollLeft = 200; });
     await expect(cards.nth(1)).toHaveAttribute('aria-hidden', 'false');
     const wheelBox = (await stack.boundingBox())!;
     await page.mouse.move(wheelBox.x + wheelBox.width / 2, wheelBox.y + Math.min(wheelBox.height / 2, 180));
     // Playwright cannot send wheel input to mobile WebKit; use the real browse control there.
     if (browserName === 'webkit') await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
-    else await page.mouse.wheel(0, 200);
+    else await page.mouse.wheel(200, 0);
     await expect(cards.nth(2)).toHaveAttribute('aria-hidden', 'false');
-    await stack.evaluate(element => { element.style.scrollSnapType = 'none'; element.scrollTop = 260; });
+    await stack.evaluate(element => { element.style.scrollSnapType = 'none'; element.scrollLeft = 260; });
     await expect.poll(() => cards.nth(1).evaluate(element => getComputedStyle(element).transform.startsWith('matrix3d'))).toBe(true);
     await checkFrame();
     await page.emulateMedia({ reducedMotion: 'reduce' });

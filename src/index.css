@@ -335,16 +335,18 @@ input::-webkit-inner-spin-button {
   color-scheme: only light;
 }
 
-/* Desktop keeps the grid; phones use one outlined, scroll-driven wallet deck. */
+/* Desktop keeps the grid; phones use one outlined, horizontal swipe wallet deck. */
 .wallet-stack-track, .wallet-stack-stage { display: contents; }
 .wallet-stack-stop { display: none; }
 @media (max-width: 639px) {
   .wallet-card-stack[data-rolling-stack="true"] {
     display: block;
     height: var(--wallet-stack-height);
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    scroll-snap-type: y proximity;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    touch-action: pan-x pan-y;
     scrollbar-width: none;
     border: 1px solid var(--material-edge);
     border-radius: 24px;
@@ -354,33 +356,36 @@ input::-webkit-inner-spin-button {
   [data-rolling-stack="true"] .wallet-stack-track {
     display: block;
     position: relative;
-    height: var(--wallet-track-height);
+    width: var(--wallet-track-width);
+    height: 100%;
     overflow: hidden;
   }
   [data-rolling-stack="true"] .wallet-stack-stage {
     display: block;
     position: absolute;
-    inset-inline: 0;
-    top: var(--wallet-stage-top, 0px);
-    height: var(--wallet-stack-height);
+    inset-block: 0;
+    left: var(--wallet-stage-left, 0px);
+    width: var(--wallet-stage-width, 100%);
+    height: 100%;
     perspective: 1100px;
-    perspective-origin: center top;
+    perspective-origin: center center;
     isolation: isolate;
   }
   [data-rolling-stack="true"] .wallet-stack-stop {
     display: block;
     position: absolute;
+    top: 0;
     width: 1px;
     height: 1px;
     scroll-snap-align: start;
   }
   [data-rolling-stack="true"] .wallet-account-card {
     position: absolute;
-    inset-inline: 20px;
-    top: var(--wallet-card-top, 20px);
+    inset-inline: 26px;
+    top: 18px;
     min-height: var(--wallet-card-height);
     filter: blur(var(--wallet-card-blur, 0px));
-    transform: rotateX(var(--wallet-roll, 0deg));
+    transform: translateX(var(--wallet-card-x, 0px)) scale(var(--wallet-card-scale, 1)) rotateY(var(--wallet-roll, 0deg));
     transform-origin: center;
     backface-visibility: hidden;
     will-change: transform, opacity;
