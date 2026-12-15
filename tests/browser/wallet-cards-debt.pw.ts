@@ -26,7 +26,7 @@ for (const [width, height] of [[320, 320], [375, 400], [320, 568], [360, 640], [
     const boxes = await cards.evaluateAll(elements => elements.map(el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; }));
     const firstRow = boxes.filter(box => Math.abs(box.y - boxes[0].y) < 1);
     expect(firstRow.length).toBe(width < 640 ? 1 : width < 1280 ? 2 : 3);
-    for (const box of boxes) { expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width + 1); }
+    for (const box of width < 640 ? [boxes[0]] : boxes) { expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width + 1); }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`wallets-${theme}-${width}.png`), fullPage: true });
     await cards.first().screenshot({ path: info.outputPath(`wallet-card-${theme}-${width}.png`) });

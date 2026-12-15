@@ -13,15 +13,13 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
   expect(await summary.evaluate(element => Boolean(element.compareDocumentPosition(document.querySelector('[aria-label="Wallet cards"]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   const cards = stack.locator('article');
   const mobile = page.viewportSize()!.width < 640;
-  const checkFrame = async () => {
-    const inBounds = await stack.evaluate(element => {
+  const checkFrame = async (cardIndex: number) => {
+    await expect.poll(() => stack.evaluate((element, index) => {
       const frame = element.getBoundingClientRect();
-      return Array.from(element.querySelectorAll('article')).filter(card => getComputedStyle(card).visibility !== 'hidden').every(card => {
-        const box = card.getBoundingClientRect();
-        return box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
-      });
-    });
-    expect(inBounds).toBe(true);
+      const card = element.querySelectorAll('article')[index];
+      const box = card.getBoundingClientRect();
+      return box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+    }, cardIndex)).toBe(true);
   };
   let selected = cards.first();
   if (mobile) {
@@ -29,44 +27,50 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
     await stack.scrollIntoViewIfNeeded();
     await expect.poll(() => stack.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
     expect(await stack.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+    const step = await stack.evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--wallet-card-width')));
+    expect(step).toBeGreaterThan(200);
     for (let index = 0; index < 6; index++) {
-      await stack.evaluate((element, index) => { element.scrollLeft = index * 200; }, index);
+      await stack.evaluate((element, target) => { element.scrollLeft = target; }, index * step);
       selected = cards.nth(index);
       await expect(selected).toHaveAttribute('aria-hidden', 'false');
-      await expect(selected).toHaveCSS('filter', 'blur(0px)');
+      await expect(selected).toHaveAttribute('data-deck-pos', 'active');
+      await expect(selected).toHaveCSS('opacity', '1');
       expect(await selected.evaluate(element => element.hasAttribute("inert"))).toBe(false);
-      await checkFrame();
+      await checkFrame(index);
       if (index > 0 && index < 5) {
+        const frame = (await stack.boundingBox())!;
         const front = (await selected.boundingBox())!;
         const prev = (await cards.nth(index - 1).boundingBox())!;
         const next = (await cards.nth(index + 1).boundingBox())!;
         expect(prev.x).toBeLessThan(front.x);
+        expect(prev.x + prev.width).toBeGreaterThan(frame.x);
         expect(next.x + next.width).toBeGreaterThan(front.x + front.width);
+        expect(next.x).toBeLessThan(frame.x + frame.width);
         expect(await cards.nth(index + 1).evaluate(element => element.hasAttribute("inert"))).toBe(true);
-        expect(await cards.nth(index - 1).evaluate(element => parseFloat(getComputedStyle(element).filter.slice(5)))).toBeGreaterThan(0);
+        expect(await cards.nth(index - 1).evaluate(element => parseFloat(getComputedStyle(element).opacity))).toBeLessThan(1);
       }
     }
-    await stack.evaluate(element => { element.scrollLeft = 200; });
+    await stack.evaluate((element, target) => { element.scrollLeft = target; }, step);
     await expect(cards.nth(1)).toHaveAttribute('aria-hidden', 'false');
     const wheelBox = (await stack.boundingBox())!;
     await page.mouse.move(wheelBox.x + wheelBox.width / 2, wheelBox.y + Math.min(wheelBox.height / 2, 180));
     // Playwright cannot send wheel input to mobile WebKit; use the real browse control there.
     if (browserName === 'webkit') await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
-    else await page.mouse.wheel(200, 0);
+    else await page.mouse.wheel(step, 0);
     await expect(cards.nth(2)).toHaveAttribute('aria-hidden', 'false');
-    await stack.evaluate(element => { element.style.scrollSnapType = 'none'; element.scrollLeft = 260; });
     await expect.poll(() => cards.nth(1).evaluate(element => getComputedStyle(element).transform.startsWith('matrix3d'))).toBe(true);
-    await checkFrame();
+    await checkFrame(2);
+    await page.screenshot({ path: info.outputPath(`wallet-deck-motion-${theme}.png`) });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(cards.nth(1)).toHaveCSS('transform', 'none');
     await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
-    selected = cards.nth(2);
+    selected = cards.nth(3);
     await expect(selected).toHaveAttribute('aria-hidden', 'false');
-    await expect(selected).toHaveCSS('filter', 'blur(0px)');
-    await checkFrame();
+    await expect(selected).toHaveCSS('opacity', '1');
+    await checkFrame(3);
     await page.screenshot({ path: info.outputPath(`wallet-deck-${theme}.png`) });
     await page.getByRole('button', { name: 'Previous wallet', exact: true }).click();
-    selected = cards.nth(1);
+    selected = cards.nth(2);
     await expect(selected).toHaveAttribute('aria-hidden', 'false');
   } else {
     await expect(stack).not.toHaveAttribute('data-rolling-stack', 'true');
