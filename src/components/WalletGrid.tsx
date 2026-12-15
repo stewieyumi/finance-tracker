@@ -13,9 +13,10 @@ const WALLET_CARD_INSET = 24;
 
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
-  const [editMode, setEditMode] = useState<"balance" | "savings">("balance");
+  const [editMode, setEditMode] = useState<"balance" | "add" | "savings">("balance");
   const savingsSnapshot = useRef<{ balance: unknown; savings: unknown }>({ balance: undefined, savings: undefined });
   const [editValue, setEditValue] = useState("");
+  const [addNote, setAddNote] = useState("");
   const [error, setError] = useState("");
 
   const cardStackRef = useRef<HTMLDivElement>(null);
@@ -90,12 +91,20 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
   const balanceFormId = useId();
   const balanceInputRef = useRef<HTMLInputElement>(null);
 
-  const openEdit = (wallet: CustomWallet, currentBalance: number | null, mode: "balance" | "savings" = "balance") => {
+  const openEdit = (wallet: CustomWallet, currentBalance: number | null, mode: "balance" | "add" | "savings" = "balance") => {
     setEditMode(mode);
     savingsSnapshot.current = { balance: wallets[wallet.id], savings: savings?.[wallet.id] };
     setError("");
+    setAddNote("");
     setEditingWallet({ ...wallet, balance: currentBalance });
-    setEditValue(mode === "savings" ? String(savings?.[wallet.id] ?? 0) : currentBalance === null || currentBalance === 0 ? "" : String(currentBalance));
+    setEditValue(mode === "savings" ? String(savings?.[wallet.id] ?? 0) : mode === "add" ? "" : currentBalance === null || currentBalance === 0 ? "" : String(currentBalance));
+  };
+
+  const switchBalanceMode = (mode: "balance" | "add") => {
+    if (!editingWallet || editMode === mode) return;
+    setEditMode(mode);
+    setError("");
+    setEditValue(mode === "add" ? "" : editingWallet.balance === null || editingWallet.balance === 0 ? "" : String(editingWallet.balance));
   };
 
   const finishChange = (outcome: WalletMutationOutcome | void) => {
@@ -114,6 +123,15 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
     if (editMode === "savings") {
       if (!onSaveSavings) { setError("Savings changes are unavailable until your account is ready."); return; }
       finishChange(onSaveSavings(editingWallet.id, Number(cleaned || 0), savingsSnapshot.current));
+      return;
+    }
+    if (editMode === "add") {
+      const parsed = parseWalletBalance(cleaned);
+      if (!cleaned || !parsed.isValid || parsed.balance <= 0) {
+        setError("Enter a positive amount to add.");
+        return;
+      }
+      finishChange(onIncrement(editingWallet.id, parsed.balance, addNote.trim() ? { title: addNote.trim() } : undefined));
       return;
     }
     const parsed = parseWalletBalance(cleaned === "" && editingWallet.balance !== null ? 0 : cleaned);
@@ -193,28 +211,40 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
             <div className={entryDialogStyles.header}>
               <div className="flex items-center gap-3">
                 <div className={entryDialogStyles.icon}>{editMode === "savings" ? <PiggyBank size={18} /> : <CreditCard size={18} />}</div>
-                <div><h3 id={`${balanceFormId}-title`} className="text-sm font-bold text-strong leading-tight">{editMode === "savings" ? "Savings" : "Edit Balance"}</h3><p className="text-[11px] text-muted font-medium">{editingWallet.label}</p></div>
+                <div><h3 id={`${balanceFormId}-title`} className="text-sm font-bold text-strong leading-tight">{editMode === "savings" ? "Savings" : editMode === "add" ? "Add Money" : "Edit Balance"}</h3><p className="text-[11px] text-muted font-medium">{editingWallet.label}</p></div>
               </div>
               <button type="button" aria-label="Close balance editor" onClick={() => setEditingWallet(null)} className={entryDialogStyles.close}><X size={16}/></button>
             </div>
-            <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside part or all of this wallet for savings. This reduces spending guidance without moving money or blocking actual expenses and transfers." : "Set the current balance to match your bank, e-wallet, or cash on hand. Quick Add Income adds money to the existing balance."}</p>
+            {editMode !== "savings" && (
+              <div role="tablist" aria-label="Wallet balance mode" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-fill p-1">
+                <button type="button" role="tab" aria-selected={editMode === "balance"} onClick={() => switchBalanceMode("balance")} className={`min-h-9 rounded-lg text-xs font-semibold transition ${editMode === "balance" ? "bg-surface-elevated text-strong shadow-sm" : "text-muted hover:text-primary"}`}>Set Balance</button>
+                <button type="button" role="tab" aria-selected={editMode === "add"} onClick={() => switchBalanceMode("add")} className={`min-h-9 rounded-lg text-xs font-semibold transition ${editMode === "add" ? "bg-surface-elevated text-strong shadow-sm" : "text-muted hover:text-primary"}`}>Add Money</button>
+              </div>
+            )}
+            <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside part or all of this wallet for savings. This reduces spending guidance without moving money or blocking actual expenses and transfers." : editMode === "add" ? "Add money to this wallet and record it in Transaction History." : "Set the current balance to match your bank, e-wallet, or cash on hand. Quick Add Income adds money to the existing balance and logs it in History."}</p>
             <form onSubmit={handleSave} className="space-y-6">
               <div className="relative flex items-center justify-center bg-surface-lowest border border-strong rounded-2xl p-5 focus-within:border-blue-500/50 transition-colors shadow-inner">
                 <span className="absolute left-5 text-faint font-mono text-xl">₱</span>
-                <input ref={balanceInputRef} aria-label={editMode === "savings" ? "Savings amount" : "Balance"} aria-describedby={`${balanceFormId}-help${error ? ` ${balanceFormId}-error` : ''}`} aria-invalid={Boolean(error)} type="number" inputMode="decimal" step="0.01" value={editValue} onChange={e => { setEditValue(e.target.value); setError(""); }} className="bg-transparent text-center text-3xl font-bold font-mono outline-none w-full text-strong" placeholder="0.00" />
+                <input ref={balanceInputRef} aria-label={editMode === "savings" ? "Savings amount" : editMode === "add" ? "Amount to add" : "Balance"} aria-describedby={`${balanceFormId}-help${error ? ` ${balanceFormId}-error` : ''}`} aria-invalid={Boolean(error)} type="number" inputMode="decimal" step="0.01" value={editValue} onChange={e => { setEditValue(e.target.value); setError(""); }} className="bg-transparent text-center text-3xl font-bold font-mono outline-none w-full text-strong" placeholder="0.00" />
               </div>
+              {editMode === "add" && (
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-semibold text-muted">Note / source (optional)</span>
+                  <input type="text" maxLength={120} value={addNote} onChange={e => setAddNote(e.target.value)} placeholder="Quick Add Money" className="w-full rounded-xl border border-subtle bg-surface-input px-3 py-2.5 text-sm text-primary outline-none focus:border-blue-500/50" />
+                </label>
+              )}
               {error && <p id={`${balanceFormId}-error`} role="alert" className="text-sm text-primary">{error}</p>}
               {editMode === "savings" ? <>
                 <dl className="grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Total balance</dt><dd className="privacy-blur mt-1 break-all font-mono text-primary">{editingWallet.balance === null ? "Needs review" : formatPHP(editingWallet.balance)}</dd></div><div><dt className="text-muted">Available after savings</dt><dd className="privacy-blur mt-1 break-all font-mono text-primary">{editingWallet.balance === null || !Number.isFinite(Number(editValue)) ? "—" : formatPHP(Math.max(0, editingWallet.balance - Math.max(0, Number(editValue))))}</dd></div></dl>
                 <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setEditValue(String(Math.max(0, editingWallet.balance ?? 0))); setError(""); }} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary">Set all aside</button><button type="button" onClick={() => { setEditValue("0"); setError(""); }} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary">Release savings</button></div>
                 <p className="text-xs text-muted">New money stays available. You can change this amount whenever needed.</p>
               </> : <div>
-                <div className="text-[10px] uppercase tracking-wider font-semibold text-faint mb-2.5 text-center">Quick Add Income</div>
+                <div className="text-[10px] uppercase tracking-wider font-semibold text-faint mb-2.5 text-center">Quick Add Income (logs to History)</div>
                 <div className="grid grid-cols-3 gap-2">
-                  {[100, 500, 1000].map(amt => <button key={amt} type="button" onClick={() => finishChange(onIncrement(editingWallet.id, amt))} className="min-h-11 py-3 chip-blue rounded-xl text-xs font-mono font-bold transition active:scale-95 flex items-center justify-center gap-1 shadow-sm"><Plus size={12} />{amt}</button>)}
+                  {[100, 500, 1000].map(amt => <button key={amt} type="button" onClick={() => finishChange(onIncrement(editingWallet.id, amt, addNote.trim() ? { title: addNote.trim() } : undefined))} className="min-h-11 py-3 chip-blue rounded-xl text-xs font-mono font-bold transition active:scale-95 flex items-center justify-center gap-1 shadow-sm"><Plus size={12} />{amt}</button>)}
                 </div>
               </div>}
-              <button type="submit" className={`${entryDialogStyles.primary} w-full`}><CheckCircle2 size={16} /> {editMode === "savings" ? "Save Savings" : "Save Balance"}</button>
+              <button type="submit" className={`${entryDialogStyles.primary} w-full`}><CheckCircle2 size={16} /> {editMode === "savings" ? "Save Savings" : editMode === "add" ? "Add Money" : "Save Balance"}</button>
             </form>
           </div>
         </Modal>

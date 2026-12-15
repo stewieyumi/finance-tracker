@@ -91,6 +91,7 @@ interface DashboardTabProps {
   onOpenAnalytics?: (tab?: "overview" | "debt") => void;
   onOpenYearlyModal?: () => void;
   onOpenLedger?: () => void;
+  onTransfer?: () => void;
   activeBills?: BillViewModel[];
 }
 
@@ -129,6 +130,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenAnalytics,
   onOpenYearlyModal,
   onOpenLedger,
+  onTransfer,
   activeBills
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
@@ -206,6 +208,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     switch (action) {
       case "expense":
         onNavigateToExpenses?.();
+        break;
+      case "transfer":
+        onTransfer?.();
         break;
       case "bill":
         onNavigateToOps?.("bills");

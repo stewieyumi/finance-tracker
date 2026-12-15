@@ -29,6 +29,11 @@ beforeEach(() => {
   readSession.mockImplementation(async (req: VercelApiRequest) => req.headers.cookie === "account-a" ? { sub: "account-a" } : req.headers.cookie === "account-b" ? { sub: "account-b" } : null);
   // Redis double implements string CAS and TTL arguments; financial mutation runs only in the real handler.
   evalMock.mockImplementation(async (_script: string, keys: string[], args: (string | number)[]) => {
+    if (keys.length === 3 && _script.includes("'missing'")) {
+      if ((records.get(keys[2]) ?? "") !== args[3]) return "revoked";
+      if (records.get(keys[0]) !== args[0] || !records.has(keys[1])) return "missing";
+      records.set(keys[0], String(args[0])); records.set(keys[1], String(args[1])); return 1;
+    }
     if (keys.length === 3) {
       if ((records.get(keys[2]) ?? "") !== args[4]) return "revoked";
       const previous = records.get(keys[0]); if (previous) records.delete(String(args[0]) + previous);
@@ -247,4 +252,128 @@ it("preserves wallet savings when saving an actual shortcut expense", async () =
   expect((await save(token)).status).toBe(200);
   expect(cloud().data.wallets.maya).toBe(899.75);
   expect(cloud().data.settings.walletSavings).toEqual({ maya: 1000 });
+});
+
+describe("shortcut transfers, added money, and keyless refresh", () => {
+  async function picker() {
+    const result = await manage("connect", { walletId: "maya", walletSelection: "each-run" });
+    expect(result.status).toBe(200);
+    return result.body.token as string;
+  }
+
+  it("transfers exact cents with optional fee, logs a wallet transfer, deduplicates retries, and blocks overdrafts", async () => {
+    const token = await picker();
+    const txPayload = {
+      action: "transfer",
+      requestId: "22222222-2222-4222-8222-222222222222",
+      amount: "250.50",
+      transferFee: "15",
+      fromWalletId: "maya",
+      toWalletId: "cash",
+      date: "2026-11-06",
+    };
+    const first = await save(token, txPayload);
+    expect(first.status).toBe(200);
+    expect(first.body.success).toBe(true);
+    expect(cloud().revision).toBe(5);
+    expect(cloud().data.wallets).toEqual({ maya: 734.5, cash: 750.5 });
+    expect(cloud().data.library.manualTransactions[0]).toMatchObject({
+      type: "transfer",
+      amount: 250.5,
+      transferFee: 15,
+      wallet: "maya",
+      destinationWallet: "cash",
+      date: "2026-11-06",
+      postingMode: "wallet",
+    });
+
+    // Idempotent retry returns same receipt without double-moving funds
+    const retry = await save(token, txPayload);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual(first.body);
+    expect(cloud().data.wallets).toEqual({ maya: 734.5, cash: 750.5 });
+
+    // Reusing requestId with different details is rejected
+    expect((await save(token, { ...txPayload, amount: "100" })).status).toBe(409);
+
+    // Same-wallet transfer is rejected
+    expect((await save(token, { ...txPayload, requestId: "33333333-3333-4333-8333-333333333333", toWalletId: "maya" })).status).toBe(400);
+
+    // Overdraft when amount + fee exceeds source balance is rejected atomically
+    const overdraft = await save(token, {
+      ...txPayload,
+      requestId: "44444444-4444-4444-8444-444444444444",
+      amount: "730",
+      transferFee: "10",
+    });
+    expect(overdraft.status).toBe(409);
+    expect(cloud().data.wallets).toEqual({ maya: 734.5, cash: 750.5 });
+    expect(cloud().data.library.manualTransactions).toHaveLength(1);
+  });
+
+  it("adds money to a wallet and records an income manual transaction in History with deduplication", async () => {
+    const token = await picker();
+    const incomePayload = {
+      action: "income",
+      requestId: "55555555-5555-4555-8555-555555555555",
+      amount: "325.75",
+      walletId: "cash",
+      title: "Cash deposit",
+      date: "2026-11-06",
+    };
+    const first = await save(token, incomePayload);
+    expect(first.status).toBe(200);
+    expect(cloud().revision).toBe(5);
+    expect(cloud().data.wallets).toEqual({ maya: 1000, cash: 825.75 });
+    expect(cloud().data.library.manualTransactions[0]).toMatchObject({
+      type: "income",
+      title: "Cash deposit",
+      amount: 325.75,
+      wallet: "cash",
+      date: "2026-11-06",
+      postingMode: "wallet",
+    });
+
+    // Retry is idempotent
+    expect((await save(token, incomePayload)).body).toEqual(first.body);
+    expect(cloud().data.wallets.cash).toBe(825.75);
+
+    // Blank title falls back to "Quick Add Money"
+    const second = await save(token, {
+      action: "income",
+      requestId: "66666666-6666-4666-8666-666666666666",
+      amount: "50",
+      walletId: "maya",
+      title: "   ",
+      date: "2026-11-06",
+    });
+    expect(second.status).toBe(200);
+    expect(cloud().data.wallets.maya).toBe(1050);
+    expect(cloud().data.library.manualTransactions[0].title).toBe("Quick Add Money");
+  });
+
+  it("refreshes newly added wallets and extends expiry without rotating or exposing the existing key", async () => {
+    const token = await picker();
+    const current = cloud();
+    current.data.wallets.bpi = 2000;
+    current.data.settings.customWallets.push({ id: "bpi", label: "BPI" });
+    records.set("finance_data_g_account-a", JSON.stringify(current));
+
+    // Before refresh, new wallet is not yet authorized
+    expect((await save(token, { ...payload, requestId: "77777777-7777-4777-8777-777777777777", walletId: "bpi" })).status).toBe(400);
+
+    // Refresh updates authorized wallets using the exact same key
+    const refreshed = await manage("refresh", { walletId: "bpi", walletSelection: "each-run" });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body).toMatchObject({ connected: true, walletId: "bpi", walletLabel: "BPI", walletSelection: "each-run" });
+    expect(refreshed.body.token).toBeUndefined();
+    expect(JSON.stringify(refreshed.body)).not.toContain(token);
+
+    // Existing key immediately sees and can use the new wallet
+    const choices = await save(token, { action: "wallets" });
+    expect(choices.body.walletChoices).toMatchObject({ BPI: "bpi", Maya: "maya", cash: "cash" });
+    const saved = await save(token, { ...payload, requestId: "88888888-8888-4888-8888-888888888888", walletId: "bpi" });
+    expect(saved.status).toBe(200);
+    expect(cloud().data.wallets.bpi).toBe(1899.75);
+  });
 });

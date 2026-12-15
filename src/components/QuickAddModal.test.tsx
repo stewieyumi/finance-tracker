@@ -55,6 +55,7 @@ describe("QuickAddModal", () => {
 
   const expectedActions: { action: QuickAddAction; text: string }[] = [
     { action: "expense", text: "Scan / Add Expense" },
+    { action: "transfer", text: "Transfer Between Wallets" },
     { action: "bill", text: "Add Bill or Commitment" },
     { action: "inflow", text: "Add Inflow / Receivable" },
     { action: "gig", text: "Add Freelance Gig / Shoot" },

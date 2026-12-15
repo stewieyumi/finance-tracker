@@ -25,7 +25,8 @@ function finance(raw: unknown) {
   if (!Number.isSafeInteger(revision) || revision < 0 || !object(data) || !object(data.wallets) ||
       !object(data.library) || !Array.isArray(data.library.bills) || !Array.isArray(data.library.receivables) ||
       !Array.isArray(data.library.shoots) || !object(data.settings) || !object(data.logs) ||
-      (data.library.expenses !== undefined && !Array.isArray(data.library.expenses))) return null;
+      (data.library.expenses !== undefined && !Array.isArray(data.library.expenses)) ||
+      (data.library.manualTransactions !== undefined && !Array.isArray(data.library.manualTransactions))) return null;
   return { data, revision };
 }
 function usableWallet(data: Record<string, any>, id: string) {
@@ -34,16 +35,49 @@ function usableWallet(data: Record<string, any>, id: string) {
 function label(data: Record<string, any>, id: string) {
   return String(data.settings.customWallets?.find((wallet: { id: string }) => wallet.id === id)?.label ?? data.settings.walletLabels?.[id] ?? id).slice(0, 120);
 }
+function validDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T12:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function validRequestId(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(value);
+}
+function validMoney(value: unknown, allowZero = false): boolean {
+  const text = String(value);
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return false;
+  const amount = Number(text);
+  return (allowZero ? amount >= 0 : amount > 0) && amount <= 10_000_000;
+}
+function validWalletId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 128;
+}
+function validOptionalTitle(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === "string" && value.trim().length <= 120);
+}
+function exactBalanceCents(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const cents = Math.round(value * 100);
+  return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) <= 0.000001 ? cents : null;
+}
 function validExpense(body: Record<string, any>) {
   if (Object.keys(body).some(key => !["action", "requestId", "amount", "merchant", "category", "date", "walletId"].includes(key))) return false;
-  if (body.walletId !== undefined && (typeof body.walletId !== "string" || !body.walletId || body.walletId.length > 128)) return false;
-  if (typeof body.requestId !== "string" || !/^(?:[a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(body.requestId) ||
-      typeof body.merchant !== "string" || !body.merchant.trim() || body.merchant.trim().length > 120 ||
-      !categories.includes(body.category) || typeof body.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.date)) return false;
-  const date = new Date(body.date + "T12:00:00Z");
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== body.date) return false;
-  const amount = String(body.amount);
-  return /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0 && Number(amount) <= 10_000_000;
+  if (body.walletId !== undefined && !validWalletId(body.walletId)) return false;
+  return validRequestId(body.requestId) &&
+    typeof body.merchant === "string" && Boolean(body.merchant.trim()) && body.merchant.trim().length <= 120 &&
+    categories.includes(body.category) && validDate(body.date) && validMoney(body.amount);
+}
+function validTransfer(body: Record<string, any>) {
+  if (Object.keys(body).some(key => !["action", "requestId", "amount", "fromWalletId", "toWalletId", "transferFee", "title", "date"].includes(key))) return false;
+  const feeEmpty = body.transferFee === undefined || body.transferFee === null || String(body.transferFee).trim() === "";
+  return validRequestId(body.requestId) && validWalletId(body.fromWalletId) && validWalletId(body.toWalletId) &&
+    body.fromWalletId !== body.toWalletId && validDate(body.date) && validMoney(body.amount) &&
+    (feeEmpty || validMoney(body.transferFee, true)) && validOptionalTitle(body.title);
+}
+function validIncome(body: Record<string, any>) {
+  if (Object.keys(body).some(key => !["action", "requestId", "amount", "walletId", "title", "date"].includes(key))) return false;
+  if (body.walletId !== undefined && !validWalletId(body.walletId)) return false;
+  return validRequestId(body.requestId) && validDate(body.date) && validMoney(body.amount) && validOptionalTitle(body.title);
 }
 
 // Only compare raw strings in Lua: financial JSON is serialized in JS to preserve empty arrays.
@@ -64,6 +98,14 @@ const REPLACE_CONNECTION = `
   redis.call('SET', KEYS[2], ARGV[3], 'EX', ARGV[4])
   return 1
 `;
+const REFRESH_CONNECTION = `
+  if (redis.call('GET', KEYS[3]) or '') ~= ARGV[4] then return 'revoked' end
+  if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'missing' end
+  if not redis.call('GET', KEYS[2]) then return 'missing' end
+  redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3])
+  redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+  return 1
+`;
 const REVOKE_CONNECTION = `
   if (redis.call('GET', KEYS[2]) or '') ~= ARGV[2] then return 'revoked' end
   local previous = redis.call('GET', KEYS[1])
@@ -81,7 +123,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     const body = req.method === "POST" ? decode(req.body) : {};
     if (!object(body) || JSON.stringify(body).length > 4096) return fail(400, "Invalid request.");
     const redis = db();
-    if (req.method === "GET" || body.action === "connect" || body.action === "disconnect") {
+    if (req.method === "GET" || body.action === "connect" || body.action === "refresh" || body.action === "disconnect") {
       const fetchSite = req.headers["sec-fetch-site"];
       if (req.headers["x-finance-shortcut"] !== "1" || (fetchSite && fetchSite !== "same-origin")) return fail(403, "Request origin not allowed.");
       const profile = await readFinanceSession(req);
@@ -90,6 +132,30 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       if (body.action === "disconnect") {
         if (await redis.eval(REVOKE_CONNECTION, [ownerKey, accountEpochKey(profile.sub)], [PREFIX, profile.accountEpoch ?? ""]) === "revoked") return fail(401, "Account changed. Reconnect in the app.");
         return res.status(200).json({ connected: false });
+      }
+      if (body.action === "refresh") {
+        const digest = await redis.get<string>(ownerKey);
+        const existing = digest ? decode(await redis.get(PREFIX + digest)) as Connection | null : null;
+        if (!digest || !existing || existing.expiresAt <= Date.now()) return fail(409, "Create a shortcut connection first.");
+        const record = finance(await redis.get(`finance_data_g_${profile.sub}`));
+        if (!record) return fail(409, "Sync your app before refreshing a shortcut.");
+        const activeIds = Object.keys(record.data.wallets).filter(id => usableWallet(record.data, id));
+        const preferredWalletId = typeof body.walletId === "string" && usableWallet(record.data, body.walletId)
+          ? body.walletId
+          : usableWallet(record.data, existing.walletId) ? existing.walletId : activeIds[0];
+        if (!preferredWalletId) return fail(400, "Choose an active, synced wallet.");
+        const updated: Connection = {
+          id: existing.id,
+          sub: profile.sub,
+          walletId: preferredWalletId,
+          walletLabel: label(record.data, preferredWalletId),
+          expiresAt: Date.now() + CONNECTION_TTL * 1000,
+          ...(existing.walletIds || body.walletSelection === "each-run" ? { walletIds: activeIds } : {}),
+        };
+        const refreshed = await redis.eval(REFRESH_CONNECTION, [ownerKey, PREFIX + digest, accountEpochKey(profile.sub)], [digest, JSON.stringify(updated), CONNECTION_TTL, profile.accountEpoch ?? ""]);
+        if (refreshed === "revoked") return fail(401, "Account changed. Reconnect in the app.");
+        if (refreshed === "missing") return fail(409, "Shortcut connection changed. Create a new connection.");
+        return res.status(200).json({ connected: true, walletId: updated.walletId, walletLabel: updated.walletLabel, walletSelection: updated.walletIds ? "each-run" : "fixed", expiresAt: updated.expiresAt });
       }
       if (body.action === "connect") {
         const record = finance(await redis.get(`finance_data_g_${profile.sub}`));
@@ -109,8 +175,18 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         : { connected: false });
     }
 
-    if (body.action !== "wallets" && (body.action !== "expense" || !validExpense(body))) return fail(400, "Check the amount, merchant, category, date, and request ID.");
-    if (body.action === "wallets" && Object.keys(body).some(key => key !== "action")) return fail(400, "Invalid wallet request.");
+    const action = body.action;
+    if (action === "wallets") {
+      if (Object.keys(body).some(key => key !== "action")) return fail(400, "Invalid wallet request.");
+    } else if (action === "expense") {
+      if (!validExpense(body)) return fail(400, "Check the amount, merchant, category, date, and request ID.");
+    } else if (action === "transfer") {
+      if (!validTransfer(body)) return fail(400, "Check the transfer amount, wallets, optional fee, date, and request ID.");
+    } else if (action === "income") {
+      if (!validIncome(body)) return fail(400, "Check the amount, wallet, note, date, and request ID.");
+    } else {
+      return fail(400, "Check the amount, merchant, category, date, and request ID.");
+    }
     const authorization = req.headers.authorization;
     const token = typeof authorization === "string" ? authorization.replace(/^Bearer /i, "") : "";
     if (!/^ftqe_[a-f0-9]{64}$/.test(token)) return fail(401, "Connect this shortcut in Finance Tracker Settings.");
@@ -120,7 +196,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     const connection = decode(rawConnection) as Connection | null;
     if (!connection || connection.expiresAt <= Date.now() || await redis.get(OWNER + connection.sub) !== digest) return fail(401, "This shortcut connection expired or was disconnected.");
     const allowedWallets = connection.walletIds ?? [connection.walletId];
-    if (body.action === "wallets") {
+    if (action === "wallets") {
       const record = finance(await redis.get(`finance_data_g_${connection.sub}`));
       if (!record) return fail(409, "Sync your app before choosing a wallet.");
       const ids = [connection.walletId, ...allowedWallets.filter(id => id !== connection.walletId)].filter(id => allowedWallets.includes(id) && usableWallet(record.data, id));
@@ -135,12 +211,135 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       }
       return res.status(200).json({ success: true, walletChoices: Object.fromEntries(walletChoices) });
     }
+
+    const requestId = body.requestId.toLowerCase();
+    const receiptKey = `ft_shortcut_receipt_v1:${connection.id}:${requestId}`;
+    const financeKey = `finance_data_g_${connection.sub}`;
+
+    if (action === "transfer") {
+      const fromWalletId = body.fromWalletId as string;
+      const toWalletId = body.toWalletId as string;
+      if (!allowedWallets.includes(fromWalletId) || !allowedWallets.includes(toWalletId)) {
+        return fail(400, "Choose wallets authorized by this connection. Refresh or replace the connection in Settings to include new wallets.");
+      }
+      const amount = Number(String(body.amount).trim());
+      const feeText = body.transferFee === undefined || body.transferFee === null ? "" : String(body.transferFee).trim();
+      const transferFee = feeText ? Number(feeText) : 0;
+      const rawTitle = typeof body.title === "string" ? body.title.trim() : "";
+      const txId = `shortcut_tx_${connection.id}_${requestId}`;
+      const fingerprint = hash(JSON.stringify({ action: "transfer", amount, transferFee, fromWalletId, toWalletId, title: rawTitle, date: body.date }));
+      const reply = (receipt: string) => {
+        const value = decode(receipt);
+        if (value.fingerprint !== fingerprint) return fail(409, "This request ID was already used for different details.");
+        return res.status(200).json({ success: true, message: value.message, id: txId, revision: value.revision });
+      };
+      const previous = await redis.get<string>(receiptKey);
+      if (previous) return reply(previous);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const raw = await redis.get<string>(financeKey);
+        const record = finance(raw);
+        if (!record || typeof raw !== "string") return fail(409, "Sync your app before saving shortcut transfers.");
+        const { data, revision } = record;
+        if (revision >= Number.MAX_SAFE_INTEGER) return fail(503, "Sync needs attention. Open Finance Tracker.");
+        if (!usableWallet(data, fromWalletId) || !usableWallet(data, toWalletId)) return fail(409, "A selected wallet is missing or archived. Refresh your connection in Settings.");
+        if (data.library.manualTransactions?.some((entry: { id: string }) => entry.id === txId)) return fail(409, "This transfer is already recorded. Check History before trying again.");
+        const amountCents = Math.round(amount * 100);
+        const feeCents = Math.round(transferFee * 100);
+        const fromBalanceCents = exactBalanceCents(data.wallets[fromWalletId]);
+        const toBalanceCents = exactBalanceCents(data.wallets[toWalletId]);
+        if (fromBalanceCents === null || toBalanceCents === null) return fail(409, "A connected wallet balance needs review in the app.");
+        if (fromBalanceCents < amountCents + feeCents) return fail(409, "Insufficient balance in the source wallet.");
+        const nextToCents = toBalanceCents + amountCents;
+        if (!Number.isSafeInteger(nextToCents)) return fail(409, "The destination wallet balance would be out of range.");
+        const fromLabel = label(data, fromWalletId);
+        const toLabel = label(data, toWalletId);
+        const tx = {
+          id: txId,
+          title: rawTitle || `Transfer: ${fromLabel} → ${toLabel}`,
+          amount,
+          ...(transferFee > 0 ? { transferFee } : {}),
+          type: "transfer",
+          wallet: fromWalletId,
+          destinationWallet: toWalletId,
+          category: "Transfer",
+          date: body.date,
+          createdAt: Date.now(),
+          postingMode: "wallet",
+        };
+        const next = {
+          ...data,
+          wallets: { ...data.wallets, [fromWalletId]: (fromBalanceCents - amountCents - feeCents) / 100, [toWalletId]: nextToCents / 100 },
+          library: { ...data.library, manualTransactions: [tx, ...(data.library.manualTransactions ?? [])] },
+          updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
+        };
+        const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Transferred ₱${amount.toFixed(2)} from ${fromLabel} to ${toLabel}${transferFee > 0 ? ` (₱${transferFee.toFixed(2)} fee)` : ""}.` });
+        const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL]);
+        if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");
+        if (result === "conflict") continue;
+        return reply(String(result));
+      }
+      return fail(409, "Another device is syncing. Retry the same request shortly.");
+    }
+
+    if (action === "income") {
+      const selectedWallet = body.walletId ?? (connection.walletIds ? undefined : connection.walletId);
+      if (typeof selectedWallet !== "string" || !allowedWallets.includes(selectedWallet)) {
+        return fail(400, "Choose a wallet authorized by this connection. Refresh or replace the connection in Settings to include new wallets.");
+      }
+      const amount = Number(String(body.amount).trim());
+      const resolvedTitle = typeof body.title === "string" && body.title.trim() ? body.title.trim() : "Quick Add Money";
+      const txId = `shortcut_inc_${connection.id}_${requestId}`;
+      const fingerprint = hash(JSON.stringify({ action: "income", amount, wallet: selectedWallet, title: resolvedTitle, date: body.date }));
+      const reply = (receipt: string) => {
+        const value = decode(receipt);
+        if (value.fingerprint !== fingerprint) return fail(409, "This request ID was already used for different details.");
+        return res.status(200).json({ success: true, message: value.message, id: txId, revision: value.revision });
+      };
+      const previous = await redis.get<string>(receiptKey);
+      if (previous) return reply(previous);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const raw = await redis.get<string>(financeKey);
+        const record = finance(raw);
+        if (!record || typeof raw !== "string") return fail(409, "Sync your app before adding money via shortcut.");
+        const { data, revision } = record;
+        if (revision >= Number.MAX_SAFE_INTEGER) return fail(503, "Sync needs attention. Open Finance Tracker.");
+        if (!usableWallet(data, selectedWallet)) return fail(409, "The connected wallet is missing or archived. Refresh your connection in Settings.");
+        if (data.library.manualTransactions?.some((entry: { id: string }) => entry.id === txId)) return fail(409, "This entry is already recorded. Check History before trying again.");
+        const amountCents = Math.round(amount * 100);
+        const balanceCents = exactBalanceCents(data.wallets[selectedWallet]);
+        if (balanceCents === null) return fail(409, "The connected wallet balance needs review in the app.");
+        const nextBalanceCents = balanceCents + amountCents;
+        if (!Number.isSafeInteger(nextBalanceCents)) return fail(409, "The new wallet balance would be out of range.");
+        const tx = {
+          id: txId,
+          title: resolvedTitle,
+          amount,
+          type: "income",
+          wallet: selectedWallet,
+          category: "Income",
+          date: body.date,
+          createdAt: Date.now(),
+          postingMode: "wallet",
+        };
+        const next = {
+          ...data,
+          wallets: { ...data.wallets, [selectedWallet]: nextBalanceCents / 100 },
+          library: { ...data.library, manualTransactions: [tx, ...(data.library.manualTransactions ?? [])] },
+          updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
+        };
+        const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Added ₱${amount.toFixed(2)} to ${label(data, selectedWallet)}.` });
+        const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL]);
+        if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");
+        if (result === "conflict") continue;
+        return reply(String(result));
+      }
+      return fail(409, "Another device is syncing. Retry the same request shortly.");
+    }
+
     const selectedWallet = body.walletId ?? (connection.walletIds ? undefined : connection.walletId);
     if (typeof selectedWallet !== "string" || !allowedWallets.includes(selectedWallet)) return fail(400, "Choose a wallet authorized by this connection. Replace the connection in Settings to include new wallets.");
-    const requestId = body.requestId.toLowerCase();
     const expense = { id: `shortcut_${connection.id}_${requestId}`, merchant: body.merchant.trim(), amount: Number(body.amount), deductedAmount: Number(body.amount), category: body.category, wallet: selectedWallet, date: body.date, loggedAt: new Date().toISOString() };
     const fingerprint = hash(JSON.stringify({ merchant: expense.merchant, amount: expense.amount, category: expense.category, date: expense.date, ...(connection.walletIds ? { wallet: expense.wallet } : {}) }));
-    const receiptKey = `ft_shortcut_receipt_v1:${connection.id}:${requestId}`;
     const reply = (receipt: string) => {
       const value = decode(receipt);
       if (value.fingerprint !== fingerprint) return fail(409, "This request ID was already used for different details.");
@@ -149,7 +348,6 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     // Retries reuse requestId. One CAS writes the debit and receipt; the expense ID is a second replay guard.
     const previous = await redis.get<string>(receiptKey);
     if (previous) return reply(previous);
-    const financeKey = `finance_data_g_${connection.sub}`;
     for (let attempt = 0; attempt < 5; attempt++) {
       const raw = await redis.get<string>(financeKey);
       const record = finance(raw);
@@ -160,8 +358,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       // Keep deduplication even if a receipt cache is missing, or a later owner reversal removed the receipt's expense.
       if (data.library.expenses?.some((entry: { id: string }) => entry.id === expense.id)) return fail(409, "This expense is already recorded. Check History before trying again.");
       const cents = Math.round(expense.amount * 100);
-      const balanceCents = Math.round(data.wallets[expense.wallet] * 100);
-      if (!Number.isSafeInteger(balanceCents) || Math.abs(data.wallets[expense.wallet] * 100 - balanceCents) > 0.000001) return fail(409, "The connected wallet balance needs review in the app.");
+      const balanceCents = exactBalanceCents(data.wallets[expense.wallet]);
+      if (balanceCents === null) return fail(409, "The connected wallet balance needs review in the app.");
       if (balanceCents < cents || data.wallets[expense.wallet] < expense.amount) return fail(409, "Insufficient balance in the connected wallet.");
       const next = { ...data, wallets: { ...data.wallets, [expense.wallet]: (balanceCents - cents) / 100 }, library: { ...data.library, expenses: [expense, ...(data.library.expenses ?? [])] }, updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0) };
       const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Saved ₱${expense.amount.toFixed(2)} to ${label(data, expense.wallet)}.` });
