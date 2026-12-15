@@ -335,30 +335,58 @@ input::-webkit-inner-spin-button {
   color-scheme: only light;
 }
 
-/* Keep wallet controls and totals outside the mobile card scroller. */
+/* Desktop keeps the grid; phones use one outlined, scroll-driven wallet deck. */
+.wallet-stack-track, .wallet-stack-stage { display: contents; }
+.wallet-stack-stop { display: none; }
 @media (max-width: 639px) {
-  .wallet-card-stack {
-    height: var(--wallet-stack-height, auto);
+  .wallet-card-stack[data-rolling-stack="true"] {
+    display: block;
+    height: var(--wallet-stack-height);
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    align-content: start;
-    grid-auto-rows: max-content;
-    padding: 12px;
-    scroll-padding-block: 12px;
     scroll-snap-type: y proximity;
-    perspective: 1100px;
+    scrollbar-width: none;
+    border: 1px solid var(--material-edge);
+    border-radius: 24px;
+    background: var(--bg-surface-low);
   }
-  .wallet-card-stack .wallet-account-card {
+  .wallet-card-stack[data-rolling-stack="true"]::-webkit-scrollbar { display: none; }
+  [data-rolling-stack="true"] .wallet-stack-track {
+    display: block;
+    position: relative;
+    height: var(--wallet-track-height);
+  }
+  [data-rolling-stack="true"] .wallet-stack-stage {
+    display: block;
+    position: sticky;
+    top: 0;
+    height: var(--wallet-stack-height);
+    perspective: 1100px;
+    perspective-origin: center top;
+    isolation: isolate;
+  }
+  [data-rolling-stack="true"] .wallet-stack-stop {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
     scroll-snap-align: start;
+  }
+  [data-rolling-stack="true"] .wallet-account-card {
+    position: absolute;
+    inset-inline: 20px;
+    top: var(--wallet-card-top, 20px);
+    min-height: var(--wallet-card-height);
+    filter: blur(var(--wallet-card-blur, 0px));
     transform: rotateX(var(--wallet-roll, 0deg));
     transform-origin: center;
     backface-visibility: hidden;
-    will-change: transform;
+    will-change: transform, opacity;
   }
 }
 @media (max-width: 639px) and (prefers-reduced-motion: reduce) {
-  .wallet-card-stack { scroll-behavior: auto; scroll-snap-type: none; }
-  .wallet-card-stack .wallet-account-card { transform: none; will-change: auto; }
+  .wallet-card-stack[data-rolling-stack="true"] { scroll-behavior: auto; scroll-snap-type: none; }
+  [data-rolling-stack="true"] .wallet-account-card { transform: none; will-change: auto; }
 }
 
 /* Small editable text triggers automatic focus zoom on iOS. Keep touch fields readable. */

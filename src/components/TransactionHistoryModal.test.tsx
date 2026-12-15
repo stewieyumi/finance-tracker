@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import React from "react";
 import * as csv from "../utils/transactionCsv";
 import { TransactionHistoryModal } from "./TransactionHistoryModal";
-import { TransactionHistoryItem } from "../types/finance";
+import { TransactionHistoryItem, UnifiedFinanceData } from "../types/finance";
 
 const mockTransactions: TransactionHistoryItem[] = [
   {
@@ -325,4 +325,29 @@ it("exports every filtered result beyond pagination and disables export for inva
     fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-11-01" } });
     expect(screen.getByRole("button", { name: "Export filtered transactions as CSV" })).toBeDisabled();
   } finally { download.mockRestore(); }
+});
+
+it("keeps older installment details in Transaction History without adding them to transaction totals", () => {
+  const data: UnifiedFinanceData = {
+    wallets: { main: 1000 },
+    library: { bills: [
+      { id: "old", name: "Older plan", amount: 100, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "March 2026" },
+      { id: "broken", name: "Check schedule", amount: 100, dueDay: "15", type: "Loan / Installment" },
+    ], receivables: [], shoots: [], expenses: [] },
+    logs: { "January 2026": { billsPaid: ["old"] } },
+  };
+  const before = structuredClone(data);
+  render(<TransactionHistoryModal isOpen onClose={vi.fn()} transactions={[]} globalData={data} reportingMonth="November 2026" />);
+  const summary = screen.getByText("Payment history details (2)");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(summary);
+  const details = within(summary.closest("details")!);
+  expect(details.getByText("Historical payments", { exact: true })).toBeVisible();
+  expect(details.getByText("History needs review", { exact: true })).toBeVisible();
+  expect(details.getByText(/Paid for January 2026 · ₱100.00 · exact date unknown/)).toBeVisible();
+  expect(details.getByText(/Review: The loan schedule needs review/)).toBeVisible();
+  expect(details.getByText(/separate from the filtered transaction totals and CSV/)).toBeVisible();
+  expect(screen.getByText("0 total records")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Export filtered transactions as CSV" })).toBeDisabled();
+  expect(data).toEqual(before);
 });

@@ -1,5 +1,5 @@
 import { test, expect, navigate, returningData, storedData } from './fixtures';
-for (const theme of ['light', 'dark'] as const) test(`wallet cards roll vertically with complete cards and account totals in ${theme}`, async ({ page, isolatedApp }, info) => {
+for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the front card whole, next above and previous below in ${theme}`, async ({ page, isolatedApp, browserName }, info) => {
   const data = returningData(); data.settings!.theme = theme;
   data.settings!.customWallets = Array.from({ length: 6 }, (_, index) => ({ id: index ? `bank-${index}` : 'main', label: index ? `Savings bank ${index}` : 'Everyday bank with a longer name' }));
   data.wallets = Object.fromEntries(data.settings!.customWallets.map(wallet => [wallet.id, 1000]));
@@ -8,36 +8,82 @@ for (const theme of ['light', 'dark'] as const) test(`wallet cards roll vertical
   data.library.expenses = [{ id: 'existing', merchant: 'Lunch', amount: 50, category: 'Other', wallet: 'main', date: '2026-11-28' }];
   await isolatedApp(data); await navigate(page, 'Wallets'); const before = await storedData(page);
   const stack = page.getByRole('region', { name: 'Wallet cards', exact: true });
-  await stack.scrollIntoViewIfNeeded();
+  const summary = page.getByRole('region', { name: 'Total Wallet Balance', exact: true });
+  await expect(summary).toBeVisible();
+  expect(await summary.evaluate(element => Boolean(element.compareDocumentPosition(document.querySelector('[aria-label="Wallet cards"]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  const cards = stack.locator('article');
   const mobile = page.viewportSize()!.width < 640;
-  if (mobile) await expect.poll(() => stack.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-  for (const card of await stack.locator('article').all()) {
-    await card.scrollIntoViewIfNeeded();
-    if (mobile) {
-      // Snap to this card inside the block, while retaining enough height for its whole contents.
-      await card.evaluate(element => { const parent = element.parentElement!; parent.scrollTop += element.getBoundingClientRect().top - parent.getBoundingClientRect().top - 12; });
-      await expect.poll(() => card.evaluate(element => {
-        const box = element.getBoundingClientRect(), frame = element.parentElement!.getBoundingClientRect();
-        return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
-      })).toBe(true);
-    }
-    const box = await card.boundingBox(); expect(box).toBeTruthy(); expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  }
+  const checkFrame = async () => {
+    const inBounds = await stack.evaluate(element => {
+      const frame = element.getBoundingClientRect();
+      return Array.from(element.querySelectorAll('article')).filter(card => getComputedStyle(card).visibility !== 'hidden').every(card => {
+        const box = card.getBoundingClientRect();
+        return box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+      });
+    });
+    expect(inBounds).toBe(true);
+  };
+  let selected = cards.first();
   if (mobile) {
-    await stack.evaluate(element => { element.scrollTop = 120; });
-    await expect.poll(() => stack.locator('article').evaluateAll(cards => cards.some(card => getComputedStyle(card).transform.startsWith('matrix3d')))).toBe(true);
-    await page.screenshot({ path: info.outputPath(`wallet-roll-${theme}.png`) });
+    await expect(stack).toHaveAttribute('data-rolling-stack', 'true');
+    await stack.scrollIntoViewIfNeeded();
+    await expect.poll(() => stack.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+    for (let index = 0; index < 6; index++) {
+      await stack.evaluate((element, index) => { element.scrollTop = index * 200; }, index);
+      selected = cards.nth(index);
+      await expect(selected).toHaveAttribute('aria-hidden', 'false');
+      await expect(selected).toHaveCSS('filter', 'blur(0px)');
+      expect(await selected.evaluate(element => element.hasAttribute("inert"))).toBe(false);
+      await checkFrame();
+      if (index > 0 && index < 5) {
+        const front = (await selected.boundingBox())!;
+        expect((await cards.nth(index + 1).boundingBox())!.y).toBeLessThan(front.y);
+        expect((await cards.nth(index - 1).boundingBox())!.y).toBeGreaterThan(front.y);
+        expect(await cards.nth(index + 1).evaluate(element => element.hasAttribute("inert"))).toBe(true);
+        expect(await cards.nth(index - 1).evaluate(element => parseFloat(getComputedStyle(element).filter.slice(5)))).toBeGreaterThan(0);
+      }
+    }
+    await stack.evaluate(element => { element.scrollTop = 200; });
+    await expect(cards.nth(1)).toHaveAttribute('aria-hidden', 'false');
+    const wheelBox = (await stack.boundingBox())!;
+    await page.mouse.move(wheelBox.x + wheelBox.width / 2, wheelBox.y + Math.min(wheelBox.height / 2, 180));
+    // Playwright cannot send wheel input to mobile WebKit; use the real browse control there.
+    if (browserName === 'webkit') await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
+    else await page.mouse.wheel(0, 200);
+    await expect(cards.nth(2)).toHaveAttribute('aria-hidden', 'false');
+    await stack.evaluate(element => { element.style.scrollSnapType = 'none'; element.scrollTop = 260; });
+    await expect.poll(() => cards.nth(1).evaluate(element => getComputedStyle(element).transform.startsWith('matrix3d'))).toBe(true);
+    await checkFrame();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect.poll(() => stack.locator('article').first().evaluate(element => getComputedStyle(element).transform)).toBe('none');
+    await expect(cards.nth(1)).toHaveCSS('transform', 'none');
+    await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
+    selected = cards.nth(2);
+    await expect(selected).toHaveAttribute('aria-hidden', 'false');
+    await expect(selected).toHaveCSS('filter', 'blur(0px)');
+    await checkFrame();
+    await page.screenshot({ path: info.outputPath(`wallet-deck-${theme}.png`) });
+    await page.getByRole('button', { name: 'Previous wallet', exact: true }).click();
+    selected = cards.nth(1);
+    await expect(selected).toHaveAttribute('aria-hidden', 'false');
+  } else {
+    await expect(stack).not.toHaveAttribute('data-rolling-stack', 'true');
+    for (const card of await cards.all()) {
+      const box = (await card.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
   }
-  const first = stack.locator('article').first(); await first.scrollIntoViewIfNeeded();
-  await first.getByRole('button', { name: /Total balance/ }).click();
+  await selected.getByRole('button', { name: /Total balance/ }).click();
   await expect(page.getByRole('dialog', { name: 'Edit Balance', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close balance editor', exact: true }).click();
-  const total = page.getByRole('heading', { name: 'Total Wallet Balance', exact: true });
-  await total.scrollIntoViewIfNeeded(); await expect(total).toBeVisible();
-  expect(await total.evaluate(element => element.parentElement!.parentElement!.textContent)).toContain('₱6,000.00');
+  if (mobile) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(stack).not.toHaveAttribute('data-rolling-stack', 'true');
+    await expect(cards.locator('[inert]')).toHaveCount(0);
+    await expect(stack.getByRole('button', { name: /Total balance/ })).toHaveCount(6);
+  }
+  await summary.scrollIntoViewIfNeeded();
+  await expect(summary).toContainText('₱6,000.00');
   expect(await page.getByRole('heading', { name: 'Account Management', exact: true }).evaluate(element => element.closest('div.rounded-2xl')!.textContent)).toContain('₱1,000.00');
-  await page.screenshot({ path: info.outputPath(`wallet-accounts-${theme}.png`) });
+  await page.screenshot({ path: info.outputPath(`wallet-total-${theme}.png`) });
   expect(await storedData(page)).toEqual(before);
 });

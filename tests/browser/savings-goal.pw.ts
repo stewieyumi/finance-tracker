@@ -22,7 +22,9 @@ for (const theme of ['light', 'dark'] as const) test(`a goal links to one wallet
   await analytics.getByRole('button', { name: 'Close analytics modal', exact: true }).click();
   await page.getByRole('button', { name: 'Copy Summary', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as typeof window & { goalSummary?: string }).goalSummary)).toContain('Safety fund: ₱300.00 / ₱10,000.00 (3.0%) · Test Cash · Savings only');
-  await navigate(page, 'Wallets'); await page.getByRole('button', { name: 'Set savings for Test Cash', exact: true }).click();
+  await navigate(page, 'Wallets');
+  if (page.viewportSize()!.width < 640) await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
+  await page.getByRole('button', { name: 'Set savings for Test Cash', exact: true }).click();
   const savings = page.getByRole('dialog', { name: 'Savings', exact: true }); await savings.getByLabel('Savings amount', { exact: true }).fill('450'); await savings.getByRole('button', { name: 'Save Savings', exact: true }).click();
   await navigate(page, 'Dashboard'); await expect(goals).toContainText('450.00'); await expect(goals).toContainText('4.5%');
   await app.waitForSaved(); await page.reload(); await expect(goals).toContainText('450.00');

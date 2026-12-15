@@ -22,6 +22,7 @@ interface FinancialAnalyticsModalProps {
   isOpen: boolean;
   initialTab?: "overview" | "debt";
   onClose: () => void;
+  onOpenTransactionHistory?: () => void;
   globalData: UnifiedFinanceData;
   selectedMonth: string;
   totalLiquid: number;
@@ -32,6 +33,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   isOpen,
   initialTab = "overview",
   onClose,
+  onOpenTransactionHistory,
   globalData,
   selectedMonth,
   totalUnpaidCommitments
@@ -55,6 +57,12 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
 
   const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
   const debtLoans = debt.activeLoans;
+  // Keep the breakdown's balance order; only the runway list uses installments left.
+  const runwayLoans = [...debtLoans].sort((a, b) => {
+    const left = a.status === "incomplete" ? Infinity : a.totalMonths - a.paidInstallments;
+    const right = b.status === "incomplete" ? Infinity : b.totalMonths - b.paidInstallments;
+    return left === right ? 0 : left - right;
+  });
 
   const sparklineData = useMemo(
     () => calculateCashflowMomentum(globalData, selectedMonth),
@@ -233,24 +241,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
               </section>
             )}
             <p className="text-xs text-muted">{debt.isComplete ? "Recorded paid" : "Known paid"}: <span className="privacy-blur font-mono text-primary">{formatPHP(debt.totalPaid)}</span>{debt.approximate ? " · Includes estimates" : ""}</p>
-            {debt.loans.some(loan => loan.approximate || loan.issues.length > 0) && (
-              <details className="rounded-xl border border-subtle bg-surface-sunken p-3 text-xs">
-                <summary className="cursor-pointer font-semibold text-primary">Payment history details ({debt.loans.filter(loan => loan.approximate || loan.issues.length > 0).length})</summary>
-                <p className="mt-3 leading-relaxed text-muted">Historical entries shown as Paid count toward paid installments. When an original date is missing, the saved Paid month is used and the exact day stays unknown. Amounts come from the saved installment or payment record.</p>
-                <ul className="mt-3 space-y-3">
-                  {debt.loans.filter(loan => loan.approximate || loan.issues.length > 0).map(loan => (
-                    <li key={loan.id} className="min-w-0 rounded-xl border border-subtle bg-surface-low p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2"><span className="privacy-blur min-w-0 break-words font-semibold text-primary">{loan.name}{loan.archived && " · Archived"}</span><span className={loan.issues.length ? "text-warning" : "text-muted"}>{loan.issues.length ? "History needs review" : "Historical payments"}</span></div>
-                      <ul className="privacy-blur mt-2 list-disc space-y-1 break-words pl-4 leading-relaxed text-secondary">
-                        {loan.issues.map(issue => <li key={issue}>Review: {issue}</li>)}
-                        {loan.estimateNotes.map(note => <li key={note}>{note}</li>)}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 leading-relaxed text-muted">Existing Paid months need no repeat payment or wallet deduction. To add a missing paid month, use Plan → Commitments → Edit → Review prior payments. Confirm only months you know were paid. Check history conflicts against your records before changing them.</p>
-              </details>
-            )}
+            {onOpenTransactionHistory && <button type="button" onClick={onOpenTransactionHistory} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">View payment history</button>}
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-secondary flex items-center gap-1.5">
                 <CreditCard size={13} className="text-violet-accent" />
@@ -261,14 +252,16 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
               </span>
             </div>
 
+            {debtLoans.length > 0 && <p className="text-xs text-muted">Fewest installments left first. Plans needing review appear last.</p>}
+
             {debtLoans.length === 0 ? (
               <div className="bg-surface-sunken border border-subtle rounded-xl p-4 text-center text-xs text-faint">
                 {debt.isComplete ? "No active loans or installments for this period." : "Debt history needs review before confirming the balance."}
               </div>
             ) : (
-              <div className="space-y-2">
-                {debtLoans.map(loan => (
-                  <div key={loan.id} className="bg-surface-sunken border border-subtle rounded-xl p-3 space-y-2">
+              <ol aria-label="Active installment plans" className="space-y-2">
+                {runwayLoans.map(loan => (
+                  <li key={loan.id} className="bg-surface-sunken border border-subtle rounded-xl p-3 space-y-2">
                     <div className="flex flex-wrap justify-between items-start gap-3 text-xs">
                       <div className="min-w-0 flex-1 break-words">
                         <span className="privacy-blur font-semibold text-strong">{loan.name}{loan.archived && " · Archived"}</span>
@@ -292,9 +285,9 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         style={{ width: `${loan.progressPercent}%` }}
                       />
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ol>
             )}
             {debt.completedLoans.length > 0 && (
               <details className="rounded-xl bg-surface-sunken p-3 text-xs">

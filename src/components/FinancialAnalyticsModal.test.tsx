@@ -284,22 +284,40 @@ it("resolves an unset milestoneWallet to the active default wallet on the Goals 
 });
 
 
-it("shows exact history reasons separately for estimated and conflicting plans without modifying records", () => {
+it("opens Transaction History instead of rendering payment history details in Debt", () => {
+  const data = createMockData();
+  const before = structuredClone(data);
+  const openHistory = vi.fn();
+  render(<FinancialAnalyticsModal isOpen initialTab="debt" onClose={vi.fn()} onOpenTransactionHistory={openHistory} globalData={data} selectedMonth="March 2026" totalLiquid={1000} totalUnpaidCommitments={0} />);
+  expect(screen.queryByText(/Payment history details/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "View payment history" }));
+  expect(openHistory).toHaveBeenCalledOnce();
+  expect(data).toEqual(before);
+});
+
+it("shows nearly finished loans first while retaining the graph's largest-balance-first order", () => {
   const data = createMockData();
   data.library.bills = [
-    { id: "old", name: "Older plan", amount: 100, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "March 2026" },
-    { id: "broken", name: "Check schedule", amount: 100, dueDay: "15", type: "Loan / Installment" },
+    { id: "long", name: "Long plan", amount: 1000, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "December 2026" },
+    { id: "near", name: "Nearly finished", amount: 100, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "April 2026" },
+    { id: "mid", name: "Middle plan", amount: 500, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "June 2026" },
   ];
-  data.logs = { "January 2026": { billsPaid: ["old"] } };
+  data.logs = {
+    "January 2026": { billsPaid: ["near", "mid"] },
+    "February 2026": { billsPaid: ["near"] },
+    "March 2026": { billsPaid: ["near"] },
+  };
   const before = structuredClone(data);
-  render(<FinancialAnalyticsModal isOpen initialTab="debt" onClose={vi.fn()} globalData={data} selectedMonth="November 2026" totalLiquid={1000} totalUnpaidCommitments={0} />);
-  const summary = screen.getByText("Payment history details (2)");
-  fireEvent.click(summary);
-  const details = within(summary.closest("details")!);
-  expect(details.getByText("Historical payments", { exact: true })).toBeVisible();
-  expect(details.getByText("History needs review", { exact: true })).toBeVisible();
-  expect(details.getByText(/Paid for January 2026 · ₱100.00 · exact date unknown/)).toBeVisible();
-  expect(details.getByText(/Review: The loan schedule needs review/)).toBeVisible();
-  expect(details.getByText(/Existing Paid months need no repeat payment or wallet deduction/)).toBeVisible();
+  const view = render(<FinancialAnalyticsModal isOpen initialTab="debt" onClose={vi.fn()} globalData={data} selectedMonth="March 2026" totalLiquid={1000} totalUnpaidCommitments={0} />);
+  expect(within(screen.getByRole("list", { name: "Active installment plans" })).getAllByRole("listitem").map(item => item.textContent)).toEqual([
+    expect.stringContaining("Nearly finished"), expect.stringContaining("Middle plan"), expect.stringContaining("Long plan"),
+  ]);
+  expect(within(screen.getByRole("region", { name: "Active debt breakdown" })).getAllByRole("listitem").map(item => item.textContent)).toEqual([
+    expect.stringContaining("Long plan"), expect.stringContaining("Middle plan"), expect.stringContaining("Nearly finished"),
+  ]);
   expect(data).toEqual(before);
+  const incomplete = structuredClone(data);
+  incomplete.library.bills.unshift({ id: "unknown", name: "Unknown schedule", amount: 100, dueDay: "15", type: "Loan / Installment" });
+  view.rerender(<FinancialAnalyticsModal isOpen initialTab="debt" onClose={vi.fn()} globalData={incomplete} selectedMonth="March 2026" totalLiquid={1000} totalUnpaidCommitments={0} />);
+  expect(within(screen.getByRole("list", { name: "Active installment plans" })).getAllByRole("listitem").at(-1)).toHaveTextContent("Unknown schedule");
 });
