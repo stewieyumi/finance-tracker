@@ -9,7 +9,7 @@ import { parseWalletBalance } from '../utils/financeHelpers';
 
 interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; }
 
-const WALLET_CARD_INSET = 26;
+const WALLET_CARD_INSET = 24;
 
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
@@ -148,31 +148,37 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
 
             const displayColor = `${w.color || "text-strong"} font-bold`;
 
+            const hasSavings = enabledSavingsIds.includes(w.id);
+
             return (
-              <article key={w.id} className={`wallet-account-card dashboard-material relative min-w-0 overflow-hidden rounded-3xl border border-subtle ${roleClass}`}>
-                <button type="button" ref={index === 0 ? firstBalanceButtonRef : undefined} data-guide-interactive="open" onClick={() => openEdit({ ...w, color: displayColor }, currentBalance)} className="wallet-balance-row group relative flex min-h-40 w-full min-w-0 flex-col items-start gap-5 rounded-3xl p-5 text-left transition-colors hover:bg-fill">
-                  <span aria-hidden="true" className={`wallet-card-art pointer-events-none absolute inset-0 ${w.color || "text-muted"}`} />
-                  <span className="relative flex w-full min-w-0 items-center gap-3">
-                    <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-current/10 bg-fill ${w.color || "text-muted"}`}><CreditCard size={19} /></span>
-                    <span className="privacy-blur min-w-0 break-words text-sm font-semibold text-primary">{w.label}</span>
-                    <Pencil size={13} aria-hidden="true" className="ml-auto shrink-0 text-faint" />
+              <article key={w.id} className={`wallet-account-card dashboard-material relative flex min-h-[188px] min-w-0 flex-col overflow-hidden rounded-3xl border border-subtle ${roleClass}`}>
+                <span aria-hidden="true" className={`wallet-card-art pointer-events-none absolute inset-0 ${w.color || "text-muted"}`} />
+                <button type="button" ref={index === 0 ? firstBalanceButtonRef : undefined} data-guide-interactive="open" onClick={() => openEdit({ ...w, color: displayColor }, currentBalance)} className={`wallet-balance-row group relative flex w-full min-w-0 flex-1 flex-col justify-between gap-4 rounded-3xl px-4 text-left transition-colors hover:bg-fill sm:px-5 ${hasSavings ? "pt-4 pb-3" : "py-4 sm:py-5"}`}>
+                  <span className="relative flex w-full min-w-0 items-center gap-2.5">
+                    <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-current/15 bg-fill ${w.color || "text-muted"}`}><CreditCard size={17} /></span>
+                    <span className="privacy-blur min-w-0 break-words text-sm font-semibold leading-snug text-primary">{w.label}</span>
+                    <span aria-hidden="true" className="wallet-card-chip ml-auto shrink-0" />
+                    <Pencil size={13} aria-hidden="true" className="shrink-0 text-faint" />
                   </span>
                   {isMilestoneWallet && <span className="sr-only">Goal wallet</span>}
                   {isSavingsWallet && <span className="sr-only">Savings wallet</span>}
                   <span className="relative block w-full min-w-0">
                     <span className="block text-[10px] font-medium uppercase tracking-wider text-muted">Total balance</span>
-                    <span className="privacy-blur mt-1 block break-all font-mono text-2xl font-bold tracking-tight text-strong">{currentBalance === null ? "Invalid balance" : formatPHP(currentBalance)}</span>
+                    <span className="privacy-blur mt-0.5 block break-all font-mono text-2xl font-bold tracking-tight text-strong">{currentBalance === null ? "Invalid balance" : formatPHP(currentBalance)}</span>
                   </span>
-                  <span aria-hidden="true" className="relative text-[10px] text-muted">Tap to edit balance</span>
+                  {!hasSavings && <span aria-hidden="true" className="relative flex w-full items-center justify-between text-[10px] text-muted">
+                    <span>Tap to edit balance</span>
+                    <span className="font-mono uppercase tracking-widest opacity-60">Wallet</span>
+                  </span>}
                 </button>
-                {enabledSavingsIds.includes(w.id) && <div className="relative mx-5 mb-4 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2 border-t border-subtle pt-3 text-xs">
-                  <button type="button" onClick={() => openEdit(w, currentBalance, "savings")} aria-label={`Set savings for ${w.label}`} className="min-h-11 min-w-0 rounded-xl bg-fill px-2 py-2 text-left transition hover:bg-surface-high">
-                    <span className="flex items-center gap-1 text-muted"><PiggyBank size={12} aria-hidden="true" /> Savings</span>
-                    <span className="privacy-blur mt-1 block break-all font-mono font-semibold text-primary">{funds.savings === null ? "Needs review" : formatPHP(funds.savings)}</span>
+                {hasSavings && <div className="relative mx-4 mb-3 grid min-w-0 grid-cols-2 gap-2 border-t border-subtle pt-2.5 text-xs sm:mx-5">
+                  <button type="button" onClick={() => openEdit(w, currentBalance, "savings")} aria-label={`Set savings for ${w.label}`} className="min-h-11 min-w-0 rounded-xl bg-fill px-2.5 py-1.5 text-left transition hover:bg-surface-high">
+                    <span className="flex items-center gap-1 text-[11px] text-muted"><PiggyBank size={11} aria-hidden="true" /> Savings</span>
+                    <span className="privacy-blur mt-0.5 block break-all font-mono text-xs font-semibold text-primary">{funds.savings === null ? "Needs review" : formatPHP(funds.savings)}</span>
                   </button>
-                  <div className="min-w-0 px-2 py-2"><span className="text-muted">Available to spend</span><span className="privacy-blur mt-1 block break-all font-mono font-semibold text-primary">{funds.balance === null || funds.savings === null ? "Needs review" : formatPHP(funds.available)}</span></div>
+                  <div className="min-w-0 px-2 py-1.5"><span className="block text-[11px] text-muted">Available to spend</span><span className="privacy-blur mt-0.5 block break-all font-mono text-xs font-semibold text-primary">{funds.balance === null || funds.savings === null ? "Needs review" : formatPHP(funds.available)}</span></div>
                 </div>}
-                {funds.needsReview && <p className="px-5 pb-4 text-xs text-warning">Review this wallet’s savings. Actual spending may have reduced its balance.</p>}
+                {funds.needsReview && <p className="relative px-4 pb-3 text-xs text-warning sm:px-5">Review this wallet’s savings. Actual spending may have reduced its balance.</p>}
               </article>
             );
           })}

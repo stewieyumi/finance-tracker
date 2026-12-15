@@ -167,7 +167,39 @@
   }
 
   .wallet-card-art {
-    background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, currentColor 13%, transparent), transparent 70%);
+    background:
+      radial-gradient(ellipse 90% 80% at 100% 0%, color-mix(in srgb, currentColor 18%, transparent), transparent 68%),
+      radial-gradient(ellipse 75% 70% at 0% 100%, color-mix(in srgb, currentColor 9%, transparent), transparent 65%),
+      linear-gradient(135deg, var(--material-sheen) 0%, transparent 48%);
+  }
+
+  .wallet-card-chip {
+    position: relative;
+    display: inline-block;
+    width: 26px;
+    height: 19px;
+    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--text-muted) 35%, transparent);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--text-strong) 12%, transparent), color-mix(in srgb, var(--text-muted) 5%, transparent));
+  }
+
+  .wallet-card-chip::before,
+  .wallet-card-chip::after {
+    content: "";
+    position: absolute;
+    background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+  }
+
+  .wallet-card-chip::before {
+    inset-inline: 0;
+    top: 50%;
+    height: 1px;
+  }
+
+  .wallet-card-chip::after {
+    inset-block: 3px;
+    left: 50%;
+    width: 1px;
   }
 
   .debt-summary-card {
@@ -355,14 +387,14 @@ input::-webkit-inner-spin-button {
   [data-rolling-stack="true"] .wallet-stack-track {
     display: inline-flex;
     align-items: stretch;
-    padding: 18px 26px;
+    padding: 14px 24px;
     isolation: isolate;
   }
   [data-rolling-stack="true"] .wallet-account-card {
     flex: 0 0 var(--wallet-card-width);
     width: var(--wallet-card-width);
     scroll-snap-align: center;
-    scroll-snap-stop: always;
+    scroll-snap-stop: normal;
     transform-origin: center;
     backface-visibility: hidden;
     will-change: transform, opacity;
