@@ -44,6 +44,10 @@ for (const [width, height] of [[320, 320], [375, 400], [320, 568], [360, 640], [
     await expect(breakdown.getByRole('listitem').first()).toContainText('Laptop installment');
     await expect(breakdown.getByRole('listitem').first()).toContainText('75.0%');
     await expect(breakdown.getByRole('listitem').last()).toContainText('25.0%');
+    const runway = modal.getByRole('list', { name: 'Active installment plans' });
+    await expect(runway.getByRole('listitem').first()).toContainText('Phone installment');
+    await expect(runway.getByRole('listitem').last()).toContainText('Laptop installment');
+    await expect(modal.getByText(/Payment history details/)).toHaveCount(0);
     await expect(modal).toContainText('1 upcoming plan'); await expect(modal).toContainText('₱1,000.00');
     const modalBox = await modal.boundingBox(); expect(modalBox!.x).toBeGreaterThanOrEqual(0); expect(modalBox!.x + modalBox!.width).toBeLessThanOrEqual(width + 1);
     expect(await modal.locator('[data-guide-screen]').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);

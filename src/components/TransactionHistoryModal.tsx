@@ -11,7 +11,8 @@ import {
   BookOpen,
   Download
 } from "lucide-react";
-import { TransactionHistoryItem } from "../types/finance";
+import { reconcileDebt } from "../utils/debtReconciliation";
+import { TransactionHistoryItem, UnifiedFinanceData } from "../types/finance";
 import { formatMonthYear } from "../utils/dateHelpers";
 import { compareTransactionsNewestFirst, confirmedTransactionMonth, formatHistoryDate, formatTransactionDateTime, transactionDay, transactionMonth } from "../utils/transactionDates";
 import { downloadTransactionCsv } from "../utils/transactionCsv";
@@ -21,6 +22,8 @@ export interface TransactionHistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   transactions: TransactionHistoryItem[];
+  globalData?: UnifiedFinanceData;
+  reportingMonth?: string;
   walletLabels?: Record<string, string>;
   formatDateTime?: (dateStr: string, loggedAt?: string | number) => string;
   onOpenManualLedger?: () => void;
@@ -32,10 +35,15 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   isOpen,
   onClose,
   transactions,
+  globalData,
+  reportingMonth,
   walletLabels,
   formatDateTime = formatTransactionDateTime,
   onOpenManualLedger
 }) => {
+  const historyLoans = useMemo(() => globalData && reportingMonth
+    ? reconcileDebt(globalData, reportingMonth).loans.filter(loan => loan.approximate || loan.issues.length > 0)
+    : [], [globalData, reportingMonth]);
   const historyPanelRef = useRef<HTMLDivElement>(null);
   const historyListRef = useRef<HTMLDivElement>(null);
   const historyListHeight = useTransactionListHeight(historyPanelRef, historyListRef, "dialog", isOpen);
@@ -368,6 +376,25 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
         <div ref={historyListRef} role="region" aria-label="History transactions" tabIndex={0}
           style={{ height: historyListHeight ?? "40dvh" }}
           className="overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-2">
+            {historyLoans.length > 0 && (
+              <details className="rounded-xl border border-subtle bg-surface-sunken p-3 text-xs">
+                <summary className="cursor-pointer font-semibold text-primary">Payment history details ({historyLoans.length})</summary>
+                <p className="mt-3 leading-relaxed text-muted">Installment notes as of {reportingMonth}. These notes are separate from the filtered transaction totals and CSV.</p>
+                <p className="mt-3 leading-relaxed text-muted">Historical entries shown as Paid count toward paid installments. When an original date is missing, the saved Paid month is used and the exact day stays unknown. Amounts come from the saved installment or payment record.</p>
+                <ul className="mt-3 space-y-3">
+                  {historyLoans.map(loan => (
+                    <li key={loan.id} className="min-w-0 rounded-xl border border-subtle bg-surface-low p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><span className="privacy-blur min-w-0 break-words font-semibold text-primary">{loan.name}{loan.archived && " · Archived"}</span><span className={loan.issues.length ? "text-warning" : "text-muted"}>{loan.issues.length ? "History needs review" : "Historical payments"}</span></div>
+                      <ul className="privacy-blur mt-2 list-disc space-y-1 break-words pl-4 leading-relaxed text-secondary">
+                        {loan.issues.map(issue => <li key={issue}>Review: {issue}</li>)}
+                        {loan.estimateNotes.map(note => <li key={note}>{note}</li>)}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 leading-relaxed text-muted">Existing Paid months need no repeat payment or wallet deduction. To add a missing paid month, use Plan → Commitments → Edit → Review prior payments. Confirm only months you know were paid. Check history conflicts against your records before changing them.</p>
+              </details>
+            )}
           {filteredTransactions.length === 0 ? (
             <div className="py-12 text-center text-faint text-xs italic flex flex-col items-center justify-center gap-2">
               <History size={24} className="opacity-30" />

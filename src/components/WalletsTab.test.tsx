@@ -252,3 +252,14 @@ it("requires releasing Savings before archiving a wallet whose balance fell to z
   expect(alert).toHaveBeenCalledWith("Release this wallet’s savings before archiving it.");
   expect(setGlobalData).not.toHaveBeenCalled(); alert.mockRestore();
 });
+
+it("keeps the total, savings and Transfer above wallet cards and Account Management", () => {
+  render(<WalletsTab globalData={makeData()} setGlobalData={vi.fn()} onCommit={vi.fn()} onIncrement={vi.fn()} onTransfer={vi.fn()} />);
+  const total = screen.getByRole("region", { name: "Total Wallet Balance" });
+  const cards = screen.getByRole("region", { name: "Wallet cards" });
+  const management = screen.getByRole("heading", { name: "Account Management" });
+  expect(total.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(total.compareDocumentPosition(management) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(total).toHaveTextContent("₱4,500.00");
+  expect(total).toHaveTextContent("Available to spend");
+});

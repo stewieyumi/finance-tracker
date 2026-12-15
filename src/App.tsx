@@ -1258,6 +1258,8 @@ const copySummaryToClipboard = async () => {
                 isOpen={showTransactionHistoryModal}
                 onClose={() => setShowTransactionHistoryModal(false)}
                 transactions={allTransactions}
+                globalData={globalData}
+                reportingMonth={selectedMonth}
                 walletLabels={walletDisplayLabels}
                 formatDateTime={formatDateTime}
                 onOpenManualLedger={() => {
@@ -1271,7 +1273,7 @@ const copySummaryToClipboard = async () => {
         {showAnalyticsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <FinancialAnalyticsModal isOpen={!!showAnalyticsModal} initialTab={showAnalyticsModal} onClose={() => setShowAnalyticsModal(false)} globalData={globalData} selectedMonth={selectedMonth} totalLiquid={totalLiquid} totalUnpaidCommitments={totalUnpaidCommitments} />
+              <FinancialAnalyticsModal isOpen={!!showAnalyticsModal} initialTab={showAnalyticsModal} onClose={() => setShowAnalyticsModal(false)} onOpenTransactionHistory={() => { setShowAnalyticsModal(false); setShowTransactionHistoryModal(true); }} globalData={globalData} selectedMonth={selectedMonth} totalLiquid={totalLiquid} totalUnpaidCommitments={totalUnpaidCommitments} />
             </Suspense>
           </ErrorBoundary>
         )}

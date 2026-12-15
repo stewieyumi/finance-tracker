@@ -1,7 +1,7 @@
 import { test, expect, returningData, storedData } from "./fixtures";
 
 for (const [width, height] of [[320, 568], [375, 812], [568, 320], [768, 1024], [1280, 720]]) for (const theme of ["light", "dark"] as const) {
-  test(`installment history explains estimates and conflicts ${width}x${height} ${theme}`, async ({ page, isolatedApp }, info) => {
+  test(`Transaction History explains installment estimates and conflicts ${width}x${height} ${theme}`, async ({ page, isolatedApp }, info) => {
     test.skip(info.project.name === "phone" ? width >= 640 : width < 640, "Matching touch/desktop profile only.");
     await page.setViewportSize({ width, height });
     await page.clock.setFixedTime(new Date("2026-11-28T04:00:00Z"));
@@ -22,7 +22,11 @@ for (const [width, height] of [[320, 568], [375, 812], [568, 320], [768, 1024], 
     await page.getByRole("button", { name: "Runway", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "Financial Intelligence Modal", exact: true });
     await modal.getByRole("button", { name: "Debt", exact: true }).click();
-    const toggle = modal.getByText("Payment history details (3)", { exact: true });
+    await expect(modal.getByText(/Payment history details/)).toHaveCount(0);
+    await modal.getByRole("button", { name: "View payment history", exact: true }).click();
+    await expect(modal).not.toBeVisible();
+    const history = page.getByRole("dialog", { name: "Transaction History", exact: true });
+    const toggle = history.getByText("Payment history details (3)", { exact: true });
     const details = toggle.locator("..");
     await expect(details).not.toHaveAttribute("open", ""); await toggle.click();
     await expect(details).toContainText("Paid for January 2026 · ₱100.00 · exact date unknown · saved installment amount.");
@@ -36,7 +40,7 @@ for (const [width, height] of [[320, 568], [375, 812], [568, 320], [768, 1024], 
     await details.getByText("Paid for January 2026 · ₱100.00 · exact date unknown · saved installment amount.", { exact: true }).scrollIntoViewIfNeeded();
     if ([375, 1280].includes(width)) await page.screenshot({ path: info.outputPath(`history-${theme}-${width}.png`) });
     const help = details.getByText(/Existing Paid months need no repeat payment/); await help.scrollIntoViewIfNeeded(); await expect(help).toBeInViewport();
-    await modal.getByRole("button", { name: "Close analytics modal" }).click();
+    await history.getByRole("button", { name: "Close transaction history" }).click();
     await page.getByRole("button", { name: "Copy Summary", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as typeof window & { historySummary?: string }).historySummary)).toContain("Older plan: 1/3 installments; ₱100.00 paid; ₱200.00 remaining scheduled — Historical payments");
     const summary = await page.evaluate(() => (window as typeof window & { historySummary?: string }).historySummary);

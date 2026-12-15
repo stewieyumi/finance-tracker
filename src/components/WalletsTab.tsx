@@ -166,6 +166,20 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
   return (
     <div data-guide-screen="wallets" className="space-y-5 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]">
       <GuideButton screen="wallets" name="Wallets" inPageHeader />
+      <section aria-labelledby="wallets-total" className="rounded-2xl border border-subtle bg-surface-elevated p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="wallets-total" className="text-sm font-semibold text-muted">Total Wallet Balance</h2>
+          {onTransfer && <button data-guide-interactive="open" data-guide-target="transfer" type="button" onClick={onTransfer} disabled={customWallets.length < 2}
+            className="flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-sm font-medium text-primary transition hover:bg-fill-strong disabled:cursor-not-allowed disabled:opacity-50">
+            <ArrowRightLeft size={16} aria-hidden="true" /> Transfer
+          </button>}
+        </div>
+        <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatPHP(totalWalletBalance)}</p>
+        <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Savings</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatPHP(savingsTotals.savings)}</dd></div><div><dt className="text-muted">Available to spend</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatPHP(savingsTotals.available)}</dd></div></dl>
+        <p className="mt-2 text-xs text-muted">Savings stay within your wallet balances. Setting money aside does not move it.</p>
+        {savingsTotals.needsReview && <p role="status" className="mt-2 text-xs text-warning">Review wallet savings and balances before using the spending guidance.</p>}
+        {onTransfer && customWallets.length < 2 && <p className="mt-2 text-xs text-muted">Add another wallet to enable transfers.</p>}
+      </section>
       {onNavigateToExpenses && (globalData.library.expenses?.length ?? 0) === 0 && <section aria-label="Your first steps" className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
         <h2 className="text-sm font-semibold text-primary">One wallet, then one expense</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted">Use an existing wallet or add your own. Tap its balance and enter what you have today. Then record a purchase you made after that starting balance.</p>
@@ -290,20 +304,6 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
         ) : (
           <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); }} className="w-full py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
         )}
-      <section aria-labelledby="wallets-total" className="rounded-2xl border border-subtle bg-surface-elevated p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="wallets-total" className="text-sm font-semibold text-muted">Total Wallet Balance</h2>
-          {onTransfer && <button data-guide-interactive="open" data-guide-target="transfer" type="button" onClick={onTransfer} disabled={customWallets.length < 2}
-            className="flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-sm font-medium text-primary transition hover:bg-fill-strong disabled:cursor-not-allowed disabled:opacity-50">
-            <ArrowRightLeft size={16} aria-hidden="true" /> Transfer
-          </button>}
-        </div>
-        <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatPHP(totalWalletBalance)}</p>
-        <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Savings</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatPHP(savingsTotals.savings)}</dd></div><div><dt className="text-muted">Available to spend</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatPHP(savingsTotals.available)}</dd></div></dl>
-        <p className="mt-2 text-xs text-muted">Savings stay within your wallet balances. Setting money aside does not move it.</p>
-        {savingsTotals.needsReview && <p role="status" className="mt-2 text-xs text-warning">Review wallet savings and balances before using the spending guidance.</p>}
-        {onTransfer && customWallets.length < 2 && <p className="mt-2 text-xs text-muted">Add another wallet to enable transfers.</p>}
-      </section>
       </div>
     </div>
   );
