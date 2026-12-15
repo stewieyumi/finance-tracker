@@ -9,11 +9,7 @@ import { parseWalletBalance } from '../utils/financeHelpers';
 
 interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; }
 
-const WALLET_SCROLL_STEP = 200;
 const WALLET_CARD_INSET = 26;
-const WALLET_PEEK = 16;
-const WALLET_BACK_SCALE = 0.92;
-const WALLET_STAGE_PAD_Y = 18;
 
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
@@ -23,95 +19,72 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
   const [error, setError] = useState("");
 
   const cardStackRef = useRef<HTMLDivElement>(null);
+  const cardStepRef = useRef(0);
+  const activeIndexRef = useRef(0);
   const [stackIndex, setStackIndex] = useState(0);
   const [stackReady, setStackReady] = useState(false);
   const browseWallet = (index: number) => {
+    const stack = cardStackRef.current;
+    const step = cardStepRef.current;
+    if (!stack || !step) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    cardStackRef.current?.scrollTo({ left: index * WALLET_SCROLL_STEP, behavior: reduced ? "instant" : "smooth" });
+    stack.scrollTo({ left: index * step, behavior: reduced ? "instant" : "smooth" });
   };
   useEffect(() => {
     const stack = cardStackRef.current;
     if (!stack || typeof window.matchMedia !== "function") return;
     const mobile = window.matchMedia("(max-width: 639px)");
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const cards = Array.from(stack.querySelectorAll<HTMLElement>(".wallet-account-card"));
     let frame = 0;
-    let needsSize = true;
     const reset = () => {
       delete stack.dataset.rollingStack;
-      stack.style.removeProperty("--wallet-stack-height");
-      stack.style.removeProperty("--wallet-track-width");
-      stack.style.removeProperty("--wallet-stage-width");
-      stack.style.removeProperty("--wallet-card-height");
-      stack.style.removeProperty("--wallet-stage-left");
+      stack.style.removeProperty("--wallet-card-width");
+      cardStepRef.current = 0;
+      activeIndexRef.current = 0;
       cards.forEach(card => {
-        card.style.removeProperty("--wallet-roll"); card.style.removeProperty("--wallet-card-x"); card.style.removeProperty("--wallet-card-scale"); card.style.removeProperty("--wallet-card-blur");
-        card.style.removeProperty("opacity"); card.style.removeProperty("visibility"); card.style.removeProperty("z-index"); card.style.removeProperty("pointer-events");
-        card.inert = false; card.removeAttribute("aria-hidden");
+        delete card.dataset.deckPos;
+        card.inert = false;
+        card.removeAttribute("aria-hidden");
       });
     };
-    const measure = () => {
+    const applyDeckState = (selected: number) => {
+      activeIndexRef.current = selected;
+      setStackIndex(selected);
+      cards.forEach((card, index) => {
+        const active = index === selected;
+        card.dataset.deckPos = active ? "active" : index < selected ? "prev" : "next";
+        card.inert = !active;
+        card.setAttribute("aria-hidden", String(!active));
+      });
+    };
+    const syncScroll = () => {
       frame = 0;
+      const step = cardStepRef.current;
+      if (!step) return;
+      const selected = Math.max(0, Math.min(cards.length - 1, Math.round(stack.scrollLeft / step)));
+      if (selected !== activeIndexRef.current) applyDeckState(selected);
+    };
+    const syncSize = () => {
       if (!mobile.matches || cards.length < 2) {
         reset(); setStackReady(false); setStackIndex(0); return;
       }
       stack.dataset.rollingStack = "true";
-      const stageWidth = stack.clientWidth;
-      if (needsSize) {
-        stack.style.setProperty("--wallet-stage-width", `${stageWidth}px`);
-        stack.style.setProperty("--wallet-track-width", `${stageWidth + (cards.length - 1) * WALLET_SCROLL_STEP}px`);
-        stack.style.removeProperty("--wallet-card-height");
-        const tallest = Math.max(0, ...cards.map(card => card.offsetHeight));
-        stack.style.setProperty("--wallet-card-height", `${tallest}px`);
-        // Reserve the full active card height plus vertical room for perspective roll and container borders.
-        stack.style.setProperty("--wallet-stack-height", `${tallest + WALLET_STAGE_PAD_Y * 2 + 2}px`);
-        needsSize = false;
-      }
+      const cardWidth = Math.max(0, stack.clientWidth - WALLET_CARD_INSET * 2);
+      cardStepRef.current = cardWidth;
+      stack.style.setProperty("--wallet-card-width", `${cardWidth}px`);
       setStackReady(true);
-      const maxScroll = (cards.length - 1) * WALLET_SCROLL_STEP;
-      const stageLeft = Math.max(0, Math.min(maxScroll, stack.scrollLeft));
-      stack.style.setProperty("--wallet-stage-left", `${stageLeft}px`);
-      const position = Math.max(0, Math.min(cards.length - 1, stack.scrollLeft / WALLET_SCROLL_STEP));
-      const selected = Math.round(position);
-      const settled = reduced.matches || Math.abs(position - selected) * WALLET_SCROLL_STEP < 2;
-      const progress = settled ? selected : position;
-      setStackIndex(selected);
-      const cardWidth = Math.max(0, stageWidth - WALLET_CARD_INSET * 2);
-      const shrinkEdge = ((1 - WALLET_BACK_SCALE) / 2) * cardWidth;
-      cards.forEach((card, index) => {
-        const distance = index - progress;
-        const absDistance = Math.abs(distance);
-        const offset = Math.max(-1, Math.min(1, distance));
-        const scale = Math.max(0.88, 1 - Math.min(1.5, absDistance) * (1 - WALLET_BACK_SCALE));
-        const opacity = Math.max(0, Math.min(1, 1.44 - absDistance * 0.72));
-        const interactive = index === selected && settled;
-        card.style.setProperty("--wallet-card-x", `${offset * (shrinkEdge + WALLET_PEEK)}px`);
-        card.style.setProperty("--wallet-card-scale", String(scale));
-        // Selected stop is flat. Adjacent cards angle slightly behind and roll gently while swiping.
-        const turn = reduced.matches
-          ? 0
-          : -offset * 6 - Math.sign(distance) * Math.sin(Math.PI * Math.min(1, absDistance)) * 14;
-        card.style.setProperty("--wallet-roll", `${turn}deg`);
-        card.style.setProperty("--wallet-card-blur", `${Math.min(1.6, absDistance * 1.2)}px`);
-        card.style.opacity = String(opacity);
-        card.style.visibility = opacity > 0 ? "visible" : "hidden";
-        card.style.zIndex = String(index === selected ? cards.length + 1 : cards.length - Math.abs(index - selected));
-        card.style.pointerEvents = interactive ? "auto" : "none";
-        // Non-selected or moving cards cannot take focus and interrupt native swiping.
-        card.inert = !interactive;
-        card.setAttribute("aria-hidden", String(!interactive));
-      });
+      const selected = Math.max(0, Math.min(cards.length - 1, activeIndexRef.current));
+      applyDeckState(selected);
+      if (cardWidth && Math.abs(stack.scrollLeft - selected * cardWidth) > 1) {
+        stack.scrollLeft = selected * cardWidth;
+      }
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    const scheduleSize = () => { needsSize = true; schedule(); };
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleSize);
-    // Observe intrinsic content, not the equalized card height; scrolling must not resize the track.
-    cards.forEach(card => Array.from(card.children).forEach(child => observer?.observe(child)));
-    stack.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", scheduleSize); window.visualViewport?.addEventListener("resize", scheduleSize);
-    mobile.addEventListener("change", scheduleSize); reduced.addEventListener("change", schedule);
-    schedule();
-    return () => { cancelAnimationFrame(frame); observer?.disconnect(); reset(); stack.removeEventListener("scroll", schedule); window.removeEventListener("resize", scheduleSize); window.visualViewport?.removeEventListener("resize", scheduleSize); mobile.removeEventListener("change", scheduleSize); reduced.removeEventListener("change", schedule); };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(syncScroll); };
+    stack.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", syncSize); window.visualViewport?.addEventListener("resize", syncSize);
+    mobile.addEventListener("change", syncSize);
+    syncSize();
+    return () => { cancelAnimationFrame(frame); reset(); stack.removeEventListener("scroll", onScroll); window.removeEventListener("resize", syncSize); window.visualViewport?.removeEventListener("resize", syncSize); mobile.removeEventListener("change", syncSize); };
   }, [customWallets]);
 
   const balanceFormId = useId();
@@ -164,8 +137,6 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
         </div>
         <div ref={cardStackRef} role="region" aria-label="Wallet cards" tabIndex={0} className="wallet-card-stack grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <div className="wallet-stack-track">
-            {(customWallets || []).map((w, index) => <span key={w.id} aria-hidden="true" className="wallet-stack-stop" style={{ left: index * WALLET_SCROLL_STEP }} />)}
-          <div className="wallet-stack-stage">
           {(customWallets || []).map((w, index) => {
             const parsed = parseWalletBalance(wallets[w.id]);
             const currentBalance = parsed.isValid ? parsed.balance : null;
@@ -205,7 +176,6 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
               </article>
             );
           })}
-          </div>
           </div>
           {(!customWallets || customWallets.length === 0) && <div className="col-span-full py-4 text-center text-faint text-xs italic">No wallets yet. Add a wallet below, then tap it to set its current balance.</div>}
         </div>
