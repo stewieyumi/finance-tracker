@@ -118,4 +118,60 @@ describe('Budget Plan', () => {
     fireEvent.click(screen.getByText('Earlier regular-pay distribution')); fireEvent.click(screen.getByRole('button', { name: 'Undo earlier distribution' }));
     expect(app.undo).toHaveBeenCalledWith('old'); expect(app.legacyExecute).not.toHaveBeenCalled(); expect(app.close).not.toHaveBeenCalled();
   });
+  it('prefills Commitments only, Budget / Essentials, and All of the above presets and distributes from the chosen wallet', () => {
+    const data: UnifiedFinanceData = structuredClone(INITIAL_UNIFIED_DATA);
+    data.wallets = { main: 10000, cash: 500, gcash: 500 };
+    data.settings = {
+      ...data.settings,
+      defaultWallet: 'main',
+      livingWallet: 'cash',
+      transitWallet: 'gcash',
+      customWallets: [{ id: 'main', label: 'Bank' }, { id: 'cash', label: 'Cash' }, { id: 'gcash', label: 'GCash' }],
+      monthlyBudgets: {
+        'November 2026': {
+          limit: 6000,
+          categoryLimits: { 'Food & Dining': 1500, Transport: 500, Commitments: 3000 },
+        },
+      },
+    };
+    const activeBills = [
+      { id: 'b1', name: 'Internet', amount: 1200, baseAmount: 1200, dueDay: '15', type: 'Bill' as const, wallet: 'gcash', paid: false, targetMonthForDue: 'November 2026', daysLeft: 3, isOverridden: false },
+      { id: 'b2', name: 'Rent', amount: 1800, baseAmount: 1800, dueDay: '20', type: 'Bill' as const, wallet: 'main', paid: false, targetMonthForDue: 'November 2026', daysLeft: 8, isOverridden: false },
+      { id: 'b3', name: 'Paid Water', amount: 400, baseAmount: 400, dueDay: '5', type: 'Bill' as const, wallet: 'gcash', paid: true, targetMonthForDue: 'November 2026', daysLeft: -5, isOverridden: false },
+    ];
+    let current = data;
+    const commit: FinanceTransitionCommitter = transition => {
+      const result = transition(current);
+      if (result.ok) current = result.data;
+      return result;
+    };
+    setup({ globalData: data, activeBills, commitBudgetTransition: commit });
+    fireEvent.click(screen.getByRole('tab', { name: 'Auto-Distribute' }));
+
+    // 1. Commitments only
+    fireEvent.click(screen.getByRole('button', { name: /Commitments only/ }));
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(3000);
+    expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(1800);
+    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(1200);
+    expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(null);
+
+    // 2. Budget / Essentials only
+    fireEvent.click(screen.getByRole('button', { name: /Budget \/ Essentials/ }));
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(2000);
+    expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(1500);
+    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(500);
+    expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(null);
+
+    // 3. All of the above (Commitments + Budget)
+    fireEvent.click(screen.getByRole('button', { name: /All of the above/ }));
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(5000);
+    expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(1800);
+    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(1700);
+    expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(1500);
+
+    // Distribute from Bank -> transfers 1700 to GCash and 1500 to Cash, keeping 1800 in Bank
+    fireEvent.submit(screen.getByRole('form', { name: 'Distribute money' }));
+    expect(current.wallets).toEqual({ main: 6800, cash: 2000, gcash: 2200 });
+    expect(screen.getByText('Distribution recorded. Unassigned: ₱0.00.')).toBeVisible();
+  });
 });
