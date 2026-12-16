@@ -356,24 +356,28 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               }`}
             >
               <div className="min-h-0 overflow-hidden">
-                <div className="space-y-2.5 border-t border-subtle p-3">
+                <div className="space-y-3 border-t border-subtle p-3">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button type="button" onClick={() => applyDateShortcut("today")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Today</button>
-                    <button type="button" onClick={() => applyDateShortcut("week")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Last 7 days</button>
-                    <button type="button" onClick={() => applyDateShortcut("month")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">This Month</button>
-                    <button type="button" onClick={() => setDateRange("", "")} className="ml-auto min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-fill hover:text-primary">All dates</button>
+                    <button type="button" onClick={() => applyDateShortcut("today")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-fill-strong">Today</button>
+                    <button type="button" onClick={() => applyDateShortcut("week")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-fill-strong">Last 7 days</button>
+                    <button type="button" onClick={() => applyDateShortcut("month")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-fill-strong">This Month</button>
+                    <button type="button" onClick={() => setDateRange("", "")} className="ml-auto min-h-8 rounded-lg px-2 py-1 text-xs font-medium text-muted transition hover:bg-fill hover:text-primary">All dates</button>
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
-                    <label className="block min-w-0 overflow-hidden space-y-1 text-muted">From
-                      <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
+                  <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+                    <label className="block min-w-0 space-y-1">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted">From</span>
+                      <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block h-10 min-h-10 w-full max-w-full min-w-0 box-border appearance-none rounded-xl border border-strong bg-surface px-3 text-left text-xs text-strong outline-none focus:border-blue-500" />
                     </label>
-                    <label className="block min-w-0 overflow-hidden space-y-1 text-muted">To
-                      <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
+                    <label className="block min-w-0 space-y-1">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted">To</span>
+                      <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block h-10 min-h-10 w-full max-w-full min-w-0 box-border appearance-none rounded-xl border border-strong bg-surface px-3 text-left text-xs text-strong outline-none focus:border-blue-500" />
                     </label>
                   </div>
                   {invalidRange && <p id="history-date-error" role="alert" className="text-rose-500">Choose a To date on or after the From date.</p>}
-                  {transactions.some(tx => confirmedTransactionMonth(tx)) && <p className="text-[11px] text-muted">Exact-date filters exclude receipts whose day is unknown. Use the month filter to include them.</p>}
-                  <p className="text-[11px] text-muted">Filters use the transaction date. Times are shown in your local time.</p>
+                  <div className="space-y-0.5 text-[10px] leading-snug text-faint">
+                    {transactions.some(tx => confirmedTransactionMonth(tx)) && <p>Exact-date filters exclude receipts whose day is unknown. Use the month filter to include them.</p>}
+                    <p>Filters use the transaction date. Times are shown in your local time.</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -444,13 +448,13 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
                 <span className="text-[10px] text-faint block uppercase">In</span>
                 <span className="privacy-blur font-bold font-mono text-emerald-500">
-                  +₱{summary.inflows.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  +₱{summary.inflows.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
                 <span className="text-[10px] text-faint block uppercase">Out</span>
                 <span className="privacy-blur font-bold font-mono text-strong">
-                  −₱{summary.outflows.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  −₱{summary.outflows.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
@@ -461,7 +465,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                   }`}
                 >
                   {summary.net >= 0 ? "+" : "−"}₱
-                  {Math.abs(summary.net).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  {Math.abs(summary.net).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>

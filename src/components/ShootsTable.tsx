@@ -4,6 +4,7 @@ import { Shoot, ShootCategory, ShootStatus, EditFormData } from "../types/financ
 import { exportGigToCalendar } from "../utils/calendarExport";
 import { GIG_BOOKING_STATUSES, GIG_CALENDAR_GROUPS, getGigCalendarGroup } from "../utils/gigStatus";
 import { Modal } from "./ui/Modal";
+import { ShootAddModal } from "./ShootAddModal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 import { syncShootsToNotion } from "../utils/notionSync";
 
@@ -396,45 +397,13 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
 
       {/* ADD MODAL */}
       {isAdding && (
-        <div className="fixed inset-0 z-[200] bg-[var(--bg-modal-scrim)] backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={(e) => { if(e.target === e.currentTarget) setIsAdding(false); }}>
-          <div className={`${entryDialogStyles.card} max-w-md`}>
-            <div className={entryDialogStyles.header}>
-              <div className="flex items-center gap-3">
-                <div className={entryDialogStyles.icon}><Plus size={18} /></div>
-                <div><h3 className="text-sm font-bold text-strong leading-tight">Add New Gig</h3><p className="text-[11px] text-muted font-medium">Log a new production gig or task</p></div>
-              </div>
-              <button type="button" aria-label="Close new gig" onClick={() => setIsAdding(false)} className={entryDialogStyles.close}><X size={16}/></button>
-            </div>
-
-            <form onSubmit={handleAddSubmit} className="space-y-4">
-              <div>
-                <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Gig / Project Title</label>
-                <input type="text" value={newShoot.title} onChange={(e) => setNewShoot({ ...newShoot, title: e.target.value })} autoFocus placeholder="e.g. Wedding Edit, Product Shoot" className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-amber-500" required />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="col-span-1 sm:col-span-2">
-                  <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Date</label>
-                  <input type="date" value={newShoot.date} onChange={(e) => setNewShoot({ ...newShoot, date: e.target.value })} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-amber-500" />
-                </div>
-                <div>
-                  <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Category</label>
-                  <select value={newShoot.category} onChange={(e) => setNewShoot({ ...newShoot, category: e.target.value as ShootCategory })} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-amber-500">
-                    {categoriesList.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Status</label>
-                  <select value={newShoot.status} onChange={(e) => setNewShoot({ ...newShoot, status: e.target.value as ShootStatus })} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-amber-500">
-                    <option value="Confirmed">Confirmed</option><option value="Pencil">Pencil</option><option value="Moved">Moved</option><option value="Cancelled">Cancelled</option>
-                  </select>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-4 border-t border-inverse/[0.04]">
-                <button type="submit" className="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-amber-900/20 transition active:scale-[0.98]"><Plus size={16} /> Add Gig</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ShootAddModal
+          newShoot={newShoot}
+          setNewShoot={setNewShoot}
+          categoriesList={categoriesList}
+          onSubmit={handleAddSubmit}
+          onCancel={() => setIsAdding(false)}
+        />
       )}
       {calendarGig && (
         <Modal isOpen manageFocus onClose={() => setCalendarGig(null)} ariaLabel="Add gig to calendar">

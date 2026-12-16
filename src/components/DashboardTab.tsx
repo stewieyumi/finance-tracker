@@ -94,6 +94,7 @@ interface DashboardTabProps {
   onOpenLedger?: () => void;
   onTransfer?: () => void;
   onAddMoney?: () => void;
+  onQuickExpense?: () => void;
   onOpenQuickAdd?: () => void;
   activeBills?: BillViewModel[];
 }
@@ -135,6 +136,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenLedger,
   onTransfer,
   onAddMoney,
+  onQuickExpense,
   onOpenQuickAdd,
   activeBills
 }) => {
@@ -635,7 +637,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         </div>
         <div className="grid grid-cols-4 gap-2">
           {([
-            { label: "Log Expense", icon: Receipt, onClick: onNavigateToExpenses },
+            { label: "Log Expense", icon: Receipt, onClick: onQuickExpense ?? onNavigateToExpenses },
             { label: "Transfer", icon: ArrowRightLeft, onClick: onTransfer },
             { label: "Add Money", icon: ArrowDownLeft, onClick: onAddMoney },
             { label: "Commitments", icon: Calendar, onClick: onNavigateToOps ? () => onNavigateToOps("bills") : undefined },
