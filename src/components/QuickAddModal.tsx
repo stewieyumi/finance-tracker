@@ -3,7 +3,7 @@ import { X, Plus, Receipt, Calendar, ArrowDownLeft, Clapperboard, Wallet, ArrowR
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
-export type QuickAddAction = "expense" | "transfer" | "bill" | "inflow" | "gig" | "wallet";
+export type QuickAddAction = "expense" | "transfer" | "income" | "bill" | "inflow" | "gig" | "wallet";
 
 interface QuickAddModalProps {
   isOpen: boolean;
@@ -33,6 +33,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       desc: "Move money between your accounts",
       icon: <ArrowRightLeft size={16} className="text-cyan-400" />,
       color: "border-cyan-500/20 hover:border-cyan-500/40 hover:bg-cyan-500/5"
+    },
+    {
+      id: "income",
+      label: "Add Money to Wallet",
+      desc: "Credit a wallet and log it in History",
+      icon: <Plus size={16} className="text-emerald-400" />,
+      color: "border-emerald-500/20 hover:border-emerald-500/40 hover:bg-emerald-500/5"
     },
     {
       id: "bill",

@@ -46,6 +46,8 @@ import { usePaydayActions } from "./hooks/usePaydayActions";
 import { DashboardTab } from "./components/DashboardTab";
 import { NotificationModal } from "./components/NotificationModal";
 import { BottomNav, TabType } from "./components/BottomNav";
+import { AssistiveQuickActionButton } from "./components/AssistiveQuickActionButton";
+import { QuickAddModal, QuickAddAction } from "./components/QuickAddModal";
 import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useTheme } from "./hooks/useTheme";
@@ -298,10 +300,10 @@ const {
   const [editForm, setEditForm] = useState<EditFormData>({});
   const [payAhead, setPayAhead] = useState<{ owner: string; month: string } | null>(null);
   const [showLedgerModal, setShowLedgerModal] = useState(false);
-  const [ledgerInitialType, setLedgerInitialType] = useState<'transfer' | undefined>();
+  const [ledgerInitialType, setLedgerInitialType] = useState<'transfer' | 'income' | undefined>();
   const [ledgerReceipt, setLedgerReceipt] = useState<ReceiptTransferDraft | undefined>();
   const [ledgerReceiptOwner, setLedgerReceiptOwner] = useState<string | null>(null);
-  const openLedger = (initialType?: 'transfer', receipt?: ReceiptTransferDraft) => {
+  const openLedger = (initialType?: 'transfer' | 'income', receipt?: ReceiptTransferDraft) => {
     setLedgerReceipt(receipt);
     setLedgerReceiptOwner(receipt ? getFinanceSubject() : null);
     setLedgerInitialType(initialType);
@@ -310,6 +312,7 @@ const {
   const [showTransactionHistoryModal, setShowTransactionHistoryModal] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
+  const [showGlobalQuickAdd, setShowGlobalQuickAdd] = useState(false);
   const notifications = useNotifications(globalData);
 
   const handleDismissNotification = useCallback(
@@ -742,7 +745,20 @@ const { saveShootEdit } = useShootSaveActions({
     !!showAnalyticsModal ||
     showSettingsModal ||
     showAppleCalendar ||
-    showLedgerModal;
+    showLedgerModal ||
+    showGlobalQuickAdd;
+
+  const handleGlobalQuickAdd = (action: QuickAddAction) => {
+    switch (action) {
+      case "expense": setActiveTab("expenses"); break;
+      case "transfer": openLedger("transfer"); break;
+      case "income": openLedger("income"); break;
+      case "bill": setActiveTab("operations"); setOpsTab("bills"); break;
+      case "inflow": setActiveTab("operations"); setOpsTab("inflows"); break;
+      case "gig": setActiveTab("operations"); setOpsTab("gigs"); break;
+      case "wallet": setActiveTab("wallets"); break;
+    }
+  };
 
   const isEditing = editingId !== null;
   React.useEffect(() => {
@@ -1088,8 +1104,8 @@ const copySummaryToClipboard = async () => {
   }
 
   return (
-    <div style={updateAvailable ? { paddingTop: "calc(max(2rem, env(safe-area-inset-top)) + 5rem)" } : undefined} className={`min-h-screen bg-shell text-text-secondary px-4 sm:px-6 app-navigation-clearance pt-[max(2rem,env(safe-area-inset-top))] flex justify-center selection:bg-blue-600 selection:text-white ${isPrivacyMode ? "privacy-mode" : ""}`}>
-      <div className="fixed top-0 left-0 right-0 z-[200] bg-shell/80 backdrop-blur-xl pointer-events-none" style={{ height: "env(safe-area-inset-top)" }} />
+    <div style={updateAvailable ? { paddingTop: "calc(env(safe-area-inset-top) + 5.75rem)" } : undefined} className={`min-h-screen bg-shell text-text-secondary px-4 sm:px-6 app-navigation-clearance pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:pt-8 flex justify-center selection:bg-blue-600 selection:text-white ${isPrivacyMode ? "privacy-mode" : ""}`}>
+      <div className="fixed top-0 left-0 right-0 z-[200] bg-shell pointer-events-none" style={{ height: "env(safe-area-inset-top)" }} />
 
       {updateAvailable && (
         <section aria-label="App update notice" className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+12px)] z-[9999] mx-auto flex max-w-lg justify-center">
@@ -1340,6 +1356,7 @@ const copySummaryToClipboard = async () => {
             onOpenYearlyModal={() => setShowYearlyModal(true)}
             onOpenLedger={() => setShowTransactionHistoryModal(true)}
             onTransfer={() => openLedger("transfer")}
+            onAddMoney={() => openLedger("income")}
             activeBills={activeBills}
           />
         )}
@@ -1422,6 +1439,14 @@ const copySummaryToClipboard = async () => {
         )}
       </div>
       <BottomNav activeTab={activeTab} onChange={setActiveTab} />
+      {!isModalOpen && !isEditing && !hasValidatedActiveConflict && !showNotificationModal && !showTransactionHistoryModal && !showGoalSetupModal && (
+        <AssistiveQuickActionButton onClick={() => setShowGlobalQuickAdd(true)} />
+      )}
+      <QuickAddModal
+        isOpen={showGlobalQuickAdd}
+        onClose={() => setShowGlobalQuickAdd(false)}
+        onSelectAction={handleGlobalQuickAdd}
+      />
       {incomeReminderToast && incomeReminderToast.owner === dataOwnerSub && isDataOwnedByActiveSub && !hasValidatedActiveConflict && !isModalOpen && !isEditing && !showNotificationModal && !toastMessage && notifications.some(item => item.id === incomeReminderToast.notification.id) && (
         <section role="status" aria-label="Income reminder" className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-subtle bg-surface-elevated p-4 text-primary shadow-xl sm:inset-x-auto sm:right-6 sm:top-12 sm:bottom-auto sm:max-w-sm">
           <div className="flex items-start justify-between gap-3"><div><h2 className="text-sm font-semibold">New inflow received</h2><p className="privacy-blur mt-1 text-xs leading-relaxed text-muted">{incomeReminderToast.notification.message}</p></div><button type="button" aria-label="Close income reminder" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-fill" onClick={() => setIncomeReminderToast(null)}>×</button></div>
