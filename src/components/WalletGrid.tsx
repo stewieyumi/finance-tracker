@@ -10,7 +10,9 @@ import { parseWalletBalance } from '../utils/financeHelpers';
 interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; }
 
 const WALLET_CARD_INSET = 28;
-const WALLET_CARD_GAP = 10;
+const WALLET_CARD_GAP = 0;
+const WALLET_BACK_SCALE = 0.89;
+const WALLET_OVERLAP_PX = 40;
 
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
@@ -37,6 +39,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
     if (!stack || typeof window.matchMedia !== "function") return;
     const mobile = window.matchMedia("(max-width: 639px)");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const slots = Array.from(stack.querySelectorAll<HTMLElement>(".wallet-snap-slot"));
     const cards = Array.from(stack.querySelectorAll<HTMLElement>(".wallet-account-card"));
     let frame = 0;
     const reset = () => {
@@ -44,6 +47,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       stack.style.removeProperty("--wallet-card-width");
       cardStepRef.current = 0;
       activeIndexRef.current = 0;
+      slots.forEach(slot => slot.style.removeProperty("z-index"));
       cards.forEach(card => {
         delete card.dataset.deckPos;
         card.style.removeProperty("transform");
@@ -63,19 +67,26 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       });
     };
     const paintCards = (position: number, selected: number) => {
+      const cardWidth = cardStepRef.current;
+      const shrinkEdge = ((1 - WALLET_BACK_SCALE) / 2) * cardWidth;
       cards.forEach((card, index) => {
+        const signed = index - position;
+        const absDist = Math.abs(signed);
+        const slot = slots[index];
+        if (slot) slot.style.zIndex = String(Math.max(1, Math.round(30 - absDist * 10)));
         if (reduced.matches) {
           card.style.removeProperty("transform");
           card.style.opacity = index === selected ? "1" : "0.55";
           return;
         }
-        const signed = index - position;
-        const clamped = Math.max(-1, Math.min(1, signed));
-        const t = Math.abs(clamped);
-        const scale = 1 - 0.08 * t;
-        const rotateY = -clamped * 7;
-        const opacity = 1 - 0.42 * t;
-        card.style.transform = `perspective(1100px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg)`;
+        const clamped = Math.max(-1.25, Math.min(1.25, signed));
+        const unit = Math.max(-1, Math.min(1, signed));
+        const t = Math.min(1, absDist);
+        const tuckX = -clamped * (shrinkEdge + WALLET_OVERLAP_PX);
+        const scale = Math.max(0.84, 1 - Math.min(1.4, absDist) * (1 - WALLET_BACK_SCALE));
+        const rotateY = -unit * 6 - Math.sign(signed) * Math.sin(Math.PI * t) * 8;
+        const opacity = Math.max(0.18, 1 - t * 0.48);
+        card.style.transform = `perspective(1100px) translate3d(${tuckX.toFixed(1)}px, 0, 0) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg)`;
         card.style.opacity = opacity.toFixed(3);
       });
     };

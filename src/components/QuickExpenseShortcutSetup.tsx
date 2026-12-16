@@ -7,8 +7,8 @@ import { getDefaultExpenseWalletId } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
-const SHORTCUT_URL = "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut";
-const SHORTCUT_INSTALL_PAGE = "/shortcut-install.html";
+const ICLOUD_SHORTCUT_URL = "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618";
+const SHORTCUT_FILE_URL = "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut";
 const SHORTCUT_FILENAME = "Finance Tracker Quick Expense.shortcut";
 const SHORTCUT_META_KEY = "ft_shortcut_meta_v1";
 const REMINDER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -52,12 +52,6 @@ function PathPills({ steps }: { steps: string[] }) {
       ))}
     </div>
   );
-}
-
-function isStandalonePwa(): boolean {
-  if (typeof window === "undefined") return false;
-  return (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
-    window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
 
 interface StoredMeta { owner: string; expiresAt?: number; walletSelection?: "each-run" | "fixed"; setupCompleted?: boolean; }
@@ -144,13 +138,6 @@ export function QuickExpenseShortcutSetup({
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
-
-  const handleInstallClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!isStandalonePwa()) return;
-    event.preventDefault();
-    window.open(SHORTCUT_INSTALL_PAGE, "_blank", "noopener,noreferrer");
-    setStatus("Opened install page. Tap Install in Apple Shortcuts, then tap × to return here.");
-  };
 
   const request = async (action?: "connect" | "refresh" | "disconnect") => {
     const auth = getFinanceAuth();
@@ -426,12 +413,13 @@ export function QuickExpenseShortcutSetup({
               <div className="space-y-4">
                 <div className="space-y-3 rounded-2xl border border-subtle bg-surface p-3.5">
                   <p className="text-xs leading-relaxed text-muted">Install the 3-in-1 shortcut on your iPhone, then paste your key when Apple Shortcuts asks.</p>
-                  <a href={SHORTCUT_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" onClick={handleInstallClick} className={`${entryDialogStyles.primary} w-full text-center`}><Download size={15} /> Add to Apple Shortcuts</a>
-                  <p className="text-xs text-muted">To return here on iPhone, tap <strong>×</strong> at the top-left (or Finance Tracker on your Home Screen).</p>
+                  <a href={ICLOUD_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" className={`${entryDialogStyles.primary} w-full text-center`}><Download size={15} /> Add to Apple Shortcuts</a>
+                  <p className="text-xs text-muted">Opens Apple Shortcuts directly. Switch back to Finance Tracker when done—you’ll stay right here.</p>
                   <div className="space-y-1.5 pt-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">What to tap on iPhone</p>
-                    <PathPills steps={["Install in Apple Shortcuts", 'Open in “Shortcuts”', "Paste key", "Add Shortcut"]} />
+                    <PathPills steps={["Add to Apple Shortcuts", "Set Up Shortcut", "Paste key", "Add Shortcut"]} />
                   </div>
+                  <a href={SHORTCUT_FILE_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center text-xs font-medium text-muted underline hover:text-primary">Download .shortcut file instead</a>
                 </div>
 
                 {status && <p role="status" className="text-xs text-primary">{status}</p>}
@@ -533,9 +521,9 @@ export function QuickExpenseShortcutSetup({
     )}
     <div className="flex flex-wrap gap-2">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={openModal} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-500"><Link2 size={14} /> Automatic saving</button>
-      <a href={SHORTCUT_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" onClick={handleInstallClick} aria-describedby="shortcut-return-help" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Download size={15} /> Add to Apple Shortcuts</a>
+      <a href={ICLOUD_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" aria-describedby="shortcut-return-help" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Download size={15} /> Add to Apple Shortcuts</a>
     </div>
-    <p id="shortcut-return-help" className="text-xs text-muted">Tap <strong>Automatic saving</strong> for the guided 3-step setup. To return here on iPhone, tap <strong>×</strong> (or Finance Tracker on your Home Screen).</p>
+    <p id="shortcut-return-help" className="text-xs text-muted">Opens Apple Shortcuts directly on iPhone. Switch back to Finance Tracker when done—you’ll stay right here.</p>
     <details className="rounded-xl border border-subtle p-3">
       <summary className="min-h-11 cursor-pointer font-semibold text-primary">How to update your key later</summary>
       <div className="mt-2 space-y-2 text-xs">

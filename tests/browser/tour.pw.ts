@@ -49,12 +49,14 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(setupModal).toBeVisible();
     await setupModal.getByRole('button', { name: /Next: Install shortcut/ }).click();
     const link = setupModal.getByRole('link', { name: 'Add to Apple Shortcuts' });
+    await expect(link).toHaveAttribute('href', 'https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618');
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(setupModal.getByText(/To return here on iPhone/)).toBeVisible();
+    await expect(setupModal.getByText(/Opens Apple Shortcuts directly/)).toBeVisible();
+    const fallback = setupModal.getByRole('link', { name: 'Download .shortcut file instead' });
     const originalUrl = page.url();
     const downloading = page.waitForEvent('download');
-    await link.click();
+    await fallback.click();
     const download = await downloading;
     expect(download.suggestedFilename()).toBe('Finance Tracker Quick Expense.shortcut');
     expect(page.url()).toBe(originalUrl);
