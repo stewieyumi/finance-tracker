@@ -9,7 +9,6 @@ import React, { useState, useRef, useMemo } from "react";
 import {
   History,
   ArrowDownLeft,
-  ArrowRightLeft,
   Calendar,
   Receipt,
   Copy,
@@ -22,8 +21,7 @@ import {
   ArrowRight,
   ChevronRight,
   CircleHelp,
-  CheckCircle2,
-  Plus
+  CheckCircle2
 } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { MilestoneProgressBar } from "./MilestoneProgressBar";
@@ -94,8 +92,6 @@ interface DashboardTabProps {
   onOpenLedger?: () => void;
   onTransfer?: () => void;
   onAddMoney?: () => void;
-  onQuickExpense?: () => void;
-  onOpenQuickAdd?: () => void;
   activeBills?: BillViewModel[];
 }
 
@@ -136,8 +132,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenLedger,
   onTransfer,
   onAddMoney,
-  onQuickExpense,
-  onOpenQuickAdd,
   activeBills
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
@@ -620,40 +614,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <p className="mt-2 px-1 text-xs text-muted">{goal.source === "savings" ? "Savings only" : "Wallet balance"} · {goal.walletLabel}</p>
           {goal.needsReview && <p className="mt-1 px-1 text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
         </ErrorBoundary>
-      </section>
-
-      <section aria-labelledby="dashboard-quick-actions" className="dashboard-material hidden rounded-2xl p-4 sm:block sm:p-5">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 id="dashboard-quick-actions" className="text-sm font-semibold text-primary">Quick Actions</h2>
-          {onOpenQuickAdd && (
-            <button
-              type="button"
-              onClick={onOpenQuickAdd}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-fill px-2.5 text-xs font-medium text-primary transition hover:bg-fill-strong"
-            >
-              <Plus size={13} aria-hidden="true" /> More
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {([
-            { label: "Log Expense", icon: Receipt, onClick: onQuickExpense ?? onNavigateToExpenses },
-            { label: "Transfer", icon: ArrowRightLeft, onClick: onTransfer },
-            { label: "Add Money", icon: ArrowDownLeft, onClick: onAddMoney },
-            { label: "Commitments", icon: Calendar, onClick: onNavigateToOps ? () => onNavigateToOps("bills") : undefined },
-          ] as const).map(({ label, icon: Icon, onClick }) => (
-            <button
-              key={label}
-              type="button"
-              disabled={!onClick}
-              onClick={onClick}
-              className="flex min-h-11 items-center gap-2 rounded-xl border border-subtle bg-surface-elevated px-3 py-2 text-left text-xs font-medium text-primary transition hover:bg-fill disabled:opacity-40"
-            >
-              <Icon size={15} aria-hidden="true" className="shrink-0 text-muted" />
-              <span className="truncate">{label}</span>
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* 2. UPCOMING COMMITMENTS */}

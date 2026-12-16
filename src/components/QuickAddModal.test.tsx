@@ -60,7 +60,7 @@ describe("QuickAddModal", () => {
     { action: "bill", text: "Add Bill or Commitment" },
     { action: "inflow", text: "Add Inflow / Receivable" },
     { action: "gig", text: "Add Freelance Gig / Shoot" },
-    { action: "wallet", text: "Manage Accounts & Wallets" },
+    { action: "budget", text: "Budget Plan" },
   ];
 
   expectedActions.forEach(({ action, text }) => {
