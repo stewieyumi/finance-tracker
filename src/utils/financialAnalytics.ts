@@ -6,6 +6,7 @@ import {
 } from "./dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
 import { reconcileDebt } from "./debtReconciliation";
+import { isInflowMonth } from "./noDateInflows";
 import { getEffectiveBillAmount } from "./financeHelpers";
 
 export interface DebtRunwayItem {
@@ -136,9 +137,14 @@ export function calculateCashflowMomentum(
           const startMonth =
             receivable.startMonth ||
             fallbackStartMonth;
+          const endMonth =
+            receivable.endMonth && isInflowMonth(receivable.endMonth)
+              ? receivable.endMonth
+              : undefined;
 
           isScheduled =
-            mDate >= parseMonthKey(startMonth);
+            mDate >= parseMonthKey(startMonth) &&
+            (!endMonth || mDate <= parseMonthKey(endMonth));
         } else if (receivable.frequency === "By Date") {
           if (!receivable.date) {
             isScheduled = false;

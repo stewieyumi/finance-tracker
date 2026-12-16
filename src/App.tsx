@@ -69,6 +69,8 @@ const ExpensesTab = lazy(() => import("./components/ExpensesTab")
   .then(module => ({ default: module.ExpensesTab })));
 const QuickActionModals = lazy(() => import("./components/QuickActionModals")
   .then(module => ({ default: module.QuickActionModals })));
+const QuickBudgetModal = lazy(() => import("./components/PaydayModal")
+  .then(module => ({ default: module.PaydayModal })));
 
 const AppleCalendarSync = lazy(() => import("./components/AppleCalendarSync"));
 
@@ -317,6 +319,7 @@ const {
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showGlobalQuickAdd, setShowGlobalQuickAdd] = useState(false);
   const [quickActionModal, setQuickActionModal] = useState<DirectQuickActionModal | null>(null);
+  const [showQuickBudgetModal, setShowQuickBudgetModal] = useState(false);
   const notifications = useNotifications(globalData);
 
   const handleDismissNotification = useCallback(
@@ -751,7 +754,8 @@ const { saveShootEdit } = useShootSaveActions({
     showAppleCalendar ||
     showLedgerModal ||
     showGlobalQuickAdd ||
-    quickActionModal !== null;
+    quickActionModal !== null ||
+    showQuickBudgetModal;
 
   const handleGlobalQuickAdd = (action: QuickAddAction) => {
     switch (action) {
@@ -761,6 +765,7 @@ const { saveShootEdit } = useShootSaveActions({
       case "bill": setQuickActionModal("bill"); break;
       case "inflow": setQuickActionModal("inflow"); break;
       case "gig": setQuickActionModal("gig"); break;
+      case "budget": setShowQuickBudgetModal(true); break;
       case "wallet": setActiveTab("wallets"); break;
     }
   };
@@ -1294,7 +1299,24 @@ const copySummaryToClipboard = async () => {
         {showAnalyticsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <FinancialAnalyticsModal isOpen={!!showAnalyticsModal} initialTab={showAnalyticsModal} onClose={() => setShowAnalyticsModal(false)} onOpenTransactionHistory={() => { setShowAnalyticsModal(false); setShowTransactionHistoryModal(true); }} globalData={globalData} selectedMonth={selectedMonth} totalLiquid={totalLiquid} totalUnpaidCommitments={totalUnpaidCommitments} />
+              <FinancialAnalyticsModal
+                isOpen={!!showAnalyticsModal}
+                initialTab={showAnalyticsModal}
+                onClose={() => setShowAnalyticsModal(false)}
+                onOpenTransactionHistory={() => { setShowAnalyticsModal(false); setShowTransactionHistoryModal(true); }}
+                onGoalMonthsChange={(months) => {
+                  syncedSetGlobalData(prev => ({
+                    ...prev,
+                    settings: { ...prev.settings, goalMonths: months },
+                    updatedAt: Date.now(),
+                  }));
+                }}
+                onEditGoal={() => { setShowAnalyticsModal(false); setShowGoalSetupModal(true); }}
+                globalData={globalData}
+                selectedMonth={selectedMonth}
+                totalLiquid={totalLiquid}
+                totalUnpaidCommitments={totalUnpaidCommitments}
+              />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1362,8 +1384,6 @@ const copySummaryToClipboard = async () => {
             onOpenLedger={() => setShowTransactionHistoryModal(true)}
             onTransfer={() => openLedger("transfer")}
             onAddMoney={() => openLedger("income")}
-            onQuickExpense={() => setQuickActionModal("expense")}
-            onOpenQuickAdd={() => setShowGlobalQuickAdd(true)}
             activeBills={activeBills}
           />
         )}
@@ -1474,6 +1494,37 @@ const copySummaryToClipboard = async () => {
               onConfirmPriorBillPayments={confirmPriorBillPayments}
               onAddReceivable={handleAddReceivable}
               onAddShoot={handleAddShoot}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {showQuickBudgetModal && (
+        <ErrorBoundary onRetry={() => setShowQuickBudgetModal(false)}>
+          <Suspense fallback={deferredModalFallback}>
+            <QuickBudgetModal
+              isOpen={showQuickBudgetModal}
+              onClose={() => setShowQuickBudgetModal(false)}
+              globalData={dashboardGlobalData}
+              selectedMonth={selectedMonth}
+              commitBudgetTransition={syncedCommitTransition}
+              onBudgetMessage={message => showToast(message)}
+              unpaidCommitments={totalUnpaidCommitments}
+              activeBills={activeBills}
+              distributionDisabled={!isViewingCurrentMonth}
+              paydayDays={globalData.settings?.paydayDays}
+              paydayAllocations={paydayAllocations}
+              onConfigureSavings={() => {
+                setShowQuickBudgetModal(false);
+                setSettingsInitialTab("wallets");
+                setShowSettingsModal(true);
+              }}
+              onConfigureBaselines={() => {
+                setShowQuickBudgetModal(false);
+                setSettingsInitialTab("baselines");
+                setShowSettingsModal(true);
+              }}
+              latestExecution={latestExecution}
+              onUndoSplit={handleUndoPaydaySplit}
             />
           </Suspense>
         </ErrorBoundary>

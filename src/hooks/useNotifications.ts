@@ -1,4 +1,5 @@
 import { readIncomeReminders } from "../utils/incomeReminders";
+import { isInflowMonth } from "../utils/noDateInflows";
 import { useMemo, useState, useEffect } from "react";
 import { AppNotification, UnifiedFinanceData } from "../types/finance";
 import { getMonthKey, parseMonthKey, parseDateKey, getMonthRange } from "../utils/dateHelpers";
@@ -129,9 +130,12 @@ export function deriveNotifications(
       const startMonth = r.startMonth || currentRealMonthKey;
       if (currentRealMonthDate < parseMonthKey(startMonth)) return;
 
-      const monthsToCheck = getMonthRange(startMonth, currentRealMonthKey);
+      const endMonth = r.endMonth && isInflowMonth(r.endMonth) ? r.endMonth : undefined;
+      const lastMonth = endMonth && currentRealMonthDate > parseMonthKey(endMonth) ? endMonth : currentRealMonthKey;
+      const monthsToCheck = getMonthRange(startMonth, lastMonth);
       const oldestUncollected = monthsToCheck.find(m => !globalData.logs?.[m]?.recsCollected?.[r.id]?.collected) || null;
-      targetMonthForDue = oldestUncollected || currentRealMonthKey;
+      if (!oldestUncollected && endMonth && currentRealMonthDate > parseMonthKey(endMonth)) return;
+      targetMonthForDue = oldestUncollected || lastMonth;
 
       const log = globalData.logs?.[targetMonthForDue]?.recsCollected?.[r.id];
       if (log?.collected) return;

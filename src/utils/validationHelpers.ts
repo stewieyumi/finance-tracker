@@ -1,6 +1,7 @@
 import { isEmergencyFundGoal } from "./financialCheckup";
 import { isSavingsWalletIds, isWalletSavingsMap } from "./walletSavings";
 import { isMonthlyBudgetMap } from "./budgeting";
+import { isInflowMonth } from "./noDateInflows";
 import { UnifiedFinanceData } from "../types/finance";
 
 /**
@@ -65,6 +66,7 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
   return (data.expenseRevisions === undefined || (isRecord(data.expenseRevisions)
       && Object.entries(data.expenseRevisions).every(([id, revision]) => id.trim() !== '' && typeof revision === 'string' && revision.trim() !== ''))) &&
     (data.settings.milestoneSource === undefined || data.settings.milestoneSource === "balance" || data.settings.milestoneSource === "savings") &&
+    (data.settings.goalMonths === undefined || (typeof data.settings.goalMonths === "number" && Number.isSafeInteger(data.settings.goalMonths) && data.settings.goalMonths >= 1 && data.settings.goalMonths <= 120)) &&
     (data.settings.savingsWalletIds === undefined || isSavingsWalletIds(data.settings.savingsWalletIds)) &&
     (data.settings.emergencyFundGoal == null || isEmergencyFundGoal(data.settings.emergencyFundGoal)) &&
     (data.settings.walletSavings === undefined || isWalletSavingsMap(data.settings.walletSavings)) &&
@@ -73,7 +75,8 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     Object.values(data.wallets).every(isMoney) &&
     Object.values(data.logs).every(isRecord) &&
     data.library.bills.every(bill => isIdentifiedRecord(bill) && isMoney(bill.amount)) &&
-    data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount)) &&
+    data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount) &&
+      (receivable.endMonth === undefined || receivable.endMonth === "" || isInflowMonth(receivable.endMonth))) &&
     data.library.shoots.every(isIdentifiedRecord) &&
     (data.library.expenses === undefined || (Array.isArray(data.library.expenses) &&
       data.library.expenses.every(expense => isIdentifiedRecord(expense) && isMoney(expense.amount)))) &&

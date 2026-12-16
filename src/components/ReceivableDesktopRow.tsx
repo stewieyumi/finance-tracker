@@ -152,6 +152,13 @@ export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
               Monthly • Day {rec.monthlyDay || 15}
             </span>
           )}
+          {(rec.frequency === "Monthly" || rec.frequency === "Bi-monthly") && rec.endMonth && (
+            <div className="mt-1">
+              <span className="chip-amber inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold">
+                {rec.endMonth === rec.targetMonthForDue ? "Final month" : `Ends ${rec.endMonth}`}
+              </span>
+            </div>
+          )}
           {rec.frequency === "By Date" &&
             (rec.needsDate || !rec.date ? (
               <span className="chip-amber text-[10px] font-semibold px-2 py-0.5 rounded-md inline-flex items-center gap-1">

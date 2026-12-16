@@ -376,3 +376,24 @@ it("links a specific wallet's existing Savings without moving or reserving money
   expect(next.settings!.milestoneWallet).toBe("bpi"); expect(next.settings!.milestoneSource).toBe("savings");
   expect(next.wallets).toBe(data.wallets); expect(next.settings!.walletSavings).toEqual(data.settings!.walletSavings);
 });
+
+it("computes Monthly Deposit Needed live and persists the selected Save over duration", () => {
+  const data = createMockData({
+    settings: { ...createMockData().settings!, targetFund: 20000, milestoneWallet: "bpi", goalMonths: 3 },
+  });
+  const setter = vi.fn();
+  render(<GoalSetupModal isOpen onClose={vi.fn()} globalData={data} setGlobalData={setter} />);
+
+  // Remaining: 20000 - 4000 = 16000; over 3 months => 5333.34
+  expect(screen.getByLabelText("Save over")).toHaveValue("3");
+  expect(screen.getByText("Monthly Deposit Needed")).toBeInTheDocument();
+  expect(screen.getByText("₱5,333.34")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Save over"), { target: { value: "6" } });
+  // 16000 / 6 => 2666.67
+  expect(screen.getByText("₱2,666.67")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Save Goal" }));
+  const next = setter.mock.calls[0][0](data) as UnifiedFinanceData;
+  expect(next.settings!.goalMonths).toBe(6);
+});

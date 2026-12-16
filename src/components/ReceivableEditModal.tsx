@@ -368,6 +368,54 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                 />
               </div>
             )}
+
+            {(editForm.frequency === "Monthly" || editForm.frequency === "Bi-monthly") && (
+              <div className="col-span-1 sm:col-span-2 rounded-2xl border border-subtle bg-surface-sunken p-3.5 space-y-2.5">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editForm.endMonth)}
+                    onChange={(e) =>
+                      onChange({
+                        ...editForm,
+                        endMonth: e.target.checked
+                          ? (editForm.endMonth || selectedMonth || getMonthKey(new Date()))
+                          : "",
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-strong accent-emerald-500 cursor-pointer"
+                  />
+                  <span className="min-w-0 text-xs">
+                    <span className="block font-semibold text-primary">
+                      Final pay — stop after {editForm.endMonth || selectedMonth || getMonthKey(new Date())}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                      Keeps past and final-month records in your Plan and graphs, and stops repeating in future months once collected.
+                    </span>
+                  </span>
+                </label>
+                {Boolean(editForm.endMonth) && (
+                  <div className="pl-6">
+                    <label htmlFor="inflow-end-month" className="block text-[10px] font-semibold uppercase tracking-wide text-faint">
+                      Final month
+                    </label>
+                    <select
+                      id="inflow-end-month"
+                      value={editForm.endMonth || ""}
+                      onChange={(e) => onChange({ ...editForm, endMonth: e.target.value })}
+                      className="mt-1 min-h-10 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-xs text-primary outline-none focus:border-emerald-500"
+                    >
+                      {editForm.endMonth && !ALL_MONTH_YEAR_OPTIONS.includes(editForm.endMonth) && (
+                        <option value={editForm.endMonth}>{editForm.endMonth}</option>
+                      )}
+                      {ALL_MONTH_YEAR_OPTIONS.map(month => (
+                        <option key={month} value={month}>{month}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <details className="group bg-surface-sunken border border-inverse/[0.05] rounded-2xl p-4">
