@@ -430,3 +430,100 @@ input::-webkit-inner-spin-button {
     font-size: max(16px, 1em);
   }
 }
+
+/* Fixed flex height for Transaction History sheet on standard viewports so toggling filters glides without rescaling the modal. */
+@media (min-height: 640px) {
+  .history-sheet-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: calc(100dvh - env(safe-area-inset-top) - 0.75rem);
+    max-height: calc(100dvh - env(safe-area-inset-top) - 0.75rem);
+  }
+  .history-sheet-list {
+    flex: 1 1 0%;
+    min-height: 0;
+    height: auto !important;
+  }
+}
+@media (min-width: 640px) and (min-height: 640px) {
+  .history-sheet-panel {
+    height: 85dvh;
+    max-height: 85dvh;
+  }
+}
+
+/* Smooth disclosures and dropdown popovers across the app. */
+html {
+  interpolate-size: allow-keywords;
+}
+
+summary.no-marker::-webkit-details-marker {
+  display: none;
+}
+
+@keyframes ft-details-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ft-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ft-dropdown-menu {
+  transform-origin: top right;
+  animation: ft-dropdown-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ft-dropdown-menu-left {
+  transform-origin: top left;
+  animation: ft-dropdown-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@supports selector(::details-content) {
+  details:not(.ft-smooth-disclosure)::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition:
+      block-size 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease,
+      content-visibility 240ms allow-discrete;
+  }
+  details[open]:not(.ft-smooth-disclosure)::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@supports not selector(::details-content) {
+  details[open]:not(.ft-smooth-disclosure) > :not(summary) {
+    animation: ft-details-reveal 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-dropdown-menu,
+  .ft-dropdown-menu-left,
+  details[open]:not(.ft-smooth-disclosure) > :not(summary) {
+    animation: none !important;
+  }
+  details:not(.ft-smooth-disclosure)::details-content {
+    transition: none !important;
+  }
+}

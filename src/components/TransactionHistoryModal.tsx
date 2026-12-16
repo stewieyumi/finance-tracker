@@ -8,6 +8,7 @@ import {
   ArrowRightLeft,
   ArrowUpDown,
   Calendar,
+  ChevronDown,
   Receipt,
   Search,
   BookOpen,
@@ -80,6 +81,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const [displayLimit, setDisplayLimit] = useState<number>(PAGE_SIZE);
 
   const [exportError, setExportError] = useState("");
+  const [showDateRange, setShowDateRange] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const invalidRange = Boolean(fromDate && toDate && fromDate > toDate);
@@ -216,11 +218,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
       manageFocus
       className="!justify-start"
     >
-      <div data-guide-screen="history" ref={historyPanelRef} className="bg-surface-elevated border border-inverse/[0.08] rounded-t-3xl sm:rounded-3xl w-full max-w-2xl mx-auto shadow-2xl mt-auto sm:mb-auto shrink-0 animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-4">
-        {exportError && <p role="alert" className="px-4 pt-3 text-xs text-negative">{exportError}</p>}
+      <div data-guide-screen="history" ref={historyPanelRef} className="history-sheet-panel bg-surface-elevated border border-inverse/[0.08] rounded-t-3xl sm:rounded-3xl w-full max-w-2xl mx-auto shadow-2xl mt-auto sm:mb-auto shrink-0 animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-4">
+        {exportError && <p role="alert" className="shrink-0 px-4 pt-3 text-xs text-negative">{exportError}</p>}
 
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-4 border-b border-inverse/[0.06]">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-4 border-b border-inverse/[0.06]">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="w-8 h-8 shrink-0 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
               <History size={16} aria-hidden="true" />
@@ -275,7 +277,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
         </div>
 
         {/* Filter Controls */}
-        <div className="px-4 py-3 sm:px-5 border-b border-inverse/[0.06] space-y-2.5 bg-surface-sunken/40">
+        <div className="shrink-0 px-4 py-3 sm:px-5 border-b border-inverse/[0.06] space-y-2.5 bg-surface-sunken/40">
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <Search
@@ -321,34 +323,59 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             </div>
           </div>
 
-          <details className="rounded-xl border border-subtle bg-surface-input text-xs">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium text-primary">
+          <details open className="ft-smooth-disclosure rounded-xl border border-subtle bg-surface-input text-xs">
+            <summary
+              aria-expanded={showDateRange}
+              onClick={e => {
+                e.preventDefault();
+                setShowDateRange(prev => !prev);
+              }}
+              className="no-marker flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium text-primary select-none"
+            >
               <Calendar size={14} aria-hidden="true" className="text-muted shrink-0" />
               <span>Date range</span>
-              {rangeSummaryLabel && (
-                <span className="ml-auto rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-500">
-                  {rangeSummaryLabel}
-                </span>
-              )}
+              <span className="ml-auto flex items-center gap-1.5">
+                {rangeSummaryLabel && (
+                  <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-500">
+                    {rangeSummaryLabel}
+                  </span>
+                )}
+                <ChevronDown
+                  size={14}
+                  aria-hidden="true"
+                  className={`shrink-0 text-muted transition-transform duration-200 ease-out motion-reduce:transition-none ${showDateRange ? "rotate-180" : ""}`}
+                />
+              </span>
             </summary>
-            <div className="space-y-2.5 border-t border-subtle p-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => applyDateShortcut("today")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Today</button>
-                <button type="button" onClick={() => applyDateShortcut("week")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Last 7 days</button>
-                <button type="button" onClick={() => applyDateShortcut("month")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">This Month</button>
-                <button type="button" onClick={() => setDateRange("", "")} className="ml-auto min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-fill hover:text-primary">All dates</button>
+            <div
+              inert={!showDateRange}
+              className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                showDateRange
+                  ? "grid-rows-[1fr] opacity-100 visible"
+                  : "grid-rows-[0fr] opacity-0 invisible pointer-events-none"
+              }`}
+            >
+              <div className="min-h-0 overflow-hidden">
+                <div className="space-y-2.5 border-t border-subtle p-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onClick={() => applyDateShortcut("today")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Today</button>
+                    <button type="button" onClick={() => applyDateShortcut("week")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Last 7 days</button>
+                    <button type="button" onClick={() => applyDateShortcut("month")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">This Month</button>
+                    <button type="button" onClick={() => setDateRange("", "")} className="ml-auto min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-fill hover:text-primary">All dates</button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
+                    <label className="block min-w-0 overflow-hidden space-y-1 text-muted">From
+                      <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
+                    </label>
+                    <label className="block min-w-0 overflow-hidden space-y-1 text-muted">To
+                      <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
+                    </label>
+                  </div>
+                  {invalidRange && <p id="history-date-error" role="alert" className="text-rose-500">Choose a To date on or after the From date.</p>}
+                  {transactions.some(tx => confirmedTransactionMonth(tx)) && <p className="text-[11px] text-muted">Exact-date filters exclude receipts whose day is unknown. Use the month filter to include them.</p>}
+                  <p className="text-[11px] text-muted">Filters use the transaction date. Times are shown in your local time.</p>
+                </div>
               </div>
-              <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
-                <label className="block min-w-0 overflow-hidden space-y-1 text-muted">From
-                  <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
-                </label>
-                <label className="block min-w-0 overflow-hidden space-y-1 text-muted">To
-                  <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
-                </label>
-              </div>
-              {invalidRange && <p id="history-date-error" role="alert" className="text-rose-500">Choose a To date on or after the From date.</p>}
-              {transactions.some(tx => confirmedTransactionMonth(tx)) && <p className="text-[11px] text-muted">Exact-date filters exclude receipts whose day is unknown. Use the month filter to include them.</p>}
-              <p className="text-[11px] text-muted">Filters use the transaction date. Times are shown in your local time.</p>
             </div>
           </details>
 
@@ -442,7 +469,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
         </div>
 
         {/* Sort & Reset Toolbar */}
-        <div className="flex items-center justify-between gap-2 px-4 pt-2.5 pb-1.5 sm:px-5 text-xs">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-2.5 pb-1.5 sm:px-5 text-xs">
           <label className="flex items-center gap-1.5 text-muted">
             <ArrowUpDown size={13} aria-hidden="true" className="shrink-0" />
             <select
@@ -474,8 +501,8 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
           role="region"
           aria-label="History transactions"
           tabIndex={0}
-          style={{ height: historyListHeight ?? "44dvh" }}
-          className="overflow-y-auto overscroll-contain px-4 pb-4 pt-1.5 sm:px-5 sm:pb-5 space-y-2.5"
+          style={historyListHeight !== undefined ? { height: historyListHeight } : undefined}
+          className="history-sheet-list overflow-y-auto overscroll-contain px-4 pb-4 pt-1.5 sm:px-5 sm:pb-5 space-y-2.5"
         >
           {historyLoans.length > 0 && (
             <details className="rounded-xl border border-subtle bg-surface-sunken p-3 text-xs">

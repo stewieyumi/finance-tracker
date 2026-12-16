@@ -42,7 +42,7 @@ export function PaymentHistoryMenu({ undo, redo, isPrivate, onSelect }: PaymentH
         <Ellipsis size={16} aria-hidden="true" />
       </button>
       {open && (
-        <div className="absolute right-0 z-[70] mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-subtle bg-surface-modal p-1 shadow-2xl">
+        <div className="ft-dropdown-menu absolute right-0 z-[70] mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-subtle bg-surface-modal p-1 shadow-2xl">
           {([
             { label: "Undo", action: undo, Icon: Undo2 },
             { label: "Redo", action: redo, Icon: Redo2 },

@@ -1,5 +1,6 @@
 import { getDefaultTransferWallets } from "../utils/financeHelpers";
 import React, { useId, useMemo, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { BillViewModel, FinanceTransitionCommitter, ReceivedIncomeDraft, UnifiedFinanceData } from '../types/finance';
 import { applyBudgetDistribution } from '../utils/budgetDistribution';
 import { budgetCash } from '../utils/budgeting';
@@ -35,6 +36,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
     [data, selectedMonth, activeBills],
   );
   const [preset, setPreset] = useState<DistributionPresetId>('custom');
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const [receiptContext, setReceiptContext] = useState(initialReceipt);
   const [mode, setMode] = useState<'existing' | 'received'>('existing');
   const [source, setSource] = useState(initialReceipt?.wallet ?? (cash.wallets.some(wallet => wallet.id === defaults.wallet) ? defaults.wallet : cash.wallets[0]?.id ?? ''));
@@ -152,18 +154,41 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                   </p>
                 )}
                 {activePresetPlan.items.length > 0 && (
-                  <details className="pt-1">
-                    <summary className="cursor-pointer text-[11px] font-medium text-muted hover:text-primary">
-                      View breakdown ({activePresetPlan.items.length})
+                  <details open className="ft-smooth-disclosure pt-1">
+                    <summary
+                      aria-expanded={showBreakdown}
+                      onClick={e => {
+                        e.preventDefault();
+                        setShowBreakdown(prev => !prev);
+                      }}
+                      className="no-marker inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-muted hover:text-primary select-none"
+                    >
+                      <span>View breakdown ({activePresetPlan.items.length})</span>
+                      <ChevronDown
+                        size={12}
+                        aria-hidden="true"
+                        className={`shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none ${showBreakdown ? 'rotate-180' : ''}`}
+                      />
                     </summary>
-                    <ul className="mt-2 space-y-1 border-t border-subtle pt-2 text-[11px]">
-                      {activePresetPlan.items.map((item, idx) => (
-                        <li key={`${item.group}-${item.label}-${idx}`} className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate text-primary">{item.label} <span className="text-muted">→ {walletLabel(item.walletId)}</span></span>
-                          <span className="privacy-blur shrink-0 font-mono text-strong">{formatPHP(item.amount)}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <div
+                      inert={!showBreakdown}
+                      className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                        showBreakdown
+                          ? 'grid-rows-[1fr] opacity-100 visible'
+                          : 'grid-rows-[0fr] opacity-0 invisible pointer-events-none'
+                      }`}
+                    >
+                      <div className="min-h-0 overflow-hidden">
+                        <ul className="mt-2 space-y-1 border-t border-subtle pt-2 text-[11px]">
+                          {activePresetPlan.items.map((item, idx) => (
+                            <li key={`${item.group}-${item.label}-${idx}`} className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 truncate text-primary">{item.label} <span className="text-muted">→ {walletLabel(item.walletId)}</span></span>
+                              <span className="privacy-blur shrink-0 font-mono text-strong">{formatPHP(item.amount)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
                   </details>
                 )}
               </>
@@ -230,7 +255,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
     </div>
     {error && <p role="alert" className="text-xs text-negative">{error}</p>}
     {done ? <div className="space-y-2"><p role="status" className="text-sm font-semibold text-positive">Distribution recorded. Unassigned: ₱0.00.</p><button type="button" onClick={() => {
-      executionId.current = generateId('budget-distribution'); setDone(false); setPreset('custom'); setReceiptContext(undefined); setAmount(''); setAllocations({}); setName(''); setError('');
+      executionId.current = generateId('budget-distribution'); setDone(false); setPreset('custom'); setShowBreakdown(false); setReceiptContext(undefined); setAmount(''); setAllocations({}); setName(''); setError('');
     }} className={entryDialogStyles.primary}>New allocation</button></div> : <button data-guide-target="payday-save" type="submit" disabled={!canDistribute} className={`${entryDialogStyles.primary} w-full`}>{mode === 'received' ? 'Record income & distribute' : 'Distribute existing cash'}</button>}
     <p className="text-[11px] leading-relaxed text-muted">Records tracking entries here; use your bank or wallet app for actual money transfers. Income is only added in the “New income received” flow.</p>
   </form>;

@@ -177,13 +177,13 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
           )}
           <span className="text-[11px] text-faint font-mono hidden md:inline">{activeShoots.filter(s => s.completed).length}/{activeShoots.length} Done</span>
           <div className="relative" ref={dropdownRef}>
-            <button onClick={() => setShowFilterDropdown(prev => !prev)} className={`h-7 px-2.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition ${selectedFilter !== "All" ? "bg-amber-600/20 border-amber-500/50 text-amber-400" : "bg-inverse/[0.04] border-inverse/[0.08] text-muted hover:text-primary"}`}>
+            <button aria-expanded={showFilterDropdown} onClick={() => setShowFilterDropdown(prev => !prev)} className={`h-7 px-2.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition ${selectedFilter !== "All" ? "bg-amber-600/20 border-amber-500/50 text-amber-400" : "bg-inverse/[0.04] border-inverse/[0.08] text-muted hover:text-primary"}`}>
               <Filter size={11} className={selectedFilter !== "All" ? "text-amber-400" : "text-muted"} />
               <span className="text-[11px]">{selectedFilter === "All" ? "Filter" : selectedFilter}</span>
-              <ChevronDown size={10} className="text-faint" />
+              <ChevronDown size={10} className={`text-faint transition-transform duration-200 ease-out motion-reduce:transition-none ${showFilterDropdown ? "rotate-180" : ""}`} />
             </button>
             {showFilterDropdown && (
-              <div className="absolute right-0 mt-1.5 w-40 bg-surface-high/95 backdrop-blur-xl border border-inverse/[0.1] rounded-xl shadow-2xl p-1 z-30 space-y-0.5">
+              <div className="ft-dropdown-menu absolute right-0 mt-1.5 w-40 bg-surface-high/95 backdrop-blur-xl border border-inverse/[0.1] rounded-xl shadow-2xl p-1 z-30 space-y-0.5">
                 {filterList.map(cat => (
                   <button key={cat} onClick={() => { setSelectedFilter(cat); setShowFilterDropdown(false); }} className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition flex items-center justify-between ${selectedFilter === cat ? "bg-amber-600/20 text-amber-400 font-semibold" : "text-secondary hover:bg-inverse/[0.06]"}`}>
                     <span>{cat}</span>{selectedFilter === cat && <Check size={11} className="text-amber-400" />}
