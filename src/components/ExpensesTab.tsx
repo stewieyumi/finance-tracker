@@ -3,7 +3,7 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen } from "lucide-react";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
@@ -41,6 +41,7 @@ interface ExpensesTabProps {
   showToast: (msg: string, action?: PaymentHistoryAction) => void;
   walletLabels?: Record<string, string>;
   onReceiptTransfer?: (draft: ReceiptTransferDraft) => void;
+  onOpenLedger?: () => void;
   onOpenQuickExpenseSetup?: () => void;
 }
 
@@ -55,6 +56,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   commitExpenseTransition,
   showToast,
   onReceiptTransfer,
+  onOpenLedger,
   onOpenQuickExpenseSetup,
   selectedMonth = getMonthKey(new Date())
 }) => {
@@ -343,7 +345,17 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               <p className="mt-1 text-xs text-muted">{monthExpenses.length} {monthExpenses.length === 1 ? "expense" : "expenses"}{monthFeeTransactions.length > 0 ? ` · ${monthFeeTransactions.length} transfer ${monthFeeTransactions.length === 1 ? "fee" : "fees"}` : ""}</p>
               {monthFeeTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatPHP(monthFeeTotal)}</span> in transfer fees. Transfers stay out of spending.</p>}
             </div>
-            <button type="button" aria-haspopup="dialog" onClick={() => setShowForm(true)} className="shrink-0 rounded-lg bg-fill px-3 py-2 text-xs font-medium text-primary hover:bg-fill-strong">Log Expense</button>
+            {onOpenLedger && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={onOpenLedger}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-fill px-3 py-2 text-xs font-medium text-primary transition hover:bg-fill-strong"
+              >
+                <BookOpen size={13} className="text-purple-400" aria-hidden="true" />
+                <span>Ledger</span>
+              </button>
+            )}
           </div>
         </section>
 

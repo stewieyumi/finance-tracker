@@ -447,4 +447,20 @@ describe("Quick Expense setup reminder banner", () => {
     );
     expect(screen.getByRole("button", { name: /Quick Expense expires in 3 days/i })).toBeVisible();
   });
+
+  it("replaces the redundant Log Expense summary button with a Ledger trigger", () => {
+    const onOpenLedger = vi.fn();
+    render(
+      <ExpensesTab
+        globalData={createTestData()}
+        setGlobalData={vi.fn()}
+        showToast={vi.fn()}
+        onOpenLedger={onOpenLedger}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Log Expense" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ledger" }));
+    expect(onOpenLedger).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Log Expense" })).not.toBeInTheDocument();
+  });
 });
