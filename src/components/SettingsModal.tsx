@@ -2,8 +2,8 @@ import { DeleteAccountSettings } from "./DeleteAccountSettings";
 import { GuideButton, GuidePreferences } from "./ContextGuideControls";
 import { WORK_PRESETS as PRESETS } from "../constants/workPresets";
 import { QuickExpenseShortcutSetup } from "./QuickExpenseShortcutSetup";
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, Copy, Zap } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight } from "lucide-react";
 import { Deduction, DeductionType, UnifiedFinanceData } from "../types/finance";
 import { migrateLegacyBills } from "../utils/financeMigrations";
 import { Modal } from "./ui/Modal";
@@ -94,15 +94,6 @@ const formatOrdinal = (n: number) => {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
   const [activeTab, setActiveTab] = useState<SettingsSection>(initialQuickExpense ? "general" : initialTab);
-  const quickExpenseDetails = useRef<HTMLDetailsElement>(null);
-  useLayoutEffect(() => {
-    if (!isOpen || !initialQuickExpense) return;
-    const details = quickExpenseDetails.current;
-    if (!details) return;
-    details.open = true;
-    details.scrollIntoView?.({ block: "nearest" });
-    details.querySelector("summary")?.focus();
-  }, [isOpen, initialQuickExpense, activeTab]);
   const [sectionSearch, setSectionSearch] = useState("");
   const [quickExpenseCopyStatus, setQuickExpenseCopyStatus] = useState("");
   const quickExpenseUrl = `${window.location.origin}/${QUICK_EXPENSE_HASH}`;
@@ -369,32 +360,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
               </div>
 
               <div data-guide-target="guide-preferences"><GuidePreferences /></div>
-              <details data-guide-target="quick-expense" ref={quickExpenseDetails} className={`${settingsGroup} group/quick-expense ${initialQuickExpense ? "ring-2 ring-blue-500/60" : ""}`}>
-                <summary data-guide-interactive="open" className={`${settingsAction} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
-                  <span className="flex items-center gap-2"><Zap size={16} aria-hidden="true" /> Quick Expense</span>
-                  <ChevronRight size={15} aria-hidden="true" className="text-muted transition-transform group-open/quick-expense:rotate-90" />
-                </summary>
-                <div className="space-y-4 px-4 py-4 text-xs leading-relaxed text-muted">
-                  <QuickExpenseShortcutSetup globalData={globalData} />
-                  <p>Or open the web form directly from a saved link. Review it before saving.</p>
-                  <div className="flex flex-wrap gap-2">
-                    <a href={QUICK_EXPENSE_HASH} onClick={handleCancel} className="inline-flex min-h-11 items-center rounded-xl bg-fill px-3 font-semibold text-primary hover:bg-fill-strong">Open Quick Expense</a>
-                    <button type="button" onClick={copyQuickExpenseLink} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 font-semibold text-primary hover:bg-fill-strong"><Copy size={14} aria-hidden="true" /> Copy link</button>
-                  </div>
-                  <label className="block font-medium text-primary" htmlFor="quick-expense-link">Quick Expense link</label>
-                  <input id="quick-expense-link" readOnly value={quickExpenseUrl} onFocus={event => event.currentTarget.select()} className="w-full min-w-0 rounded-lg border border-strong bg-surface-input px-3 py-2 text-xs text-primary" />
-                  {quickExpenseCopyStatus && <p role="status">{quickExpenseCopyStatus}</p>}
-                  <div className="space-y-2">
-                    <h5 className="font-semibold text-primary">iPhone Back Tap</h5>
-                    <ol className="list-decimal space-y-2 pl-4">
-                      <li>Add the ready-made preset above for automatic saving. For the web form only, create a shortcut with a URL action using the link above, followed by Open URLs.</li>
-                      <li>Open iPhone Settings → Accessibility → Touch → Back Tap. Choose Double Tap or Triple Tap, then select your Quick Expense shortcut.</li>
-                      <li>Run the preset once and check its confirmation. The web-form-only shortcut opens your browser instead.</li>
-                    </ol>
-                    <a className="inline-block text-primary underline underline-offset-2" href="https://support.apple.com/en-mide/guide/shortcuts/apd897693606/ios" target="_blank" rel="noopener noreferrer">Apple’s Back Tap guide</a>
-                  </div>
-                </div>
-              </details>
+              <QuickExpenseShortcutSetup
+                globalData={globalData}
+                settingsRow
+                initialOpen={initialQuickExpense}
+                highlight={initialQuickExpense}
+                onOpenWebForm={handleCancel}
+                quickExpenseUrl={quickExpenseUrl}
+                onCopyQuickExpenseLink={copyQuickExpenseLink}
+                quickExpenseCopyStatus={quickExpenseCopyStatus}
+              />
 
               <section aria-labelledby="settings-terminology">
                 <h5 id="settings-terminology" className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-muted">

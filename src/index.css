@@ -406,21 +406,21 @@ input::-webkit-inner-spin-button {
   }
   [data-rolling-stack="true"] .wallet-account-card {
     width: 100%;
-    transition: opacity 220ms ease;
+    transform-origin: center;
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
   [data-rolling-stack="true"] .wallet-account-card[data-deck-pos="active"] {
-    opacity: 1;
     pointer-events: auto;
   }
   [data-rolling-stack="true"] .wallet-account-card[data-deck-pos="prev"],
   [data-rolling-stack="true"] .wallet-account-card[data-deck-pos="next"] {
-    opacity: 0.55;
     pointer-events: none;
   }
 }
 @media (max-width: 639px) and (prefers-reduced-motion: reduce) {
   .wallet-card-stack[data-rolling-stack="true"] { scroll-behavior: auto; scroll-snap-type: none; }
-  [data-rolling-stack="true"] .wallet-account-card { transition: none; }
+  [data-rolling-stack="true"] .wallet-account-card { transform: none !important; will-change: auto; }
 }
 
 /* Small editable text triggers automatic focus zoom on iOS. Keep touch fields readable. */

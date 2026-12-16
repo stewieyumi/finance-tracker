@@ -121,13 +121,13 @@ it("refreshes connected wallets and renews expiry without rotating or showing a 
   expect(screen.queryByLabelText("Private shortcut key")).not.toBeInTheDocument();
 });
 
-it("opens the shortcut in a Safari sheet instead of the Share Sheet in standalone iOS PWA mode", () => {
+it("opens the static HTML install page in standalone iOS PWA mode to avoid a blank binary Safari sheet", () => {
   Object.defineProperty(window.navigator, "standalone", { configurable: true, value: true });
   const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
   render(<QuickExpenseShortcutSetup globalData={data} />);
   fireEvent.click(screen.getByRole("link", { name: "Add to Apple Shortcuts" }));
-  expect(openSpy).toHaveBeenCalledWith("/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut", "_blank", "noopener,noreferrer");
-  expect(screen.getByRole("status")).toHaveTextContent(/Open in “Shortcuts”/);
+  expect(openSpy).toHaveBeenCalledWith("/shortcut-install.html", "_blank", "noopener,noreferrer");
+  expect(screen.getByRole("status")).toHaveTextContent(/Install in Apple Shortcuts/);
   delete (window.navigator as Navigator & { standalone?: boolean }).standalone;
 });
 
@@ -139,9 +139,11 @@ it("reminds the user before key expiry and shows how to update the key in Apple 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("walks beginners through the 3-step setup modal and switches trigger guides cleanly", async () => {
-  render(<QuickExpenseShortcutSetup globalData={data} />);
-  fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
+it("walks beginners through the 3-step setup modal, marks setup done, and reopens with renew/set-up-again options", async () => {
+  const longActive = { ...active, expiresAt: Date.now() + 30 * 86400000 };
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(longActive)));
+  render(<QuickExpenseShortcutSetup globalData={data} settingsRow />);
+  fireEvent.click(screen.getByRole("button", { name: /Quick Expense/ }));
   const dialog = await screen.findByRole("dialog", { name: "iPhone Shortcut Setup" });
   expect(dialog).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /Next: Install shortcut/ }));
@@ -154,4 +156,10 @@ it("walks beginners through the 3-step setup modal and switches trigger guides c
   expect(screen.getByText("Add a Control")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.queryByRole("dialog", { name: "iPhone Shortcut Setup" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Quick Expense/ })).toHaveTextContent("Set up");
+  fireEvent.click(screen.getByRole("button", { name: /Quick Expense/ }));
+  expect(await screen.findByText("iPhone Shortcut is set up")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Refresh wallets & renew" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Set up again / Update shortcut" }));
+  expect(screen.getByRole("navigation", { name: "Setup steps" })).toBeVisible();
 });

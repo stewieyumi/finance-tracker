@@ -111,8 +111,10 @@ for (const theme of ['light', 'dark'] as const) {
     await tryStep(page, 'Account', 'Explore settings');
     await tryStep(page, 'General settings', 'Set up Quick Expense');
     const settings = page.getByRole('dialog', { name: 'App Settings', exact: true });
-    await expect(settings.locator('[data-guide-target=quick-expense]')).toHaveAttribute('open');
-    await settings.locator('[data-guide-target=quick-expense] > summary').click();
+    const shortcutSetup = page.getByRole('dialog', { name: 'iPhone Shortcut Setup', exact: true });
+    await expect(shortcutSetup).toBeVisible();
+    await shortcutSetup.getByRole('button', { name: 'Close shortcut setup', exact: true }).click();
+    await expect(shortcutSetup).toBeHidden();
     const nav = settings.getByRole('navigation', { name: 'Settings sections' });
     for (const [tab, area, action, selector] of [
       ['Payday', 'Payday settings', 'Set up regular pay', '[aria-label="Gross Salary / Pay Period"]'],
