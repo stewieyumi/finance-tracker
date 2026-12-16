@@ -21,16 +21,15 @@ it("offers a ready-made preset and loads status only when automatic saving is op
   expect(await screen.findByRole("button", { name: "Create connection" })).toBeEnabled();
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/quick-expense", expect.objectContaining({ method: "GET", cache: "no-store", headers: expect.objectContaining({ "X-Finance-Shortcut": "1", "X-Finance-Session": "binding-a" }) })));
 });
-it("creates a picker connection with the preferred wallet and exposes the key only after a successful explicit request", async () => {
+it("creates a picker connection with the default active wallet and exposes the key only after a successful explicit request", async () => {
   vi.mocked(fetch).mockResolvedValueOnce(new Response('{"connected":false}')).mockResolvedValueOnce(new Response(JSON.stringify({ ...active, token: "fixture-private-key" })));
   render(<QuickExpenseShortcutSetup globalData={data} />);
   fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Create connection" })).toBeEnabled());
-  fireEvent.change(screen.getByLabelText("Preferred shortcut wallet"), { target: { value: "cash" } });
   fireEvent.click(screen.getByRole("button", { name: "Create connection" }));
   expect(await screen.findByLabelText("Private shortcut key")).toHaveValue("fixture-private-key");
   expect(screen.getByLabelText("Private shortcut key")).toHaveAttribute("type", "password");
-  expect(vi.mocked(fetch).mock.calls[1][1]?.body).toBe(JSON.stringify({ action: "connect", walletId: "cash", walletSelection: "each-run" }));
+  expect(vi.mocked(fetch).mock.calls[1][1]?.body).toBe(JSON.stringify({ action: "connect", walletId: "maya", walletSelection: "each-run" }));
 });
 it("does not create a key when sign-in is absent, and displays recoverable server failures", async () => {
   auth.mockReturnValue({ key: "", sub: null, headers: {} });
@@ -54,7 +53,8 @@ it("disconnects only on confirmation and removes the one-time key from the view"
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(active))).mockResolvedValueOnce(new Response('{"connected":false}'));
   render(<QuickExpenseShortcutSetup globalData={data} />);
   fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+  fireEvent.click(await screen.findByText("More options"));
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Disconnected");
   expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
 });
@@ -72,6 +72,7 @@ it("keeps a legacy connection restricted and requires confirmation before enabli
   render(<QuickExpenseShortcutSetup globalData={data} />);
   fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
   expect(await screen.findByText(/Fixed wallet: Maya/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("More options"));
   fireEvent.click(screen.getByRole("button", { name: "Replace connection" }));
   expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("currently active, synced wallets"));
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -101,9 +102,25 @@ it("refreshes connected wallets and renews expiry without rotating or showing a 
   render(<QuickExpenseShortcutSetup globalData={data} />);
   fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
   await screen.findByRole("button", { name: "Refresh wallets & renew" });
+  fireEvent.click(screen.getByText("More options"));
   fireEvent.change(screen.getByLabelText("Preferred shortcut wallet"), { target: { value: "cash" } });
   fireEvent.click(screen.getByRole("button", { name: "Refresh wallets & renew" }));
   expect(await screen.findByRole("status")).toHaveTextContent("existing Apple Shortcut key still works");
   expect(vi.mocked(fetch).mock.calls[1][1]?.body).toBe(JSON.stringify({ action: "refresh", walletId: "cash", walletSelection: "each-run" }));
   expect(screen.queryByLabelText("Private shortcut key")).not.toBeInTheDocument();
+});
+
+it("uses the native share sheet in standalone iOS PWA mode so installing never traps the app", async () => {
+  Object.defineProperty(window.navigator, "standalone", { configurable: true, value: true });
+  const share = vi.fn().mockResolvedValue(undefined);
+  const canShare = vi.fn().mockReturnValue(true);
+  Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
+  Object.defineProperty(window.navigator, "canShare", { configurable: true, value: canShare });
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("shortcut-bytes"));
+  render(<QuickExpenseShortcutSetup globalData={data} />);
+  fireEvent.click(screen.getByRole("link", { name: "Add to Apple Shortcuts" }));
+  await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+  expect(share.mock.calls[0][0].files[0].name).toBe("Finance Tracker Quick Expense.shortcut");
+  expect(await screen.findByRole("status")).toHaveTextContent("Opened Share Sheet");
+  delete (window.navigator as Navigator & { standalone?: boolean }).standalone;
 });

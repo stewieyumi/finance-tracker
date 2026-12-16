@@ -169,7 +169,8 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
             const hasSavings = enabledSavingsIds.includes(w.id);
 
             return (
-              <article key={w.id} className={`wallet-account-card dashboard-material relative flex min-h-[188px] min-w-0 flex-col overflow-hidden rounded-3xl border border-subtle ${roleClass}`}>
+              <div key={w.id} className="wallet-snap-slot">
+              <article className={`wallet-account-card dashboard-material relative flex min-h-[188px] min-w-0 flex-col overflow-hidden rounded-3xl border border-subtle ${roleClass}`}>
                 <span aria-hidden="true" className={`wallet-card-art pointer-events-none absolute inset-0 ${w.color || "text-muted"}`} />
                 <button type="button" ref={index === 0 ? firstBalanceButtonRef : undefined} data-guide-interactive="open" onClick={() => openEdit({ ...w, color: displayColor }, currentBalance)} className={`wallet-balance-row group relative flex w-full min-w-0 flex-1 flex-col justify-between gap-4 rounded-3xl px-4 text-left transition-colors hover:bg-fill sm:px-5 ${hasSavings ? "pt-4 pb-3" : "py-4 sm:py-5"}`}>
                   <span className="relative flex w-full min-w-0 items-center gap-2.5">
@@ -198,6 +199,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                 </div>}
                 {funds.needsReview && <p className="relative px-4 pb-3 text-xs text-warning sm:px-5">Review this wallet’s savings. Actual spending may have reduced its balance.</p>}
               </article>
+              </div>
             );
           })}
           </div>
