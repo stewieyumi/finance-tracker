@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
     <!-- PWA & Apple Native Feel Meta Tags -->
-    <meta name="theme-color" content="#09090b" />
+    <meta name="theme-color" content="#181818" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,6 +15,49 @@
     <link rel="manifest" href="/manifest.json" />
 
     <title>Finance Tracker</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; }
+      html.dark, html.dark body { background-color: #181818; color: #f2f2f7; }
+      html.light, html.light body { background-color: #e5e5ea; color: #1c1c1e; }
+      .ft-boot {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .ft-boot-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        opacity: 0.92;
+      }
+      .ft-boot-bar {
+        width: 48px;
+        height: 3px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(128, 128, 128, 0.22);
+      }
+      .ft-boot-bar::after {
+        content: "";
+        display: block;
+        width: 50%;
+        height: 100%;
+        border-radius: 999px;
+        background: #2563eb;
+        animation: ft-boot-slide 1s ease-in-out infinite alternate;
+      }
+      @keyframes ft-boot-slide {
+        from { transform: translateX(0); }
+        to { transform: translateX(100%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ft-boot-bar::after { animation: none; width: 100%; opacity: 0.5; }
+      }
+    </style>
     <script>
       (() => {
         try {
@@ -26,16 +69,13 @@
           const data = saved ? JSON.parse(saved) : null;
           const theme = data?.settings?.theme || "dark";
           const root = document.documentElement;
+          const isLight =
+            theme === "light" ||
+            (theme === "system" && !window.matchMedia("(prefers-color-scheme: dark)").matches);
 
-          if (theme === "system") {
-            root.classList.add(
-              window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light"
-            );
-          } else {
-            root.classList.add(theme === "light" ? "light" : "dark");
-          }
+          root.classList.add(isLight ? "light" : "dark");
+          const metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute("content", isLight ? "#e5e5ea" : "#181818");
         } catch {
           document.documentElement.classList.add("dark");
         }
@@ -43,7 +83,12 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="ft-boot" aria-label="Loading Finance Tracker">
+        <img class="ft-boot-icon" src="/icon-192.png" alt="" width="52" height="52" />
+        <div class="ft-boot-bar" aria-hidden="true"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

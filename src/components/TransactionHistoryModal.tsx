@@ -339,11 +339,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                 <button type="button" onClick={() => setDateRange("", "")} className="ml-auto min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-fill hover:text-primary">All dates</button>
               </div>
               <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
-                <label className="min-w-0 space-y-1 text-muted">From
-                  <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block min-w-0 w-full rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
+                <label className="block min-w-0 overflow-hidden space-y-1 text-muted">From
+                  <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
                 </label>
-                <label className="min-w-0 space-y-1 text-muted">To
-                  <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block min-w-0 w-full rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
+                <label className="block min-w-0 overflow-hidden space-y-1 text-muted">To
+                  <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block w-full max-w-full min-w-0 box-border appearance-none rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
                 </label>
               </div>
               {invalidRange && <p id="history-date-error" role="alert" className="text-rose-500">Choose a To date on or after the From date.</p>}
