@@ -8,6 +8,7 @@ import {
   SettingsForm,
 } from "../utils/settingsForm";
 import { readGoalProgress } from "../utils/goalProgress";
+import { calculateMonthlyDepositNeeded } from "../utils/financialAnalytics";
 import { formatPHP } from "../utils/currency";
 import { expenseCents } from "../utils/expenseChanges";
 import { validateActiveWalletAssignment } from "../utils/financeHelpers";
@@ -20,6 +21,11 @@ export interface GoalSetupModalProps {
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
 }
 
+const GOAL_MONTH_OPTIONS = [1, 3, 6, 12, 24] as const;
+
+const normalizeGoalMonths = (months?: number) =>
+  typeof months === "number" && Number.isSafeInteger(months) && months >= 1 && months <= 120 ? months : 1;
+
 export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
   isOpen,
   onClose,
@@ -27,6 +33,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
   setGlobalData,
 }) => {
   const [source, setSource] = useState<"balance" | "savings">(globalData.settings?.milestoneSource === "savings" ? "savings" : "balance");
+  const [goalMonths, setGoalMonths] = useState<number>(() => normalizeGoalMonths(globalData.settings?.goalMonths));
   const [error, setError] = useState("");
   const prevIsOpenRef = useRef(false);
   const [form, setForm] = useState<SettingsForm>(() =>
@@ -36,7 +43,9 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
       setForm(createSettingsForm(globalData?.settings, globalData?.wallets));
-      setSource(globalData.settings?.milestoneSource === "savings" ? "savings" : "balance"); setError("");
+      setSource(globalData.settings?.milestoneSource === "savings" ? "savings" : "balance");
+      setGoalMonths(normalizeGoalMonths(globalData.settings?.goalMonths));
+      setError("");
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen, globalData?.settings, globalData?.wallets]);
@@ -51,6 +60,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
   if (!isOpen) return null;
 
   const preview = readGoalProgress({ ...globalData, settings: { ...globalData.settings, milestoneWallet: form.milestoneWallet, milestoneSource: source } }, form.targetFund);
+  const monthlyDepositNeeded = calculateMonthlyDepositNeeded(form.targetFund, preview.amount, goalMonths);
   const handleSave = () => {
     const wallet = validateActiveWalletAssignment(form.milestoneWallet, globalData.settings, globalData.wallets);
     if (!wallet.ok) { setError(wallet.message); return; }
@@ -65,7 +75,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       };
       return {
         ...prev,
-        settings: { ...applySettingsForm(prev.settings, mergedForm), milestoneSource: source },
+        settings: { ...applySettingsForm(prev.settings, mergedForm), milestoneSource: source, goalMonths },
         updatedAt: Date.now(),
       };
     });
@@ -171,9 +181,50 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                 <option value="balance">Whole wallet balance</option><option value="savings">Savings in this wallet</option>
               </select>
             </div>
+            <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
+              <label htmlFor="goal-setup-months" className="text-sm font-medium text-primary">Save over</label>
+              <select
+                id="goal-setup-months"
+                value={goalMonths}
+                onChange={event => setGoalMonths(Number(event.target.value))}
+                className="min-h-11 min-w-0 rounded-lg border border-strong bg-surface-input px-3 py-2 text-sm text-primary cursor-pointer"
+              >
+                {GOAL_MONTH_OPTIONS.map(months => (
+                  <option key={months} value={months}>
+                    {months} {months === 1 ? "month" : "months"}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <p className="mt-3 text-sm text-primary">Current progress: <span className="privacy-blur font-mono font-semibold">{formatPHP(preview.amount)}</span></p>
-          {source === "savings" && <p className="mt-2 text-xs text-muted">Uses only the Savings amount set aside in this wallet. Set or update it in Wallets; other wallets and spending money are excluded.</p>}
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="rounded-2xl border border-subtle bg-surface p-3.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-faint">
+                {preview.walletLabel} {source === "savings" ? "Savings" : "Balance"}
+              </div>
+              <div className="mt-1 font-mono text-base font-bold text-strong">
+                <span className="privacy-blur">{formatPHP(preview.amount)}</span>
+                {form.targetFund > 0 && (
+                  <span className="privacy-blur block text-[11px] font-normal text-faint sm:inline sm:ml-1">
+                    / {formatPHP(form.targetFund)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-subtle bg-surface p-3.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-faint">
+                Monthly Deposit Needed
+              </div>
+              <div className="privacy-blur mt-1 font-mono text-base font-bold text-blue-400">
+                {formatPHP(monthlyDepositNeeded)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-faint">
+                Over {goalMonths} {goalMonths === 1 ? "month" : "months"} to reach your target.
+              </div>
+            </div>
+          </div>
+          {source === "savings" && <p className="mt-2.5 text-xs text-muted">Uses only the Savings amount set aside in this wallet. Set or update it in Wallets; other wallets and spending money are excluded.</p>}
           {preview.needsReview && <p className="mt-2 text-xs text-warning">Review the selected wallet and its Savings amount.</p>}
           {error && <p role="alert" className="mt-2 text-sm text-negative">{error}</p>}
           <p className="mt-3 px-1 text-xs leading-relaxed text-muted">The linked wallet shows your progress toward the target. Saving a goal does not move money.</p>
