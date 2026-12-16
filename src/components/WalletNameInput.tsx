@@ -30,7 +30,7 @@ export const WalletNameInput = forwardRef<HTMLInputElement, Props>(function Wall
           event.preventDefault(); event.stopPropagation(); setOpen(false); setActive(-1);
         }
       }} />
-    {visible && <div id={listId} role="listbox" aria-label="Wallet name suggestions" className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-strong bg-surface-high p-1 shadow-lg">
+    {visible && <div id={listId} role="listbox" aria-label="Wallet name suggestions" className="ft-dropdown-menu-left mt-1 max-h-48 overflow-y-auto rounded-xl border border-strong bg-surface-high p-1 shadow-lg">
       {matches.map((name, index) => <button key={name} id={`${listId}-${index}`} type="button" role="option" aria-selected={active === index} tabIndex={-1}
         onMouseDown={event => event.preventDefault()} onClick={() => choose(name)}
         className={`min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm text-primary ${active === index ? 'bg-fill-strong' : 'hover:bg-fill'}`}>{name}</button>)}

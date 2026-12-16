@@ -150,10 +150,10 @@ export const BillsTable: React.FC<BillsTableProps> = React.memo(({
             <button aria-label={`Filter commitments: ${selectedFilter}`} aria-expanded={showFilterDropdown} title="Filter commitments" onClick={() => setShowFilterDropdown(prev => !prev)} className={`h-7 px-2.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition ${selectedFilter !== "All" ? "bg-blue-600/20 border-blue-500/50 text-blue-400" : "bg-inverse/[0.04] border-border-default text-muted hover:text-primary"}`}>
               <Filter size={11} className={selectedFilter !== "All" ? "text-blue-400" : "text-muted"} />
               <span className="text-[11px] hidden sm:inline">{selectedFilter === "All" ? "Filter" : selectedFilter}</span>
-              <ChevronDown size={10} className="text-faint" />
+              <ChevronDown size={10} className={`text-faint transition-transform duration-200 ease-out motion-reduce:transition-none ${showFilterDropdown ? "rotate-180" : ""}`} />
             </button>
             {showFilterDropdown && (
-              <div className="absolute right-0 mt-1.5 w-44 bg-surface-elevated/95 backdrop-blur-xl border border-border-default rounded-xl shadow-2xl p-1 z-30 space-y-0.5">
+              <div className="ft-dropdown-menu absolute right-0 mt-1.5 w-44 bg-surface-elevated/95 backdrop-blur-xl border border-border-default rounded-xl shadow-2xl p-1 z-30 space-y-0.5">
                 {BILL_TYPES.map(type => (
                   <button key={type} onClick={() => { setSelectedFilter(type); setShowFilterDropdown(false); }} className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition flex items-center justify-between ${selectedFilter === type ? "bg-blue-600/20 text-blue-400 font-semibold" : "text-secondary hover:bg-inverse/[0.06]"}`}>
                     <span>{type}</span>{selectedFilter === type && <Check size={11} className="text-blue-400" />}

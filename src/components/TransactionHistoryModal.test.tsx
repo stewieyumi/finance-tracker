@@ -386,3 +386,13 @@ it("sorts date-range filtered transactions by newest, oldest, highest, and lowes
   fireEvent.change(screen.getByLabelText("Sort transactions"), { target: { value: "highest" } });
   expect(visibleTitles()).toEqual(["Client Payment", "Grocery Store"]);
 });
+
+it("toggles Date range expansion state cleanly without closing the disclosure element", () => {
+  render(<TransactionHistoryModal isOpen onClose={vi.fn()} transactions={mockTransactions} />);
+  const summary = screen.getByText("Date range").closest("summary")!;
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(summary);
+  expect(summary).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(summary);
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+});

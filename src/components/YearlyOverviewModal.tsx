@@ -122,15 +122,16 @@ const fallbackStartMonth = getMonthKey(new Date());
 
             <div className="relative" ref={yearDropdownRef}>
               <button
+                aria-expanded={showYearDropdown}
                 data-guide-interactive="open" data-guide-target="year-choice" onClick={() => setShowYearDropdown(prev => !prev)}
                 className="h-7 px-2.5 rounded-xl bg-surface-sunken hover:bg-inverse/[0.08] border border-inverse/[0.08] text-xs font-mono font-bold text-blue-400 flex items-center gap-1.5 transition"
               >
                 <span>{activeYear}</span>
-                <ChevronDown size={11} className="text-faint" />
+                <ChevronDown size={11} className={`text-faint transition-transform duration-200 ease-out motion-reduce:transition-none ${showYearDropdown ? "rotate-180" : ""}`} />
               </button>
 
               {showYearDropdown && (
-                <div className="absolute left-0 mt-1.5 w-28 bg-surface-high/95 backdrop-blur-xl border border-inverse/[0.1] rounded-xl shadow-2xl p-1 z-30 space-y-0.5 max-h-48 overflow-y-auto">
+                <div className="ft-dropdown-menu-left absolute left-0 mt-1.5 w-28 bg-surface-high/95 backdrop-blur-xl border border-inverse/[0.1] rounded-xl shadow-2xl p-1 z-30 space-y-0.5 max-h-48 overflow-y-auto">
                   {YEAR_LIST.map(y => (
                     <button
                       key={y}

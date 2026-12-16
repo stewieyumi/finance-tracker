@@ -19,6 +19,11 @@ export function useTransactionListHeight(
       const listTop = list.getBoundingClientRect().top;
       let available: number;
       if (mode === "dialog") {
+        // On standard-height viewports, CSS flex layout sizes the sheet without per-frame JS rescaling.
+        if (viewportHeight >= 640) {
+          setHeight(undefined);
+          return;
+        }
         const cardLimit = viewportHeight * (window.innerWidth >= 640 ? 0.85 : 0.92);
         available = cardLimit - (listTop - panel.getBoundingClientRect().top);
       } else {
