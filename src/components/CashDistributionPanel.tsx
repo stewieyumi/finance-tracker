@@ -1,8 +1,9 @@
 import { getDefaultTransferWallets } from "../utils/financeHelpers";
-import React, { useId, useRef, useState } from 'react';
-import type { FinanceTransitionCommitter, ReceivedIncomeDraft, UnifiedFinanceData } from '../types/finance';
+import React, { useId, useMemo, useRef, useState } from 'react';
+import type { BillViewModel, FinanceTransitionCommitter, ReceivedIncomeDraft, UnifiedFinanceData } from '../types/finance';
 import { applyBudgetDistribution } from '../utils/budgetDistribution';
 import { budgetCash } from '../utils/budgeting';
+import { buildDistributionPresets, type DistributionPresetId } from '../utils/distributionPresets';
 import { expenseCents } from '../utils/expenseChanges';
 import { formatPHP } from '../utils/currency';
 import { generateId } from '../utils/idHelpers';
@@ -10,15 +11,30 @@ import { entryDialogStyles } from './ui/dialogStyles';
 
 interface Props {
   data: UnifiedFinanceData;
+  selectedMonth?: string;
+  activeBills?: BillViewModel[];
   commitTransition?: FinanceTransitionCommitter;
   onSaved: (message: string) => void;
   initialReceipt?: ReceivedIncomeDraft;
   suggestedAllocations?: Record<string, number>;
 }
-export function CashDistributionPanel({ data, commitTransition, onSaved, initialReceipt, suggestedAllocations }: Props) {
+
+const PRESET_OPTIONS: Array<{ id: DistributionPresetId; label: string }> = [
+  { id: 'custom', label: 'Custom split' },
+  { id: 'commitments', label: 'Commitments only' },
+  { id: 'essentials', label: 'Budget / Essentials' },
+  { id: 'all', label: 'All of the above' },
+];
+
+export function CashDistributionPanel({ data, selectedMonth, activeBills = [], commitTransition, onSaved, initialReceipt, suggestedAllocations }: Props) {
   const formId = useId();
   const cash = budgetCash(data);
   const defaults = getDefaultTransferWallets(data.settings);
+  const presets = useMemo(
+    () => buildDistributionPresets(data, selectedMonth, activeBills),
+    [data, selectedMonth, activeBills],
+  );
+  const [preset, setPreset] = useState<DistributionPresetId>('custom');
   const [receiptContext, setReceiptContext] = useState(initialReceipt);
   const [mode, setMode] = useState<'existing' | 'received'>('existing');
   const [source, setSource] = useState(initialReceipt?.wallet ?? (cash.wallets.some(wallet => wallet.id === defaults.wallet) ? defaults.wallet : cash.wallets[0]?.id ?? ''));
@@ -30,13 +46,42 @@ export function CashDistributionPanel({ data, commitTransition, onSaved, initial
   const [done, setDone] = useState(false);
   const executionId = useRef(generateId('budget-distribution'));
   const busy = useRef(false);
+
+  const walletLabel = (id: string) => cash.wallets.find(wallet => wallet.id === id)?.label ?? id;
+  const activePresetPlan = preset === 'custom' ? null : presets[preset];
+
+  const selectPreset = (nextPreset: DistributionPresetId) => {
+    setPreset(nextPreset);
+    setError('');
+    if (nextPreset === 'custom') return;
+    const plan = presets[nextPreset];
+    if (plan.total <= 0) {
+      setAllocations({});
+      if (!receiptContext) setAmount('');
+      return;
+    }
+    if (!receiptContext) {
+      setAmount(String(plan.total));
+    }
+    setAllocations(
+      Object.fromEntries(
+        Object.entries(plan.allocations).map(([walletId, value]) => [walletId, String(value)]),
+      ),
+    );
+  };
+
   const amountCents = expenseCents(Number(amount));
   const parts = Object.values(allocations).map(value => value.trim() ? expenseCents(Number(value)) : 0);
   const validParts = parts.every(value => value !== null);
   const allocatedCents = validParts ? (parts as number[]).reduce((sum, value) => sum + value, 0) : NaN;
   const unassigned = amountCents === null || !Number.isSafeInteger(allocatedCents) ? NaN : (amountCents - allocatedCents) / 100;
+  const sourceBalance = cash.wallets.find(wallet => wallet.id === source)?.balance ?? 0;
+  const sourceShortfall = mode === 'existing' && amountCents !== null && amountCents > Math.round(sourceBalance * 100)
+    ? (amountCents - Math.round(sourceBalance * 100)) / 100
+    : 0;
   const inputClass = 'min-h-11 w-full min-w-0 rounded-xl border border-subtle bg-surface-input px-3 text-base text-primary sm:text-sm';
   const canDistribute = amountCents !== null && amountCents > 0 && unassigned === 0 && Boolean(source) && !done && Boolean(commitTransition);
+
   const execute = (event: React.FormEvent) => {
     event.preventDefault();
     if (busy.current || done || !commitTransition) return;
@@ -51,10 +96,87 @@ export function CashDistributionPanel({ data, commitTransition, onSaved, initial
       setDone(true); onSaved(mode === 'received' ? 'Income recorded and allocated. Unassigned: ₱0.00.' : 'Cash allocated. Unassigned: ₱0.00.');
     } finally { busy.current = false; }
   };
+
   return <form aria-label="Distribute money" onSubmit={execute} className="space-y-4">
     <p className="text-xs leading-relaxed text-muted">Allocate an actual amount. Every peso needs a destination, including money you keep in the source wallet.</p>
     {receiptContext && <p role="status" className="rounded-xl bg-fill p-3 text-xs text-primary">This receipt is already in your wallet. This step only moves existing cash.</p>}
     <fieldset disabled={done} className="min-w-0 space-y-3">
+      <div className="space-y-2">
+        <span className="block text-xs font-semibold text-primary">What do you want to allocate for?</span>
+        <div role="group" aria-label="Allocation preset" className="grid grid-cols-2 gap-1.5">
+          {PRESET_OPTIONS.map(option => {
+            const plan = option.id === 'custom' ? null : presets[option.id];
+            const active = preset === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => selectPreset(option.id)}
+                className={`flex min-h-11 min-w-0 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition ${
+                  active
+                    ? 'border-blue-500 bg-blue-600/15 text-strong shadow-sm'
+                    : 'border-subtle bg-surface-input text-primary hover:bg-fill'
+                }`}
+              >
+                <span className="w-full truncate text-xs font-semibold">{option.label}</span>
+                {plan && (
+                  <span className="privacy-blur w-full truncate font-mono text-[11px] text-muted">
+                    {plan.total > 0 ? formatPHP(plan.total) : 'None yet'}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {activePresetPlan && (
+          <div className="rounded-xl border border-subtle bg-surface-low p-3 text-xs space-y-1.5">
+            {activePresetPlan.emptyReason ? (
+              <p className="text-muted">{activePresetPlan.emptyReason}</p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-primary">
+                    {activePresetPlan.id === 'commitments'
+                      ? `${activePresetPlan.commitmentsCount} unpaid ${activePresetPlan.commitmentsCount === 1 ? 'commitment' : 'commitments'}`
+                      : activePresetPlan.id === 'essentials'
+                        ? 'Budget & essentials'
+                        : 'Commitments + Budget'}
+                  </span>
+                  <span className="privacy-blur font-mono font-semibold text-strong">{formatPHP(activePresetPlan.total)}</span>
+                </div>
+                {activePresetPlan.id === 'all' && (
+                  <p className="privacy-blur text-[11px] text-muted">
+                    Commitments {formatPHP(activePresetPlan.commitmentsTotal)} · Budget / Essentials {formatPHP(activePresetPlan.essentialsTotal)}
+                  </p>
+                )}
+                {activePresetPlan.items.length > 0 && (
+                  <details className="pt-1">
+                    <summary className="cursor-pointer text-[11px] font-medium text-muted hover:text-primary">
+                      View breakdown ({activePresetPlan.items.length})
+                    </summary>
+                    <ul className="mt-2 space-y-1 border-t border-subtle pt-2 text-[11px]">
+                      {activePresetPlan.items.map((item, idx) => (
+                        <li key={`${item.group}-${item.label}-${idx}`} className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate text-primary">{item.label} <span className="text-muted">→ {walletLabel(item.walletId)}</span></span>
+                          <span className="privacy-blur shrink-0 font-mono text-strong">{formatPHP(item.amount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </>
+            )}
+            {activePresetPlan.unroutableCount > 0 && (
+              <p className="text-[11px] text-warning">
+                {activePresetPlan.unroutableCount} {activePresetPlan.unroutableCount === 1 ? 'item uses' : 'items use'} an archived or invalid wallet and {activePresetPlan.unroutableCount === 1 ? 'was' : 'were'} skipped.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
       <div><label htmlFor={`${formId}-mode`} className="mb-1 block text-xs text-muted">Which money are you allocating?</label>
         <select id={`${formId}-mode`} disabled={Boolean(receiptContext)} className={inputClass} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setError(''); }}>
           <option value="existing">Money already in a wallet</option><option value="received">New income received — not logged yet</option>
@@ -68,13 +190,19 @@ export function CashDistributionPanel({ data, commitTransition, onSaved, initial
         <div><label htmlFor={`${formId}-source`} className="mb-1 block text-xs text-muted">{mode === 'received' ? 'Receive into' : 'From wallet'}</label>
           <select id={`${formId}-source`} disabled={Boolean(receiptContext)} required className={inputClass} value={source} onChange={event => setSource(event.target.value)}>
             <option value="">Choose a wallet</option>{cash.wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.label}</option>)}
-          </select><p className="privacy-blur mt-1 break-words text-xs text-muted">Current balance: {formatPHP(cash.wallets.find(wallet => wallet.id === source)?.balance ?? 0)}</p>
+          </select><p className="privacy-blur mt-1 break-words text-xs text-muted">Current balance: {formatPHP(sourceBalance)}</p>
         </div>
         <div><label htmlFor={`${formId}-amount`} className="mb-1 block text-xs text-muted">{mode === 'received' ? 'Amount received (₱)' : 'Amount to allocate (₱)'}</label>
           <input id={`${formId}-amount`} required type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} className={inputClass} />
         </div>
       </div>
+      {sourceShortfall > 0 && (
+        <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-warning">
+          Selected wallet is short by <span className="privacy-blur font-mono font-semibold">{formatPHP(sourceShortfall)}</span>. Choose another From wallet, switch to New income received, or adjust the amounts below.
+        </p>
+      )}
       {mode === 'received' && (data.settings?.perPayoutSalary ?? 0) > 0 && <button type="button" onClick={() => {
+        setPreset('custom');
         setAmount(String(data.settings!.perPayoutSalary)); setName('Salary');
         setAllocations(Object.fromEntries(Object.entries(suggestedAllocations ?? {}).map(([wallet, value]) => [wallet, String(value)])));
       }} className="min-h-11 rounded-lg bg-fill px-3 text-xs text-primary">Use regular pay settings</button>}
@@ -102,7 +230,7 @@ export function CashDistributionPanel({ data, commitTransition, onSaved, initial
     </div>
     {error && <p role="alert" className="text-xs text-negative">{error}</p>}
     {done ? <div className="space-y-2"><p role="status" className="text-sm font-semibold text-positive">Distribution recorded. Unassigned: ₱0.00.</p><button type="button" onClick={() => {
-      executionId.current = generateId('budget-distribution'); setDone(false); setReceiptContext(undefined); setAmount(''); setAllocations({}); setName(''); setError('');
+      executionId.current = generateId('budget-distribution'); setDone(false); setPreset('custom'); setReceiptContext(undefined); setAmount(''); setAllocations({}); setName(''); setError('');
     }} className={entryDialogStyles.primary}>New allocation</button></div> : <button data-guide-target="payday-save" type="submit" disabled={!canDistribute} className={`${entryDialogStyles.primary} w-full`}>{mode === 'received' ? 'Record income & distribute' : 'Distribute existing cash'}</button>}
     <p className="text-[11px] leading-relaxed text-muted">Records tracking entries here; use your bank or wallet app for actual money transfers. Income is only added in the “New income received” flow.</p>
   </form>;

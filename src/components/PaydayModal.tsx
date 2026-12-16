@@ -4,7 +4,7 @@ import { exportPaydaysToCalendar } from "../utils/calendarExport";
 import { GuideButton } from './ContextGuideControls';
 import React, { useId, useState } from 'react';
 import { X, CheckCircle2 } from 'lucide-react';
-import type { PaydayExecution, FinanceTransitionCommitter, ReceivedIncomeDraft, UnifiedFinanceData } from '../types/finance';
+import type { BillViewModel, PaydayExecution, FinanceTransitionCommitter, ReceivedIncomeDraft, UnifiedFinanceData } from '../types/finance';
 import { Modal } from './ui/Modal';
 import { entryDialogStyles } from './ui/dialogStyles';
 import { MonthlyBudgetPanel } from './MonthlyBudgetPanel';
@@ -14,7 +14,7 @@ interface PaydayModalProps {
   isOpen: boolean; onClose: () => void;
   globalData?: UnifiedFinanceData; selectedMonth?: string;
   commitBudgetTransition?: FinanceTransitionCommitter; onBudgetMessage?: (message: string) => void;
-  initialReceipt?: ReceivedIncomeDraft; unpaidCommitments?: number; distributionDisabled?: boolean;
+  initialReceipt?: ReceivedIncomeDraft; unpaidCommitments?: number; activeBills?: BillViewModel[]; distributionDisabled?: boolean;
   paydayDays?: number[]; paydayAllocations: Record<string, number>;
   onConfigureBaselines: () => void;
   onConfigureSavings?: () => void;
@@ -22,7 +22,7 @@ interface PaydayModalProps {
   onExportCalendar?: (paydayDays: number[]) => void;
 }
 export const PaydayModal: React.FC<PaydayModalProps> = ({ isOpen, onClose, globalData, selectedMonth, commitBudgetTransition,
-  onBudgetMessage = () => {}, initialReceipt, unpaidCommitments, distributionDisabled, paydayAllocations,
+  onBudgetMessage = () => {}, initialReceipt, unpaidCommitments, activeBills, distributionDisabled, paydayAllocations,
   latestExecution, onUndoSplit, onConfigureBaselines, onConfigureSavings, paydayDays, onExportCalendar }) => {
   const id = useId();
   const [tab, setTab] = useState<'budget' | 'distribute' | 'checkup'>(initialReceipt ? 'distribute' : 'budget');
@@ -52,7 +52,7 @@ export const PaydayModal: React.FC<PaydayModalProps> = ({ isOpen, onClose, globa
           {globalData && selectedMonth && <FinancialCheckupPanel key={selectedMonth} data={globalData} month={selectedMonth} unpaidCommitments={unpaidCommitments ?? 0} commitTransition={commitBudgetTransition} onSaved={onBudgetMessage} onConfigureSavings={onConfigureSavings ? () => { onClose(); onConfigureSavings(); } : undefined} onBuildBudget={() => { setTab('budget'); document.getElementById(`${id}-budget`)?.focus(); }} />}
         </div>
         <div id={`${id}-distribute-panel`} role="tabpanel" aria-labelledby={`${id}-distribute`} hidden={tab !== 'distribute'}>
-          {distributionDisabled ? <p role="status" className="text-xs text-warning">Switch to the current month before recording a distribution.</p> : globalData ? <CashDistributionPanel key={initialReceipt?.receiptId ?? 'manual'} data={globalData} commitTransition={commitBudgetTransition} onSaved={onBudgetMessage} initialReceipt={initialReceipt} suggestedAllocations={paydayAllocations} /> : <p className="text-xs text-muted">Open your account to distribute money.</p>}
+          {distributionDisabled ? <p role="status" className="text-xs text-warning">Switch to the current month before recording a distribution.</p> : globalData ? <CashDistributionPanel key={initialReceipt?.receiptId ?? 'manual'} data={globalData} selectedMonth={selectedMonth} activeBills={activeBills} commitTransition={commitBudgetTransition} onSaved={onBudgetMessage} initialReceipt={initialReceipt} suggestedAllocations={paydayAllocations} /> : <p className="text-xs text-muted">Open your account to distribute money.</p>}
           <button type="button" onClick={() => { onClose(); onConfigureBaselines(); }} className="mt-3 min-h-11 rounded-xl px-3 text-xs text-muted hover:bg-fill">Optional regular-pay settings</button>
           {(globalData?.settings?.perPayoutSalary ?? 0) > 0 && paydayDays?.length && <button type="button" onClick={() => onExportCalendar ? onExportCalendar(paydayDays) : exportPaydaysToCalendar(paydayDays)} className="mt-2 min-h-11 rounded-xl px-3 text-xs text-primary">Export Paydays (.ics)</button>}
           {latestExecution && onUndoSplit && <details className="mt-3 text-xs"><summary className="min-h-11 cursor-pointer content-center text-muted">Earlier regular-pay distribution</summary><div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-fill p-3"><span className="flex items-center gap-1"><CheckCircle2 size={13} />Distributed {latestExecution.date}</span><button type="button" onClick={() => onUndoSplit(latestExecution.id)} className="min-h-11 rounded-lg px-3 text-negative">Undo earlier distribution</button></div></details>}

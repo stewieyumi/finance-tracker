@@ -775,7 +775,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         isOpen
         onClose={() => { setShowPaydayModal(false); onDistributionClose?.(); }}
         globalData={globalData} selectedMonth={selectedMonth} commitBudgetTransition={commitBudgetTransition} onBudgetMessage={onBudgetMessage}
-        initialReceipt={distributionDraft} unpaidCommitments={totalUnpaidCommitments} distributionDisabled={!isViewingCurrentMonth}
+        initialReceipt={distributionDraft} unpaidCommitments={totalUnpaidCommitments} activeBills={activeBills} distributionDisabled={!isViewingCurrentMonth}
         paydayDays={globalData.settings?.paydayDays}
         paydayAllocations={paydayAllocations}
         onConfigureSavings={() => onOpenSettings("wallets")}

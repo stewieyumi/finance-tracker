@@ -109,8 +109,8 @@ export const Modal: React.FC<ModalProps> = ({
 
   const variantClasses =
     variant === "sheet"
-      ? "flex flex-col justify-end sm:justify-center p-0 sm:p-4 overflow-y-auto"
-      : "flex items-center justify-center p-4 sm:p-6 overflow-y-auto";
+      ? "flex flex-col justify-end sm:justify-center p-0 sm:p-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:pt-4 overflow-y-auto"
+      : "flex items-center justify-center p-4 sm:p-6 pt-[calc(env(safe-area-inset-top)+1rem)] sm:pt-6 overflow-y-auto";
 
   return (
     <div
