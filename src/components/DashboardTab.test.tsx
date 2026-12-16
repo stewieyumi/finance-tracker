@@ -253,9 +253,30 @@ describe("DashboardTab", () => {
     expect(defaultProps.onUndoPaydaySplit).toHaveBeenCalledWith("exec-1");
   });
 
-  it("removes the bulky Quick Actions card from Dashboard while keeping Getting Started accessible", () => {
-    render(<DashboardTab {...defaultProps} />);
-    expect(screen.queryByRole("region", { name: "Quick Actions" })).not.toBeInTheDocument();
+  it("shows desktop-only Quick Actions on Dashboard while staying hidden on mobile and keeping Getting Started accessible", () => {
+    const onTransfer = vi.fn();
+    const onAddMoney = vi.fn();
+    const onOpenQuickAdd = vi.fn();
+    render(
+      <DashboardTab
+        {...defaultProps}
+        onTransfer={onTransfer}
+        onAddMoney={onAddMoney}
+        onOpenQuickAdd={onOpenQuickAdd}
+      />,
+    );
+    const quickActions = screen.getByRole("region", { name: "Quick Actions" });
+    expect(quickActions).toHaveClass("hidden", "sm:block");
+    fireEvent.click(within(quickActions).getByRole("button", { name: "Log Expense" }));
+    expect(defaultProps.onNavigateToExpenses).toHaveBeenCalledOnce();
+    fireEvent.click(within(quickActions).getByRole("button", { name: "Transfer" }));
+    expect(onTransfer).toHaveBeenCalledOnce();
+    fireEvent.click(within(quickActions).getByRole("button", { name: "Add Money" }));
+    expect(onAddMoney).toHaveBeenCalledOnce();
+    fireEvent.click(within(quickActions).getByRole("button", { name: "Commitments" }));
+    expect(defaultProps.onNavigateToOps).toHaveBeenCalledWith("bills");
+    fireEvent.click(within(quickActions).getByRole("button", { name: "Quick Add" }));
+    expect(onOpenQuickAdd).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Getting Started" })).toBeInTheDocument();
   });
 
