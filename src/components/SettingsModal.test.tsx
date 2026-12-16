@@ -921,11 +921,13 @@ it("keeps the per-user iCloud connection under Advanced without saving financial
 describe("Quick Expense setup", () => {
   afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
-  it("is searchable in General and opens the shortcut without saving settings", () => {
+  it("is searchable in General and opens the setup modal directly without saving settings", () => {
     const { setGlobalData, onClose } = renderSettingsModal(createMockData(), { initialTab: "general" });
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "quick expense" } });
     fireEvent.click(screen.getByRole("button", { name: "General" }));
-    fireEvent.click(screen.getByText("Quick Expense", { exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /Quick Expense/ }));
+    expect(screen.getByRole("dialog", { name: "iPhone Shortcut Setup" })).toBeVisible();
+    fireEvent.click(screen.getByText("Web form link & troubleshooting"));
     const link = screen.getByRole("link", { name: "Open Quick Expense" });
     expect(link).toHaveAttribute("href", "#quick-expense");
     expect(screen.getByText(/Settings → Accessibility → Touch → Back Tap/)).toBeInTheDocument();
@@ -940,7 +942,8 @@ describe("Quick Expense setup", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     window.history.replaceState(null, "", "/?example=private#other");
     renderSettingsModal(createMockData(), { initialTab: "general" });
-    fireEvent.click(screen.getByText("Quick Expense", { exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /Quick Expense/ }));
+    fireEvent.click(screen.getByText("Web form link & troubleshooting"));
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/#quick-expense`);
     expect(await screen.findByText("Link copied.")).toBeVisible();
@@ -949,18 +952,17 @@ describe("Quick Expense setup", () => {
   it("keeps a selectable link if clipboard access fails", async () => {
     vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
     renderSettingsModal(createMockData(), { initialTab: "general" });
-    fireEvent.click(screen.getByText("Quick Expense", { exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /Quick Expense/ }));
+    fireEvent.click(screen.getByText("Web form link & troubleshooting"));
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(await screen.findByText("Select and copy the link below.")).toBeVisible();
     expect(screen.getByLabelText("Quick Expense link")).toHaveValue(`${window.location.origin}/#quick-expense`);
   });
 });
 
-it("opens and focuses Quick Expense directly from the tour without saving settings", () => {
+it("opens the iPhone Shortcut Setup modal directly from the tour without saving settings", () => {
   const { setGlobalData } = renderSettingsModal(createMockData(), { initialQuickExpense: true });
-  const summary = screen.getByText("Quick Expense", { exact: true }).closest("summary")!;
-  expect(summary.parentElement).toHaveAttribute("open");
-  expect(summary).toHaveFocus();
+  expect(screen.getByRole("dialog", { name: "iPhone Shortcut Setup" })).toBeVisible();
   expect(setGlobalData).not.toHaveBeenCalled();
 });
 

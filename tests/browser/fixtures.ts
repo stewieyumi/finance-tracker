@@ -60,9 +60,15 @@ export const test = base.extend<{ isolatedApp: (data?: UnifiedFinanceData, optio
             return;
           }
         }
+        if (url.origin === origin && url.pathname === '/api/quick-expense' && request.method() === 'GET') {
+          expect(request.headers()['x-finance-session']).toBe(binding);
+          expect(request.headers()['x-finance-shortcut']).toBe('1');
+          await route.fulfill({ json: { connected: false } });
+          return;
+        }
         const isStatic = url.origin === origin && request.method() === 'GET' &&
           (url.pathname === '/' || url.pathname.startsWith('/assets/') ||
-            ['/manifest.json', '/icon-192.png', '/icon-512.png', '/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut'].includes(url.pathname));
+            ['/manifest.json', '/icon-192.png', '/icon-512.png', '/shortcut-install.html', '/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut'].includes(url.pathname));
         if (isStatic) { await route.continue(); return; }
         unexpected.push(`${request.method()} ${url.origin}${url.pathname}`);
         await route.abort('blockedbyclient');

@@ -58,11 +58,12 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
     if (browserName === 'webkit') await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
     else await page.mouse.wheel(step, 0);
     await expect(cards.nth(2)).toHaveAttribute('aria-hidden', 'false');
-    await expect(cards.nth(1)).toHaveCSS('opacity', '0.55');
+    await expect.poll(() => cards.nth(1).evaluate(element => parseFloat(getComputedStyle(element).opacity))).toBeLessThan(0.75);
+    await expect.poll(() => cards.nth(1).evaluate(element => getComputedStyle(element).transform)).toContain('matrix3d');
     await checkFrame(2);
     await page.screenshot({ path: info.outputPath(`wallet-deck-motion-${theme}.png`) });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect(cards.nth(1)).toHaveCSS('transition-duration', '0s');
+    await expect(cards.nth(1)).toHaveCSS('transform', 'none');
     await page.getByRole('button', { name: 'Next wallet', exact: true }).click();
     selected = cards.nth(3);
     await expect(selected).toHaveAttribute('aria-hidden', 'false');

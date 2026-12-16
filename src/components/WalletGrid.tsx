@@ -36,6 +36,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
     const stack = cardStackRef.current;
     if (!stack || typeof window.matchMedia !== "function") return;
     const mobile = window.matchMedia("(max-width: 639px)");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const cards = Array.from(stack.querySelectorAll<HTMLElement>(".wallet-account-card"));
     let frame = 0;
     const reset = () => {
@@ -45,6 +46,8 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       activeIndexRef.current = 0;
       cards.forEach(card => {
         delete card.dataset.deckPos;
+        card.style.removeProperty("transform");
+        card.style.removeProperty("opacity");
         card.inert = false;
         card.removeAttribute("aria-hidden");
       });
@@ -59,12 +62,31 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
         card.setAttribute("aria-hidden", String(!active));
       });
     };
+    const paintCards = (position: number, selected: number) => {
+      cards.forEach((card, index) => {
+        if (reduced.matches) {
+          card.style.removeProperty("transform");
+          card.style.opacity = index === selected ? "1" : "0.55";
+          return;
+        }
+        const signed = index - position;
+        const clamped = Math.max(-1, Math.min(1, signed));
+        const t = Math.abs(clamped);
+        const scale = 1 - 0.08 * t;
+        const rotateY = -clamped * 7;
+        const opacity = 1 - 0.42 * t;
+        card.style.transform = `perspective(1100px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg)`;
+        card.style.opacity = opacity.toFixed(3);
+      });
+    };
     const syncScroll = () => {
       frame = 0;
       const step = cardStepRef.current;
       if (!step) return;
-      const selected = Math.max(0, Math.min(cards.length - 1, Math.round(stack.scrollLeft / step)));
+      const position = Math.max(0, Math.min(cards.length - 1, stack.scrollLeft / step));
+      const selected = Math.round(position);
       if (selected !== activeIndexRef.current) applyDeckState(selected);
+      paintCards(position, selected);
     };
     const syncSize = () => {
       if (!mobile.matches || cards.length < 2) {
@@ -81,13 +103,14 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       if (step && Math.abs(stack.scrollLeft - selected * step) > 1) {
         stack.scrollLeft = selected * step;
       }
+      paintCards(selected, selected);
     };
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(syncScroll); };
     stack.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", syncSize); window.visualViewport?.addEventListener("resize", syncSize);
-    mobile.addEventListener("change", syncSize);
+    mobile.addEventListener("change", syncSize); reduced.addEventListener("change", onScroll);
     syncSize();
-    return () => { cancelAnimationFrame(frame); reset(); stack.removeEventListener("scroll", onScroll); window.removeEventListener("resize", syncSize); window.visualViewport?.removeEventListener("resize", syncSize); mobile.removeEventListener("change", syncSize); };
+    return () => { cancelAnimationFrame(frame); reset(); stack.removeEventListener("scroll", onScroll); window.removeEventListener("resize", syncSize); window.visualViewport?.removeEventListener("resize", syncSize); mobile.removeEventListener("change", syncSize); reduced.removeEventListener("change", onScroll); };
   }, [customWallets]);
 
   const balanceFormId = useId();
