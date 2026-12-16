@@ -1294,7 +1294,24 @@ const copySummaryToClipboard = async () => {
         {showAnalyticsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <FinancialAnalyticsModal isOpen={!!showAnalyticsModal} initialTab={showAnalyticsModal} onClose={() => setShowAnalyticsModal(false)} onOpenTransactionHistory={() => { setShowAnalyticsModal(false); setShowTransactionHistoryModal(true); }} globalData={globalData} selectedMonth={selectedMonth} totalLiquid={totalLiquid} totalUnpaidCommitments={totalUnpaidCommitments} />
+              <FinancialAnalyticsModal
+                isOpen={!!showAnalyticsModal}
+                initialTab={showAnalyticsModal}
+                onClose={() => setShowAnalyticsModal(false)}
+                onOpenTransactionHistory={() => { setShowAnalyticsModal(false); setShowTransactionHistoryModal(true); }}
+                onGoalMonthsChange={(months) => {
+                  syncedSetGlobalData(prev => ({
+                    ...prev,
+                    settings: { ...prev.settings, goalMonths: months },
+                    updatedAt: Date.now(),
+                  }));
+                }}
+                onEditGoal={() => { setShowAnalyticsModal(false); setShowGoalSetupModal(true); }}
+                globalData={globalData}
+                selectedMonth={selectedMonth}
+                totalLiquid={totalLiquid}
+                totalUnpaidCommitments={totalUnpaidCommitments}
+              />
             </Suspense>
           </ErrorBoundary>
         )}

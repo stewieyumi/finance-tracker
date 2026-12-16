@@ -1,6 +1,6 @@
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { GuideButton } from "./ContextGuideControls";
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target } from "lucide-react";
 import { parseMonthKey } from "../utils/dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
@@ -23,23 +23,35 @@ interface FinancialAnalyticsModalProps {
   initialTab?: "overview" | "debt";
   onClose: () => void;
   onOpenTransactionHistory?: () => void;
+  onGoalMonthsChange?: (months: number) => void;
+  onEditGoal?: () => void;
   globalData: UnifiedFinanceData;
   selectedMonth: string;
   totalLiquid: number;
   totalUnpaidCommitments: number;
 }
 
+const normalizeGoalMonths = (months?: number) =>
+  typeof months === "number" && Number.isSafeInteger(months) && months >= 1 && months <= 120 ? months : 1;
+
 export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = ({
   isOpen,
   initialTab = "overview",
   onClose,
   onOpenTransactionHistory,
+  onGoalMonthsChange,
+  onEditGoal,
   globalData,
   selectedMonth,
   totalUnpaidCommitments
 }) => {
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab);
-  const [goalMonths, setGoalMonths] = useState(1);
+  const savedGoalMonths = normalizeGoalMonths(globalData.settings?.goalMonths);
+  const [goalMonths, setGoalMonths] = useState(savedGoalMonths);
+
+  useEffect(() => {
+    setGoalMonths(savedGoalMonths);
+  }, [savedGoalMonths]);
 
   const savingsTotals = walletSavingsTotals(globalData);
   const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
@@ -311,20 +323,35 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
             <p className="text-xs text-muted">Tracking {goal.source === "savings" ? "Savings only" : "wallet balance"} in {walletLabel}. Linking a goal does not move or set aside money.</p>
             {goal.needsReview && <p role="status" className="text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
             <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400">
                   <Target size={13} />
                   <span>{globalData?.settings?.goalName || "Milestone Goal"}</span>
                 </div>
-                <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
-                  {walletLabel}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
+                    {walletLabel}
+                  </span>
+                  {onEditGoal && (
+                    <button
+                      type="button"
+                      onClick={onEditGoal}
+                      className="rounded-lg bg-fill px-2.5 py-1 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
+                    >
+                      Edit goal
+                    </button>
+                  )}
+                </div>
               </div>
 
               <label className="flex flex-wrap items-center gap-2 text-xs text-secondary">
                 Save over
-                <select value={goalMonths} onChange={event => setGoalMonths(Number(event.target.value))}
-                  className="rounded-lg border border-strong bg-surface-input px-2 py-1 text-xs text-strong">
+                <select value={goalMonths} onChange={event => {
+                  const next = Number(event.target.value);
+                  setGoalMonths(next);
+                  onGoalMonthsChange?.(next);
+                }}
+                  className="rounded-lg border border-strong bg-surface-input px-2 py-1 text-xs text-strong cursor-pointer">
                   {[1, 3, 6, 12, 24].map(months => (
                     <option key={months} value={months}>{months} {months === 1 ? "month" : "months"}</option>
                   ))}

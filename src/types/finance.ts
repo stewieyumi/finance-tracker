@@ -216,6 +216,8 @@ export interface AppSettings {
   paydayDays?: number[];
   targetFund?: number;
   goalName?: string;
+  /** Number of months to spread the remaining goal balance across for monthly deposit pace. */
+  goalMonths?: number;
   milestoneWallet?: string;
   /** Track the selected wallet balance by default, or only its existing Savings reserve. */
   milestoneSource?: "balance" | "savings";

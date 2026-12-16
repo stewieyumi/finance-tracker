@@ -130,6 +130,39 @@ describe("FinancialAnalyticsModal", () => {
     expect(screen.getByText("₱9,166.67")).toBeInTheDocument();
   });
 
+  it("initializes Save over from saved goalMonths, notifies persistence callback, and exposes Edit goal", () => {
+    const base = createMockData();
+    const mockData = {
+      ...base,
+      settings: { ...base.settings!, goalMonths: 6 },
+    };
+    const onGoalMonthsChange = vi.fn();
+    const onEditGoal = vi.fn();
+    render(
+      <FinancialAnalyticsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onGoalMonthsChange={onGoalMonthsChange}
+        onEditGoal={onEditGoal}
+        globalData={mockData}
+        selectedMonth="March 2026"
+        totalLiquid={55000}
+        totalUnpaidCommitments={5000}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+    expect(screen.getByRole("combobox", { name: "Save over" })).toHaveValue("6");
+    expect(screen.getByText("₱9,166.67")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Save over" }), { target: { value: "12" } });
+    expect(onGoalMonthsChange).toHaveBeenCalledWith(12);
+    expect(screen.getByText("₱4,583.34")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit goal" }));
+    expect(onEditGoal).toHaveBeenCalledTimes(1);
+  });
+
   it("does not render any Japan or Yen display in any tab", () => {
     const mockData = createMockData();
     render(

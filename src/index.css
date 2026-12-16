@@ -431,6 +431,15 @@ input::-webkit-inner-spin-button {
   }
 }
 
+/* Keep native date input values vertically centered and left-aligned across macOS & iOS Safari. */
+input[type="date"] {
+  align-items: center;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
 /* Fixed flex height for Transaction History sheet on standard viewports so toggling filters glides without rescaling the modal. */
 @media (min-height: 640px) {
   .history-sheet-panel {
