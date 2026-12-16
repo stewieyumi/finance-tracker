@@ -351,3 +351,38 @@ it("keeps older installment details in Transaction History without adding them t
   expect(screen.getByRole("button", { name: "Export filtered transactions as CSV" })).toBeDisabled();
   expect(data).toEqual(before);
 });
+
+it("sorts date-range filtered transactions by newest, oldest, highest, and lowest amount and updates type counts", () => {
+  render(
+    <TransactionHistoryModal
+      isOpen
+      onClose={vi.fn()}
+      transactions={mockTransactions}
+      walletLabels={{ main: "Main Account", gcash: "GCash Wallet", bpi: "BPI Savings" }}
+    />,
+  );
+
+  fireEvent.click(screen.getByText("Date range"));
+  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-09-01" } });
+  fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-09-30" } });
+
+  // Type pill counts reflect the active date range (2 records in Sept: 1 inflow, 1 expense, 0 bills)
+  expect(screen.getByRole("button", { name: /All \(2\)/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Inflows \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Expenses \(1\)/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Bills \(0\)/ })).toBeInTheDocument();
+
+  const list = screen.getByRole("region", { name: "History transactions" });
+  const visibleTitles = () => within(list).getAllByText(/Client Payment|Grocery Store/).map(el => el.textContent);
+
+  expect(visibleTitles()).toEqual(["Client Payment", "Grocery Store"]);
+
+  fireEvent.change(screen.getByLabelText("Sort transactions"), { target: { value: "oldest" } });
+  expect(visibleTitles()).toEqual(["Grocery Store", "Client Payment"]);
+
+  fireEvent.change(screen.getByLabelText("Sort transactions"), { target: { value: "lowest" } });
+  expect(visibleTitles()).toEqual(["Grocery Store", "Client Payment"]);
+
+  fireEvent.change(screen.getByLabelText("Sort transactions"), { target: { value: "highest" } });
+  expect(visibleTitles()).toEqual(["Client Payment", "Grocery Store"]);
+});

@@ -5,6 +5,8 @@ import {
   X,
   History,
   ArrowDownLeft,
+  ArrowRightLeft,
+  ArrowUpDown,
   Calendar,
   Receipt,
   Search,
@@ -29,7 +31,31 @@ export interface TransactionHistoryModalProps {
   onOpenManualLedger?: () => void;
 }
 
+type HistorySort = "newest" | "oldest" | "highest" | "lowest";
+
 const PAGE_SIZE = 50;
+
+function formatShortDay(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return day;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function sortTransactions(list: TransactionHistoryItem[], sortOrder: HistorySort): TransactionHistoryItem[] {
+  return [...list].sort((a, b) => {
+    if (sortOrder === "oldest") return -compareTransactionsNewestFirst(a, b);
+    if (sortOrder === "highest") {
+      const diff = Math.abs(b.amount) - Math.abs(a.amount);
+      return diff !== 0 ? diff : compareTransactionsNewestFirst(a, b);
+    }
+    if (sortOrder === "lowest") {
+      const diff = Math.abs(a.amount) - Math.abs(b.amount);
+      return diff !== 0 ? diff : compareTransactionsNewestFirst(a, b);
+    }
+    return compareTransactionsNewestFirst(a, b);
+  });
+}
 
 export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = ({
   isOpen,
@@ -49,6 +75,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const historyListHeight = useTransactionListHeight(historyPanelRef, historyListRef, "dialog", isOpen);
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
   const [selectedType, setSelectedType] = useState<"all" | "inflow" | "expense" | "bill" | "transfer">("all");
+  const [sortOrder, setSortOrder] = useState<HistorySort>("newest");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [displayLimit, setDisplayLimit] = useState<number>(PAGE_SIZE);
 
@@ -63,27 +90,42 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
     setToDate(to);
   };
 
-  const applyDateShortcut = (period: "today" | "month") => {
-    const today = transactionDay(new Date().toISOString());
+  const applyDateShortcut = (period: "today" | "week" | "month") => {
     const now = new Date();
+    const today = transactionDay(now.toISOString());
+    if (period === "today") {
+      setDateRange(today, today);
+      return;
+    }
+    if (period === "week") {
+      const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 12);
+      setDateRange(transactionDay(weekAgo.toISOString()), today);
+      return;
+    }
     const monthEnd = transactionDay(new Date(now.getFullYear(), now.getMonth() + 1, 0, 12).toISOString());
-    setDateRange(period === "today" ? today : `${today.slice(0, 7)}-01`, period === "today" ? today : monthEnd);
+    setDateRange(`${today.slice(0, 7)}-01`, monthEnd);
   };
 
-  // Reset pagination limit when filters change
+  const clearAllFilters = () => {
+    setSelectedMonth("ALL");
+    setSelectedType("all");
+    setSearchQuery("");
+    setFromDate("");
+    setToDate("");
+  };
+
+  // Reset pagination limit when filters or sort change
   useEffect(() => {
     setDisplayLimit(PAGE_SIZE);
-  }, [selectedMonth, selectedType, searchQuery, fromDate, toDate]);
+  }, [selectedMonth, selectedType, sortOrder, searchQuery, fromDate, toDate]);
 
   // Derive unique months (YYYY-MM) present in transactions, sorted newest first
   const availableMonths = useMemo(() => {
     const monthSet = new Set<string>();
     transactions.forEach(tx => {
       const yyyyMm = transactionMonth(tx);
-      if (yyyyMm) {
-        if (/^\d{4}-\d{2}$/.test(yyyyMm)) {
-          monthSet.add(yyyyMm);
-        }
+      if (yyyyMm && /^\d{4}-\d{2}$/.test(yyyyMm)) {
+        monthSet.add(yyyyMm);
       }
     });
 
@@ -96,58 +138,49 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
     const y = parseInt(yStr, 10);
     const m = parseInt(mStr, 10);
     if (!y || !m) return yyyyMm;
-    const d = new Date(y, m - 1, 1);
-    return formatMonthYear(d);
+    return formatMonthYear(new Date(y, m - 1, 1));
   };
 
-  // Filter transactions
-  const filteredTransactions = useMemo(() => {
+  // Base scope: date range + month + search (used for accurate type pill counts too)
+  const scopedTransactions = useMemo(() => {
     if (invalidRange) return [];
-    return [...transactions].sort(compareTransactionsNewestFirst).filter(tx => {
+    const query = searchQuery.toLowerCase().trim();
+    return transactions.filter(tx => {
       const day = transactionDay(tx.date);
       if ((fromDate || toDate) && (confirmedTransactionMonth(tx) || !day || (fromDate && day < fromDate) || (toDate && day > toDate))) return false;
-      // Month filter
-      if (selectedMonth !== "ALL") {
-        if (transactionMonth(tx) !== selectedMonth) {
-          return false;
-        }
-      }
-
-      // Type filter
-      if (selectedType === "transfer" && !tx.isTransfer) return false;
-      if (selectedType !== "all" && selectedType !== "transfer") {
-        if (tx.isTransfer || tx.type !== selectedType) {
-          return false;
-        }
-      }
-
-      // Search query filter (merchant/title, category, wallet)
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
+      if (selectedMonth !== "ALL" && transactionMonth(tx) !== selectedMonth) return false;
+      if (query) {
         const titleMatch = tx.title?.toLowerCase().includes(query);
         const categoryMatch = tx.category?.toLowerCase().includes(query);
         const walletLabel = walletLabels?.[tx.wallet || ""] || tx.wallet || "";
         const walletMatch = walletLabel.toLowerCase().includes(query);
-        if (!titleMatch && !categoryMatch && !walletMatch) {
-          return false;
-        }
+        if (!titleMatch && !categoryMatch && !walletMatch) return false;
       }
-
       return true;
     });
-  }, [transactions, selectedMonth, selectedType, searchQuery, walletLabels, fromDate, toDate, invalidRange]);
+  }, [transactions, selectedMonth, searchQuery, walletLabels, fromDate, toDate, invalidRange]);
 
-  // Counts for filter pills
+  // Counts for type pills reflect active date range, month, and search filters
   const typeCounts = useMemo(() => {
-    const counts = { all: transactions.length, inflow: 0, expense: 0, bill: 0, transfer: 0 };
-    transactions.forEach(tx => {
+    const counts = { all: scopedTransactions.length, inflow: 0, expense: 0, bill: 0, transfer: 0 };
+    scopedTransactions.forEach(tx => {
       if (tx.isTransfer) { counts.transfer++; return; }
       if (tx.type === "inflow") counts.inflow++;
       else if (tx.type === "expense") counts.expense++;
       else if (tx.type === "bill") counts.bill++;
     });
     return counts;
-  }, [transactions]);
+  }, [scopedTransactions]);
+
+  // Apply type filter and active sort order
+  const filteredTransactions = useMemo(() => {
+    const typed = scopedTransactions.filter(tx => {
+      if (selectedType === "transfer") return Boolean(tx.isTransfer);
+      if (selectedType !== "all") return !tx.isTransfer && tx.type === selectedType;
+      return true;
+    });
+    return sortTransactions(typed, sortOrder);
+  }, [scopedTransactions, selectedType, sortOrder]);
 
   // Summary calculations for filtered view
   const summary = useMemo(() => {
@@ -165,6 +198,14 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
   const visibleTransactions = filteredTransactions.slice(0, displayLimit);
   const hasMore = filteredTransactions.length > displayLimit;
+  const hasActiveFilters = Boolean(selectedMonth !== "ALL" || selectedType !== "all" || searchQuery || fromDate || toDate);
+  const rangeSummaryLabel = fromDate && toDate
+    ? (fromDate === toDate ? formatShortDay(fromDate) : `${formatShortDay(fromDate)} – ${formatShortDay(toDate)}`)
+    : fromDate
+      ? `From ${formatShortDay(fromDate)}`
+      : toDate
+        ? `Until ${formatShortDay(toDate)}`
+        : "";
 
   return (
     <Modal
@@ -177,14 +218,15 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
     >
       <div data-guide-screen="history" ref={historyPanelRef} className="bg-surface-elevated border border-inverse/[0.08] rounded-t-3xl sm:rounded-3xl w-full max-w-2xl mx-auto shadow-2xl mt-auto sm:mb-auto shrink-0 animate-in slide-in-from-bottom-8 sm:slide-in-from-bottom-4">
         {exportError && <p role="alert" className="px-4 pt-3 text-xs text-negative">{exportError}</p>}
+
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-inverse/[0.06]">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="w-8 h-8 shrink-0 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
-              <History size={18} />
+        <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-4 border-b border-inverse/[0.06]">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+              <History size={16} aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-strong uppercase tracking-wider">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-strong tracking-tight leading-tight">
                 Transaction History
               </h2>
               <p className="text-[11px] text-muted">
@@ -194,19 +236,30 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1"><GuideButton screen="history" name="Transaction history" />
-            <button type="button" aria-label="Export filtered transactions as CSV" title="Export all filtered records as CSV" disabled={!filteredTransactions.length} onClick={() => {
-              setExportError("");
-              try { downloadTransactionCsv(filteredTransactions, walletLabels); } catch { setExportError("CSV download could not start. Please try again."); }
-            }} className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl bg-fill px-2 text-xs font-semibold text-primary hover:bg-fill-strong disabled:opacity-50"><Download size={14} aria-hidden="true" /><span className="hidden min-[375px]:inline">CSV</span></button>
+          <div className="flex shrink-0 items-center gap-1">
+            <GuideButton screen="history" name="Transaction history" />
+            <button
+              type="button"
+              aria-label="Export filtered transactions as CSV"
+              title="Export all filtered records as CSV"
+              disabled={!filteredTransactions.length}
+              onClick={() => {
+                setExportError("");
+                try { downloadTransactionCsv(filteredTransactions, walletLabels); } catch { setExportError("CSV download could not start. Please try again."); }
+              }}
+              className="flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-xl bg-fill px-2 text-xs font-semibold text-primary hover:bg-fill-strong disabled:opacity-50 sm:min-h-10 sm:px-2.5"
+            >
+              <Download size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">CSV</span>
+            </button>
             {onOpenManualLedger && (
               <button
                 type="button"
                 onClick={onOpenManualLedger}
                 aria-label="Manage Ledger"
-                className="px-2.5 py-1.5 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-secondary rounded-xl text-xs font-semibold transition border border-inverse/[0.06] flex items-center gap-1.5"
+                className="flex min-h-9 items-center gap-1 rounded-xl border border-inverse/[0.06] bg-inverse/[0.05] px-2 text-xs font-semibold text-secondary transition hover:bg-inverse/[0.1] sm:min-h-10 sm:gap-1.5 sm:px-2.5"
               >
-                <BookOpen size={13} className="text-purple-400" />
+                <BookOpen size={13} className="text-purple-400" aria-hidden="true" />
                 <span className="hidden min-[375px]:inline"><span className="hidden sm:inline">Manage </span>Ledger</span>
               </button>
             )}
@@ -214,20 +267,20 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               type="button"
               onClick={onClose}
               aria-label="Close transaction history"
-              className="text-faint hover:text-strong p-2 rounded-full hover:bg-inverse/[0.05] transition"
+              className="grid min-h-9 min-w-9 place-items-center rounded-full text-faint hover:bg-inverse/[0.05] hover:text-strong transition sm:min-h-10 sm:min-w-10"
             >
               <X size={18} />
             </button>
           </div>
         </div>
 
-        {/* Filter Controls Bar */}
-        <div className="p-4 sm:p-5 border-b border-inverse/[0.06] space-y-3 bg-surface-sunken/40">
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            {/* Search Input */}
+        {/* Filter Controls */}
+        <div className="px-4 py-3 sm:px-5 border-b border-inverse/[0.06] space-y-2.5 bg-surface-sunken/40">
+          <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <Search
                 size={14}
+                aria-hidden="true"
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
               />
               <input
@@ -236,25 +289,26 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                 aria-label="Search transactions"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-surface-input border border-strong rounded-xl pl-9 pr-3 py-2 text-xs text-strong placeholder:text-muted outline-none focus:border-blue-500 transition"
+                className="w-full bg-surface-input border border-strong rounded-xl pl-9 pr-8 py-2 text-xs text-strong placeholder:text-muted outline-none focus:border-blue-500 transition"
               />
               {searchQuery && (
                 <button
                   type="button"
+                  aria-label="Clear search"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-strong text-xs"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-strong"
                 >
                   <X size={13} />
                 </button>
               )}
             </div>
 
-            {/* Month Filter Dropdown */}
-            <div className="w-full sm:w-48 shrink-0">
+            <div className="w-full sm:w-44 shrink-0">
               <select
                 value={selectedMonth}
                 onChange={e => { setSelectedMonth(e.target.value); setFromDate(""); setToDate(""); }}
-                data-guide-target="history-filters" aria-label="Filter by month"
+                data-guide-target="history-filters"
+                aria-label="Filter by month"
                 className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-blue-500 cursor-pointer"
               >
                 <option value="ALL">All Months ({transactions.length})</option>
@@ -269,21 +323,27 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
           <details className="rounded-xl border border-subtle bg-surface-input text-xs">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium text-primary">
-              <Calendar size={14} aria-hidden="true" /> Date range
-              {(fromDate || toDate) && <span className="ml-auto text-muted">Custom dates</span>}
+              <Calendar size={14} aria-hidden="true" className="text-muted shrink-0" />
+              <span>Date range</span>
+              {rangeSummaryLabel && (
+                <span className="ml-auto rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-500">
+                  {rangeSummaryLabel}
+                </span>
+              )}
             </summary>
-            <div className="space-y-3 border-t border-subtle p-3">
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => applyDateShortcut("today")} className="rounded-lg bg-fill px-3 py-2 text-primary hover:bg-fill-strong">Today</button>
-                <button type="button" onClick={() => applyDateShortcut("month")} className="rounded-lg bg-fill px-3 py-2 text-primary hover:bg-fill-strong">This Month</button>
-                <button type="button" onClick={() => setDateRange("", "")} className="ml-auto rounded-lg px-3 py-2 text-muted hover:bg-fill">All dates</button>
+            <div className="space-y-2.5 border-t border-subtle p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" onClick={() => applyDateShortcut("today")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Today</button>
+                <button type="button" onClick={() => applyDateShortcut("week")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">Last 7 days</button>
+                <button type="button" onClick={() => applyDateShortcut("month")} className="min-h-8 rounded-lg bg-fill px-2.5 py-1 text-xs font-medium text-primary hover:bg-fill-strong">This Month</button>
+                <button type="button" onClick={() => setDateRange("", "")} className="ml-auto min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-fill hover:text-primary">All dates</button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
                 <label className="min-w-0 space-y-1 text-muted">From
-                  <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block min-w-0 w-full rounded-lg border border-subtle bg-surface-input px-2 py-2 text-strong focus-visible:outline-primary" />
+                  <input type="date" aria-label="From date" value={fromDate} onChange={e => setDateRange(e.target.value, toDate)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block min-w-0 w-full rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
                 </label>
                 <label className="min-w-0 space-y-1 text-muted">To
-                  <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block min-w-0 w-full rounded-lg border border-subtle bg-surface-input px-2 py-2 text-strong focus-visible:outline-primary" />
+                  <input type="date" aria-label="To date" value={toDate} onChange={e => setDateRange(fromDate, e.target.value)} aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-date-error" : undefined} className="block min-w-0 w-full rounded-lg border border-subtle bg-surface-input px-2.5 py-1.5 text-strong focus-visible:outline-primary" />
                 </label>
               </div>
               {invalidRange && <p id="history-date-error" role="alert" className="text-rose-500">Choose a To date on or after the From date.</p>}
@@ -292,12 +352,12 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             </div>
           </details>
 
-          {/* Type Segmented Buttons */}
+          {/* Type Filter Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none text-[11px]">
             <button
               type="button"
               onClick={() => setSelectedType("all")}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition border whitespace-nowrap ${
+              className={`min-h-8 px-3 py-1 rounded-xl font-semibold transition border whitespace-nowrap ${
                 selectedType === "all"
                   ? "bg-blue-600 text-white border-blue-500 shadow-sm"
                   : "bg-surface-input border-strong text-muted hover:text-primary"
@@ -305,62 +365,72 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             >
               All ({typeCounts.all})
             </button>
-            <button type="button" onClick={() => setSelectedType("transfer")} className={`min-h-9 rounded-xl border px-3 py-1.5 font-semibold whitespace-nowrap ${selectedType === "transfer" ? "bg-fill-strong border-strong text-primary" : "bg-surface-input border-strong text-muted"}`}>Transfers ({typeCounts.transfer})</button>
-            <button
-              type="button"
-              onClick={() => setSelectedType("inflow")}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
-                selectedType === "inflow"
-                  ? "bg-emerald-600 text-white border-emerald-500 shadow-sm"
-                  : "bg-surface-input border-strong text-muted hover:text-emerald-400"
-              }`}
-            >
-              <ArrowDownLeft size={12} /> Inflows ({typeCounts.inflow})
-            </button>
             <button
               type="button"
               onClick={() => setSelectedType("expense")}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
+              className={`min-h-8 px-3 py-1 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
                 selectedType === "expense"
                   ? "bg-rose-600 text-white border-rose-500 shadow-sm"
                   : "bg-surface-input border-strong text-muted hover:text-rose-400"
               }`}
             >
-              <Receipt size={12} /> Expenses ({typeCounts.expense})
+              <Receipt size={12} aria-hidden="true" /> Expenses ({typeCounts.expense})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedType("inflow")}
+              className={`min-h-8 px-3 py-1 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
+                selectedType === "inflow"
+                  ? "bg-emerald-600 text-white border-emerald-500 shadow-sm"
+                  : "bg-surface-input border-strong text-muted hover:text-emerald-400"
+              }`}
+            >
+              <ArrowDownLeft size={12} aria-hidden="true" /> Inflows ({typeCounts.inflow})
             </button>
             <button
               type="button"
               onClick={() => setSelectedType("bill")}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
+              className={`min-h-8 px-3 py-1 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
                 selectedType === "bill"
                   ? "bg-amber-600 text-white border-amber-500 shadow-sm"
                   : "bg-surface-input border-strong text-muted hover:text-amber-400"
               }`}
             >
-              <Calendar size={12} /> Bills ({typeCounts.bill})
+              <Calendar size={12} aria-hidden="true" /> Bills ({typeCounts.bill})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedType("transfer")}
+              className={`min-h-8 px-3 py-1 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
+                selectedType === "transfer"
+                  ? "bg-fill-strong border-strong text-primary shadow-sm"
+                  : "bg-surface-input border-strong text-muted hover:text-primary"
+              }`}
+            >
+              <ArrowRightLeft size={12} aria-hidden="true" /> Transfers ({typeCounts.transfer})
             </button>
           </div>
 
-          {/* Financial Summary Strip */}
+          {/* Compact Summary Strip */}
           {filteredTransactions.length > 0 && (
-            <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
-              <div className="bg-surface/60 border border-inverse/[0.04] rounded-xl py-1.5 px-2">
-                <span className="text-[10px] text-faint block uppercase">Inflows</span>
-                <span className="privacy-blur font-bold font-mono text-emerald-400">
+            <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+              <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
+                <span className="text-[10px] text-faint block uppercase">In</span>
+                <span className="privacy-blur font-bold font-mono text-emerald-500">
                   +₱{summary.inflows.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <div className="bg-surface/60 border border-inverse/[0.04] rounded-xl py-1.5 px-2">
-                <span className="text-[10px] text-faint block uppercase">Outflows</span>
+              <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
+                <span className="text-[10px] text-faint block uppercase">Out</span>
                 <span className="privacy-blur font-bold font-mono text-strong">
                   −₱{summary.outflows.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                 </span>
               </div>
-              <div className="bg-surface/60 border border-inverse/[0.04] rounded-xl py-1.5 px-2">
-                <span className="text-[10px] text-faint block uppercase">Net Flow</span>
+              <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
+                <span className="text-[10px] text-faint block uppercase">Net</span>
                 <span
                   className={`privacy-blur font-bold font-mono ${
-                    summary.net >= 0 ? "text-emerald-400" : "text-rose-400"
+                    summary.net >= 0 ? "text-emerald-500" : "text-rose-500"
                   }`}
                 >
                   {summary.net >= 0 ? "+" : "−"}₱
@@ -371,30 +441,62 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
           )}
         </div>
 
-        <p className="px-4 pt-2 text-[10px] text-muted sm:px-5">Newest first</p>
-        {/* Keep the controls above the independently scrollable records. */}
-        <div ref={historyListRef} role="region" aria-label="History transactions" tabIndex={0}
-          style={{ height: historyListHeight ?? "40dvh" }}
-          className="overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-2">
-            {historyLoans.length > 0 && (
-              <details className="rounded-xl border border-subtle bg-surface-sunken p-3 text-xs">
-                <summary className="cursor-pointer font-semibold text-primary">Payment history details ({historyLoans.length})</summary>
-                <p className="mt-3 leading-relaxed text-muted">Installment notes as of {reportingMonth}. These notes are separate from the filtered transaction totals and CSV.</p>
-                <p className="mt-3 leading-relaxed text-muted">Historical entries shown as Paid count toward paid installments. When an original date is missing, the saved Paid month is used and the exact day stays unknown. Amounts come from the saved installment or payment record.</p>
-                <ul className="mt-3 space-y-3">
-                  {historyLoans.map(loan => (
-                    <li key={loan.id} className="min-w-0 rounded-xl border border-subtle bg-surface-low p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2"><span className="privacy-blur min-w-0 break-words font-semibold text-primary">{loan.name}{loan.archived && " · Archived"}</span><span className={loan.issues.length ? "text-warning" : "text-muted"}>{loan.issues.length ? "History needs review" : "Historical payments"}</span></div>
-                      <ul className="privacy-blur mt-2 list-disc space-y-1 break-words pl-4 leading-relaxed text-secondary">
-                        {loan.issues.map(issue => <li key={issue}>Review: {issue}</li>)}
-                        {loan.estimateNotes.map(note => <li key={note}>{note}</li>)}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 leading-relaxed text-muted">Existing Paid months need no repeat payment or wallet deduction. To add a missing paid month, use Plan → Commitments → Edit → Review prior payments. Confirm only months you know were paid. Check history conflicts against your records before changing them.</p>
-              </details>
-            )}
+        {/* Sort & Reset Toolbar */}
+        <div className="flex items-center justify-between gap-2 px-4 pt-2.5 pb-1.5 sm:px-5 text-xs">
+          <label className="flex items-center gap-1.5 text-muted">
+            <ArrowUpDown size={13} aria-hidden="true" className="shrink-0" />
+            <select
+              aria-label="Sort transactions"
+              value={sortOrder}
+              onChange={e => setSortOrder(e.target.value as HistorySort)}
+              className="rounded-lg border border-subtle bg-surface-input px-2.5 py-1 text-xs font-medium text-primary outline-none focus:border-blue-500 cursor-pointer"
+            >
+              <option value="newest" className="bg-surface-modal">Newest first</option>
+              <option value="oldest" className="bg-surface-modal">Oldest first</option>
+              <option value="highest" className="bg-surface-modal">Highest amount</option>
+              <option value="lowest" className="bg-surface-modal">Lowest amount</option>
+            </select>
+          </label>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="text-xs font-semibold text-blue-500 hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {/* Independently Scrollable Records */}
+        <div
+          ref={historyListRef}
+          role="region"
+          aria-label="History transactions"
+          tabIndex={0}
+          style={{ height: historyListHeight ?? "44dvh" }}
+          className="overflow-y-auto overscroll-contain px-4 pb-4 pt-1.5 sm:px-5 sm:pb-5 space-y-2.5"
+        >
+          {historyLoans.length > 0 && (
+            <details className="rounded-xl border border-subtle bg-surface-sunken p-3 text-xs">
+              <summary className="cursor-pointer font-semibold text-primary">Payment history details ({historyLoans.length})</summary>
+              <p className="mt-3 leading-relaxed text-muted">Installment notes as of {reportingMonth}. These notes are separate from the filtered transaction totals and CSV.</p>
+              <p className="mt-3 leading-relaxed text-muted">Historical entries shown as Paid count toward paid installments. When an original date is missing, the saved Paid month is used and the exact day stays unknown. Amounts come from the saved installment or payment record.</p>
+              <ul className="mt-3 space-y-3">
+                {historyLoans.map(loan => (
+                  <li key={loan.id} className="min-w-0 rounded-xl border border-subtle bg-surface-low p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="privacy-blur min-w-0 break-words font-semibold text-primary">{loan.name}{loan.archived && " · Archived"}</span><span className={loan.issues.length ? "text-warning" : "text-muted"}>{loan.issues.length ? "History needs review" : "Historical payments"}</span></div>
+                    <ul className="privacy-blur mt-2 list-disc space-y-1 break-words pl-4 leading-relaxed text-secondary">
+                      {loan.issues.map(issue => <li key={issue}>Review: {issue}</li>)}
+                      {loan.estimateNotes.map(note => <li key={note}>{note}</li>)}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 leading-relaxed text-muted">Existing Paid months need no repeat payment or wallet deduction. To add a missing paid month, use Plan → Commitments → Edit → Review prior payments. Confirm only months you know were paid. Check history conflicts against your records before changing them.</p>
+            </details>
+          )}
+
           {filteredTransactions.length === 0 ? (
             <div className="py-12 text-center text-faint text-xs italic flex flex-col items-center justify-center gap-2">
               <History size={24} className="opacity-30" />
@@ -403,17 +505,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                   ? "No transactions recorded yet."
                   : "No transactions match your current filters."}
               </span>
-              {(selectedMonth !== "ALL" || selectedType !== "all" || searchQuery || fromDate || toDate) && (
+              {hasActiveFilters && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedMonth("ALL");
-                    setSelectedType("all");
-                    setSearchQuery("");
-                    setFromDate("");
-                    setToDate("");
-                  }}
-                  className="mt-2 text-blue-400 hover:underline text-xs not-italic font-semibold"
+                  onClick={clearAllFilters}
+                  className="mt-2 text-blue-500 hover:underline text-xs not-italic font-semibold"
                 >
                   Clear all filters
                 </button>
@@ -421,64 +517,77 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             </div>
           ) : (
             <>
-              {visibleTransactions.map(tx => (
-                <div
-                  key={tx.id}
-                  className="flex flex-wrap items-center justify-between p-3.5 rounded-xl bg-surface border border-inverse/[0.04] group hover:border-inverse/[0.08] transition shadow-sm"
-                >
-                  <div className="flex items-center gap-3.5 overflow-hidden flex-1">
+              <div className="overflow-hidden rounded-2xl border border-subtle bg-surface divide-y divide-subtle shadow-sm">
+                {visibleTransactions.map(tx => {
+                  const walletName = walletLabels?.[tx.wallet || ""] || tx.wallet;
+                  return (
                     <div
-                      className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 ${
-                        tx.type === "inflow"
-                          ? "transaction-inflow-icon"
-                          : tx.type === "bill"
-                          ? "transaction-bill-icon"
-                          : "bg-fill border-strong text-muted"
-                      }`}
+                      key={tx.id}
+                      className="flex items-start gap-3 px-3.5 py-3 transition-colors hover:bg-surface-high/60"
                     >
-                      {tx.type === "inflow" ? (
-                        <ArrowDownLeft size={15} />
-                      ) : tx.type === "bill" ? (
-                        <Calendar size={15} />
-                      ) : (
-                        <Receipt size={15} />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="privacy-blur text-[13px] font-semibold text-strong truncate">
-                        {tx.title}
+                      <div
+                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${
+                          tx.isTransfer
+                            ? "bg-fill border-strong text-primary"
+                            : tx.type === "inflow"
+                              ? "transaction-inflow-icon"
+                              : tx.type === "bill"
+                                ? "transaction-bill-icon"
+                                : "bg-fill border-strong text-muted"
+                        }`}
+                      >
+                        {tx.isTransfer ? (
+                          <ArrowRightLeft size={14} aria-hidden="true" />
+                        ) : tx.type === "inflow" ? (
+                          <ArrowDownLeft size={15} aria-hidden="true" />
+                        ) : tx.type === "bill" ? (
+                          <Calendar size={14} aria-hidden="true" />
+                        ) : (
+                          <Receipt size={14} aria-hidden="true" />
+                        )}
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] text-muted mt-1">
-                        <span className="bg-fill-strong/80 px-1.5 py-0.5 rounded text-secondary font-medium truncate max-w-[110px]">
-                          {tx.category || tx.type}
-                        </span>
-                        <span className="privacy-blur uppercase text-blue-400/90 font-bold tracking-wider truncate max-w-[100px]">
-                          {walletLabels?.[tx.wallet || ""] || tx.wallet}
-                        </span>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="privacy-blur truncate text-[13px] font-semibold text-strong">
+                            {tx.title}
+                          </span>
+                          <span
+                            className={`privacy-blur shrink-0 font-mono text-[13px] font-bold ${
+                              tx.amount > 0 ? "text-emerald-500" : "text-strong"
+                            }`}
+                          >
+                            {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}₱
+                            {Math.abs(tx.amount).toLocaleString("en-US", {
+                              minimumFractionDigits: 2
+                            })}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                          <span className="flex min-w-0 items-center gap-1.5 truncate">
+                            <span className="truncate">{tx.category || tx.type}</span>
+                            {walletName && (
+                              <>
+                                <span aria-hidden="true" className="text-faint">·</span>
+                                <span className="privacy-blur truncate font-medium text-blue-500/90">
+                                  {walletName}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-faint">
+                            {formatHistoryDate(tx, formatDateTime)}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col items-end shrink-0 ml-3">
-                    <span
-                      className={`privacy-blur text-[13px] font-bold font-mono ${
-                        tx.amount > 0 ? "text-emerald-400" : "text-strong"
-                      }`}
-                    >
-                      {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}₱
-                      {Math.abs(tx.amount).toLocaleString("en-US", {
-                        minimumFractionDigits: 2
-                      })}
-                    </span>
-                  </div>
-                  <span className="basis-full text-[10px] text-faint font-medium mt-1 text-right">
-                    {formatHistoryDate(tx, formatDateTime)}
-                  </span>
-                </div>
-              ))}
+                  );
+                })}
+              </div>
 
               {/* Bounded Rendering / Load More Button */}
               {hasMore ? (
-                <div className="pt-3 pb-2 flex justify-center">
+                <div className="pt-2 pb-1 flex justify-center">
                   <button
                     type="button"
                     onClick={() => setDisplayLimit(prev => prev + PAGE_SIZE)}

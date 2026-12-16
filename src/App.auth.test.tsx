@@ -345,10 +345,12 @@ describe("App — Google session recovery", () => {
 
   it("asks before refreshing a clean app and respects Cancel", async () => {
     mockUpdateAvailable = true;
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /new update available/i }));
-    expect(confirm).toHaveBeenCalledWith("Refresh Finance Tracker to install the update?");
+    expect(screen.getByText("Refresh to update?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh now" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Refresh to update?")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /new update available/i })).toBeInTheDocument();
   });
 
