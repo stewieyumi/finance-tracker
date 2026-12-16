@@ -3,9 +3,18 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2 } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight } from "lucide-react";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
+import { getFinanceAuth } from "../utils/financeAuth";
+import {
+  evaluateShortcutMeta,
+  readStoredShortcutMeta,
+  SHORTCUT_META_EVENT,
+  SHORTCUT_META_KEY,
+  StoredShortcutMeta,
+  writeStoredShortcutMeta,
+} from "../utils/shortcutMeta";
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
 import { expenseMoneyIsLocked } from "../utils/expenseChanges";
@@ -32,6 +41,7 @@ interface ExpensesTabProps {
   showToast: (msg: string, action?: PaymentHistoryAction) => void;
   walletLabels?: Record<string, string>;
   onReceiptTransfer?: (draft: ReceiptTransferDraft) => void;
+  onOpenQuickExpenseSetup?: () => void;
 }
 
 const getLocalToday = () => {
@@ -45,12 +55,18 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   commitExpenseTransition,
   showToast,
   onReceiptTransfer,
+  onOpenQuickExpenseSetup,
   selectedMonth = getMonthKey(new Date())
 }) => {
   const expenseLayoutRef = useRef<HTMLDivElement>(null);
   const expenseListRef = useRef<HTMLDivElement>(null);
   const expenseListHeight = useTransactionListHeight(expenseLayoutRef, expenseListRef, "page");
   const expenseFormId = useId();
+  const auth = getFinanceAuth();
+  const shortcutOwner = auth.key;
+  const hasShortcutSession = Boolean(auth.headers["X-Finance-Session"]);
+  const [shortcutMeta, setShortcutMeta] = useState<StoredShortcutMeta | null>(() => readStoredShortcutMeta(shortcutOwner));
+  const [renderedAt] = useState(() => Date.now());
   const [showForm, setShowForm] = useState(false);
   const [receiptReview, setReceiptReview] = useState<ScanResult | null>(null);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -73,6 +89,50 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     wallet: defaultWallet,
     date: getLocalToday()
   });
+
+  useEffect(() => {
+    const syncMeta = () => setShortcutMeta(readStoredShortcutMeta(shortcutOwner));
+    syncMeta();
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === SHORTCUT_META_KEY) syncMeta();
+    };
+    window.addEventListener(SHORTCUT_META_EVENT, syncMeta);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SHORTCUT_META_EVENT, syncMeta);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [shortcutOwner]);
+
+  useEffect(() => {
+    if (!onOpenQuickExpenseSetup || !shortcutOwner || !hasShortcutSession) return;
+    if (readStoredShortcutMeta(shortcutOwner)) return;
+    const currentAuth = getFinanceAuth();
+    if (!currentAuth.headers["X-Finance-Session"]) return;
+    const controller = new AbortController();
+    fetch("/api/quick-expense", {
+      method: "GET",
+      cache: "no-store",
+      signal: controller.signal,
+      headers: { ...currentAuth.headers, "X-Finance-Shortcut": "1" },
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then(result => {
+        if (!result || controller.signal.aborted || getFinanceAuth().key !== currentAuth.key) return;
+        if (result.connected && typeof result.expiresAt === "number") {
+          const nextMeta: StoredShortcutMeta = {
+            owner: currentAuth.key,
+            expiresAt: result.expiresAt,
+            walletSelection: result.walletSelection,
+            setupCompleted: true,
+          };
+          writeStoredShortcutMeta(nextMeta);
+          setShortcutMeta(nextMeta);
+        }
+      })
+      .catch(() => { /* ignore background status check failure */ });
+    return () => controller.abort();
+  }, [onOpenQuickExpenseSetup, shortcutOwner, hasShortcutSession]);
 
   useEffect(() => {
     const openQuickExpense = () => {
@@ -222,10 +282,58 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   const monthFeeTotal = roundMoney(monthFeeTransactions.reduce((sum, tx) => sum + tx.transferFee!, 0));
   const monthTotal = roundMoney(monthExpenses.reduce((total, expense) => total + expense.amount, 0) + monthFeeTotal);
 
+  const shortcutState = evaluateShortcutMeta(shortcutMeta, undefined, renderedAt);
+  const showQuickExpenseBanner = Boolean(onOpenQuickExpenseSetup) && shortcutState.status !== "ready";
+
   return (
     <>
       <div data-guide-screen="expenses" ref={expenseLayoutRef} className="space-y-5 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]">
       <GuideButton screen="expenses" name="Expenses" inPageHeader />
+
+        {showQuickExpenseBanner && (
+          <button
+            type="button"
+            onClick={onOpenQuickExpenseSetup}
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm transition hover:brightness-95 dark:hover:brightness-110 ${
+              shortcutState.status === "expired"
+                ? "border-rose-500/30 bg-rose-500/10"
+                : shortcutState.status === "expiring-soon"
+                  ? "border-amber-500/30 bg-amber-500/10"
+                  : "border-blue-500/25 bg-blue-500/10"
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <span
+                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                  shortcutState.status === "expired"
+                    ? "bg-rose-500/15 text-rose-500"
+                    : shortcutState.status === "expiring-soon"
+                      ? "bg-amber-500/15 text-amber-500"
+                      : "bg-blue-600 text-white"
+                }`}
+              >
+                <Zap size={16} aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-strong">
+                  {shortcutState.status === "expired"
+                    ? "Renew Quick Expense"
+                    : shortcutState.status === "expiring-soon"
+                      ? `Quick Expense expires in ${shortcutState.daysLeft} ${shortcutState.daysLeft === 1 ? "day" : "days"}`
+                      : "Set up Quick Expense"}
+                </span>
+                <span className="block text-xs text-muted">
+                  {shortcutState.status === "expired"
+                    ? "Your shortcut key expired. Tap to set up a fresh 90-day key."
+                    : shortcutState.status === "expiring-soon"
+                      ? "Tap to renew for 90 days—your existing shortcut key keeps working."
+                      : "Log expenses, transfers, or added money in 1 tap from your iPhone."}
+                </span>
+              </span>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+          </button>
+        )}
 
         <section aria-labelledby="expenses-month" className="rounded-2xl border border-subtle bg-surface-elevated p-4 shadow-sm sm:p-5">
           <div className="flex items-start justify-between gap-3">

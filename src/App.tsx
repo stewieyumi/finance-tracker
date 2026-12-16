@@ -1357,6 +1357,7 @@ const copySummaryToClipboard = async () => {
             onOpenLedger={() => setShowTransactionHistoryModal(true)}
             onTransfer={() => openLedger("transfer")}
             onAddMoney={() => openLedger("income")}
+            onOpenQuickAdd={() => setShowGlobalQuickAdd(true)}
             activeBills={activeBills}
           />
         )}
@@ -1412,6 +1413,7 @@ const copySummaryToClipboard = async () => {
                 globalData={globalData}
                 setGlobalData={syncedSetGlobalData}
                 onReceiptTransfer={draft => openLedger('transfer', draft)}
+                onOpenQuickExpenseSetup={() => { setSettingsInitialTab("general"); setHighlightQuickExpense(true); setShowSettingsModal(true); }}
                 commitExpenseTransition={syncedCommitTransition}
                 showToast={showToast}
               />

@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
-import { act, render, screen, fireEvent, within } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { act, render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import * as scanner from "../hooks/useExpenseScanner";
+import * as financeAuth from "../utils/financeAuth";
+import { writeStoredShortcutMeta } from "../utils/shortcutMeta";
 import { ExpensesTab } from "./ExpensesTab";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import { UnifiedFinanceData } from "../types/finance";
@@ -353,4 +355,96 @@ it("keeps frequent prefills out of an existing draft and expense editing", () =>
     expect(screen.getByRole("form", { name: "Edit Expense" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Frequent expenses" })).not.toBeInTheDocument();
   } finally { vi.useRealTimers(); }
+});
+
+describe("Quick Expense setup reminder banner", () => {
+  const storage = new Map<string, string>();
+  const stubStorage = () => {
+    storage.clear();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => { storage.set(key, String(value)); },
+        removeItem: (key: string) => { storage.delete(key); },
+        clear: () => storage.clear(),
+      },
+    });
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("shows Set up Quick Expense, routes when clicked, and hides immediately once setup is marked done", () => {
+    stubStorage();
+    vi.spyOn(financeAuth, "getFinanceAuth").mockReturnValue({ key: "session:u1", sub: "u1", headers: {} });
+    const onOpenSetup = vi.fn();
+    render(
+      <ExpensesTab
+        globalData={createTestData()}
+        setGlobalData={vi.fn()}
+        showToast={vi.fn()}
+        onOpenQuickExpenseSetup={onOpenSetup}
+      />,
+    );
+    const banner = screen.getByRole("button", { name: /Set up Quick Expense/i });
+    expect(banner).toBeVisible();
+    fireEvent.click(banner);
+    expect(onOpenSetup).toHaveBeenCalledOnce();
+
+    act(() => {
+      writeStoredShortcutMeta({ owner: "session:u1", setupCompleted: true, expiresAt: Date.now() + 30 * 86400000 });
+    });
+    expect(screen.queryByRole("button", { name: /Set up Quick Expense/i })).not.toBeInTheDocument();
+  });
+
+  it("checks the server activation status when signed in and hides the banner if already connected", async () => {
+    stubStorage();
+    vi.spyOn(financeAuth, "getFinanceAuth").mockReturnValue({
+      key: "session:u2",
+      sub: "u2",
+      headers: { "X-Finance-Session": "binding-u2" },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ connected: true, expiresAt: Date.now() + 60 * 86400000, walletSelection: "each-run" })),
+      ),
+    );
+    render(
+      <ExpensesTab
+        globalData={createTestData()}
+        setGlobalData={vi.fn()}
+        showToast={vi.fn()}
+        onOpenQuickExpenseSetup={vi.fn()}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Set up Quick Expense/i })).not.toBeInTheDocument();
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/quick-expense",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ "X-Finance-Shortcut": "1", "X-Finance-Session": "binding-u2" }),
+      }),
+    );
+  });
+
+  it("shows a renewal reminder when the saved key is expiring soon", () => {
+    stubStorage();
+    vi.spyOn(financeAuth, "getFinanceAuth").mockReturnValue({ key: "session:u3", sub: "u3", headers: {} });
+    writeStoredShortcutMeta({ owner: "session:u3", setupCompleted: true, expiresAt: Date.now() + 3 * 86400000 });
+    render(
+      <ExpensesTab
+        globalData={createTestData()}
+        setGlobalData={vi.fn()}
+        showToast={vi.fn()}
+        onOpenQuickExpenseSetup={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Quick Expense expires in 3 days/i })).toBeVisible();
+  });
 });

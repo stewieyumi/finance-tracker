@@ -5,13 +5,17 @@ import { UnifiedFinanceData } from "../types/finance";
 import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { getDefaultExpenseWalletId } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
+import {
+  evaluateShortcutMeta,
+  readStoredShortcutMeta,
+  StoredShortcutMeta,
+  writeStoredShortcutMeta,
+} from "../utils/shortcutMeta";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
 const ICLOUD_SHORTCUT_URL = "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618";
 const SHORTCUT_FILE_URL = "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut";
 const SHORTCUT_FILENAME = "Finance Tracker Quick Expense.shortcut";
-const SHORTCUT_META_KEY = "ft_shortcut_meta_v1";
-const REMINDER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 type SetupStep = 1 | 2 | 3;
 type TriggerTab = "back-tap" | "action-button" | "control-center";
@@ -54,26 +58,6 @@ function PathPills({ steps }: { steps: string[] }) {
   );
 }
 
-interface StoredMeta { owner: string; expiresAt?: number; walletSelection?: "each-run" | "fixed"; setupCompleted?: boolean; }
-function readStoredMeta(owner: string): StoredMeta | null {
-  if (!owner || typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(SHORTCUT_META_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredMeta;
-    return parsed && parsed.owner === owner ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-function writeStoredMeta(meta: StoredMeta | null) {
-  if (typeof window === "undefined") return;
-  try {
-    if (!meta) window.localStorage.removeItem(SHORTCUT_META_KEY);
-    else window.localStorage.setItem(SHORTCUT_META_KEY, JSON.stringify(meta));
-  } catch { /* ignore storage restrictions */ }
-}
-
 interface Connection { connected: boolean; walletId?: string; walletLabel?: string; walletSelection?: "each-run" | "fixed"; expiresAt?: number; }
 
 export interface QuickExpenseShortcutSetupProps {
@@ -101,7 +85,7 @@ export function QuickExpenseShortcutSetup({
 }: QuickExpenseShortcutSetupProps) {
   const owner = getFinanceAuth().key;
   const dialogTitleId = useId();
-  const [storedMeta, setStoredMeta] = useState<StoredMeta | null>(() => readStoredMeta(owner));
+  const [storedMeta, setStoredMeta] = useState<StoredShortcutMeta | null>(() => readStoredShortcutMeta(owner));
   const [open, setOpen] = useState(initialOpen);
   const [view, setView] = useState<"wizard" | "ready">(() => (storedMeta?.setupCompleted ? "ready" : "wizard"));
   const [step, setStep] = useState<SetupStep>(1);
@@ -115,7 +99,7 @@ export function QuickExpenseShortcutSetup({
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
-    const nextMeta = readStoredMeta(owner);
+    const nextMeta = readStoredShortcutMeta(owner);
     setToken("");
     setConnection(undefined);
     setStoredMeta(nextMeta);
@@ -153,27 +137,27 @@ export function QuickExpenseShortcutSetup({
       if (!res.ok) throw new Error(result.message || "Could not update the connection. Try again.");
       setConnection(result);
       if (result.connected && typeof result.expiresAt === "number") {
-        const currentMeta = readStoredMeta(auth.key);
-        const nextMeta: StoredMeta = {
+        const currentMeta = readStoredShortcutMeta(auth.key);
+        const nextMeta: StoredShortcutMeta = {
           owner: auth.key,
           expiresAt: result.expiresAt,
           walletSelection: result.walletSelection,
           setupCompleted: currentMeta?.setupCompleted,
         };
-        writeStoredMeta(nextMeta);
+        writeStoredShortcutMeta(nextMeta);
         setStoredMeta(nextMeta);
       } else if (action === "disconnect") {
-        writeStoredMeta(null);
+        writeStoredShortcutMeta(null);
         setStoredMeta(null);
         setView("wizard");
       } else if (!result.connected) {
-        const currentMeta = readStoredMeta(auth.key);
+        const currentMeta = readStoredShortcutMeta(auth.key);
         if (currentMeta?.setupCompleted) {
-          const nextMeta: StoredMeta = { owner: auth.key, setupCompleted: true };
-          writeStoredMeta(nextMeta);
+          const nextMeta: StoredShortcutMeta = { owner: auth.key, setupCompleted: true };
+          writeStoredShortcutMeta(nextMeta);
           setStoredMeta(nextMeta);
         } else {
-          writeStoredMeta(null);
+          writeStoredShortcutMeta(null);
           setStoredMeta(null);
         }
       }
@@ -200,7 +184,7 @@ export function QuickExpenseShortcutSetup({
   };
 
   const openModal = () => {
-    const latestMeta = readStoredMeta(owner);
+    const latestMeta = readStoredShortcutMeta(owner);
     setStoredMeta(latestMeta);
     setView(latestMeta?.setupCompleted ? "ready" : "wizard");
     setStep(1);
@@ -210,13 +194,13 @@ export function QuickExpenseShortcutSetup({
 
   const finishSetup = () => {
     if (owner) {
-      const nextMeta: StoredMeta = {
+      const nextMeta: StoredShortcutMeta = {
         owner,
         expiresAt: connection?.connected ? connection.expiresAt : storedMeta?.expiresAt,
         walletSelection: connection?.connected ? connection.walletSelection : storedMeta?.walletSelection,
         setupCompleted: true,
       };
-      writeStoredMeta(nextMeta);
+      writeStoredShortcutMeta(nextMeta);
       setStoredMeta(nextMeta);
     }
     setOpen(false);
@@ -230,11 +214,7 @@ export function QuickExpenseShortcutSetup({
   const wallets = Object.keys(globalData.wallets).filter(id => !globalData.settings?.archivedWallets?.some(wallet => wallet.id === id));
   const walletLabel = (id: string) => globalData.settings?.customWallets?.find(wallet => wallet.id === id)?.label ?? globalData.settings?.walletLabels?.[id] ?? id;
   const effectiveExpiresAt = connection?.connected ? connection.expiresAt : storedMeta?.expiresAt;
-  const remainingMs = typeof effectiveExpiresAt === "number" ? effectiveExpiresAt - renderedAt : null;
-  const isExpired = remainingMs !== null && remainingMs <= 0;
-  const isExpiringSoon = remainingMs !== null && remainingMs > 0 && remainingMs <= REMINDER_WINDOW_MS;
-  const daysLeft = remainingMs !== null && remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))) : 0;
-  const isMarkedDone = Boolean(storedMeta?.setupCompleted);
+  const { isExpired, isExpiringSoon, daysLeft, isMarkedDone } = evaluateShortcutMeta(storedMeta, effectiveExpiresAt, renderedAt);
   const currentTrigger = TRIGGER_GUIDES[triggerTab];
 
   const moreOptionsDetails = (
