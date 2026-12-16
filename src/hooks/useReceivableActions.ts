@@ -1,6 +1,6 @@
 import { isInflowMonth, isInflowMoney, noDateInflowState } from "../utils/noDateInflows";
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
-import { normalizePaydayDays, isValidDateKey, getMonthKey, getMonthRange, parseDateKey } from "../utils/dateHelpers";
+import { normalizePaydayDays, isValidDateKey, getMonthKey, getMonthRange, parseDateKey, parseMonthKey } from "../utils/dateHelpers";
 import {
   MonthLog, ReceivedIncomeDraft,
   Receivable,
@@ -96,6 +96,7 @@ export function applyReceiptReplay(
       current.frequency !== receivable.frequency ||
       current.date !== receivable.date ||
       current.startMonth !== receivable.startMonth ||
+      (current.endMonth || "") !== (receivable.endMonth || "") ||
       current.monthlyDay !== receivable.monthlyDay ||
       normalizePaydayDays(current.biMonthlyDays).join() !== normalizePaydayDays(receivable.biMonthlyDays).join()
     ) {
@@ -166,6 +167,7 @@ function isCurrentReceivable(
     matches.length !== 1 || current.amountUnspecified || receivable.amountUnspecified || current.amount !== receivable.amount ||
     current.wallet !== receivable.wallet || current.frequency !== receivable.frequency ||
     current.date !== receivable.date || current.startMonth !== receivable.startMonth ||
+    (current.endMonth || "") !== (receivable.endMonth || "") ||
     current.monthlyDay !== receivable.monthlyDay ||
     normalizePaydayDays(current.biMonthlyDays).join() !== normalizePaydayDays(receivable.biMonthlyDays).join()
   ) return false;
@@ -188,7 +190,9 @@ function isCurrentReceivable(
     }
     if (getMonthRange(occurrence, selectedMonth).length === 0) return false;
   } else {
-    const months = getMonthRange(current.startMonth || getMonthKey(new Date()), selectedMonth);
+    const endMonth = current.endMonth && isInflowMonth(current.endMonth) ? current.endMonth : undefined;
+    const lastMonth = endMonth && parseMonthKey(selectedMonth) > parseMonthKey(endMonth) ? endMonth : selectedMonth;
+    const months = getMonthRange(current.startMonth || getMonthKey(new Date()), lastMonth);
     occurrence = months.find(month => !prev.logs?.[month]?.recsCollected?.[current.id]?.collected) || "";
   }
   return occurrence === (receivable.targetMonthForDue || selectedMonth);

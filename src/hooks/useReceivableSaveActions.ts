@@ -1,5 +1,5 @@
 import { isInflowMonth, isInflowMoney } from "../utils/noDateInflows";
-import { isValidTwiceMonthlySchedule, isValidDateKey, getMonthKey } from "../utils/dateHelpers";
+import { isValidTwiceMonthlySchedule, isValidDateKey, getMonthKey, parseMonthKey } from "../utils/dateHelpers";
 import {
   EditFormData,
   MonthLog,
@@ -94,6 +94,32 @@ export function applyReceivableEdit(
     };
   }
 
+  const isRecurring = newFrequency === "Monthly" || newFrequency === "Bi-monthly";
+  const rawEndMonth = isRecurring
+    ? (editForm.endMonth !== undefined ? String(editForm.endMonth).trim() : String(existingItem.endMonth ?? "").trim())
+    : "";
+  if (rawEndMonth) {
+    if (!isInflowMonth(rawEndMonth)) {
+      return { ok: false, error: "Choose a valid final month for this inflow.", data: prev };
+    }
+    const endDate = parseMonthKey(rawEndMonth);
+    if (isInflowMonth(newStartMonth) && endDate < parseMonthKey(newStartMonth)) {
+      return { ok: false, error: "Final month cannot be earlier than the starting month.", data: prev };
+    }
+    const recordedAfterEnd = Object.entries(prev.logs ?? {}).some(([monthKey, log]) => {
+      if (!isInflowMonth(monthKey) || parseMonthKey(monthKey) <= endDate) return false;
+      const recCollected = log.recsCollected?.[editingId];
+      const activeSettlements = (log.receivableSettlements?.[editingId] ?? []).filter(row => row && !row.reversedAt);
+      return Boolean(
+        (recCollected && (recCollected.collected || Number(recCollected.amountReceived) > 0)) ||
+        activeSettlements.length > 0
+      );
+    });
+    if (recordedAfterEnd) {
+      return { ok: false, error: "Final month cannot be earlier than a month with recorded receipts.", data: prev };
+    }
+  }
+
   const updatedReceivables = prev.library.receivables.map(item => {
     if (item.id !== editingId) return item;
 
@@ -130,7 +156,8 @@ export function applyReceivableEdit(
       startMonth:
         newFrequency === "By Date"
           ? ""
-          : newStartMonth
+          : newStartMonth,
+      ...(rawEndMonth ? { endMonth: rawEndMonth } : {})
     };
 
     return updatedReceivable;

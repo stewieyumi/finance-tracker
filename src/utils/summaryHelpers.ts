@@ -183,8 +183,8 @@ export function buildFinancialSummary({
                 })
               : "Date TBA"
             : r.frequency === "Bi-monthly"
-              ? (r.biMonthlyDays && r.biMonthlyDays.length > 0 ? r.biMonthlyDays.map(formatOrdinal).join(" & ") : "15th & 30th")
-              : `Monthly (Day ${r.monthlyDay || 15})`;
+              ? `${r.biMonthlyDays && r.biMonthlyDays.length > 0 ? r.biMonthlyDays.map(formatOrdinal).join(" & ") : "15th & 30th"}${r.endMonth ? ` · Ends ${r.endMonth}` : ""}`
+              : `Monthly (Day ${r.monthlyDay || 15})${r.endMonth ? ` · Ends ${r.endMonth}` : ""}`;
 
         if (r.amountUnspecified) return `  • ${r.name} [${cat} | ${freqInfo}]: — (amount not set)`;
         return rec > 0

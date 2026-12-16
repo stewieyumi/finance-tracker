@@ -1,6 +1,7 @@
 import { isEmergencyFundGoal } from "./financialCheckup";
 import { isSavingsWalletIds, isWalletSavingsMap } from "./walletSavings";
 import { isMonthlyBudgetMap } from "./budgeting";
+import { isInflowMonth } from "./noDateInflows";
 import { UnifiedFinanceData } from "../types/finance";
 
 /**
@@ -74,7 +75,8 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     Object.values(data.wallets).every(isMoney) &&
     Object.values(data.logs).every(isRecord) &&
     data.library.bills.every(bill => isIdentifiedRecord(bill) && isMoney(bill.amount)) &&
-    data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount)) &&
+    data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount) &&
+      (receivable.endMonth === undefined || receivable.endMonth === "" || isInflowMonth(receivable.endMonth))) &&
     data.library.shoots.every(isIdentifiedRecord) &&
     (data.library.expenses === undefined || (Array.isArray(data.library.expenses) &&
       data.library.expenses.every(expense => isIdentifiedRecord(expense) && isMoney(expense.amount)))) &&

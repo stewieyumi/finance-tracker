@@ -129,6 +129,12 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
               <span>Day {rec.monthlyDay || 15}</span>
             )}
 
+            {(rec.frequency === "Monthly" || rec.frequency === "Bi-monthly") && rec.endMonth && (
+              <span className="chip-amber rounded-md px-1.5 py-0.5 text-[10px] font-semibold">
+                {rec.endMonth === rec.targetMonthForDue ? "Final month" : `Ends ${rec.endMonth}`}
+              </span>
+            )}
+
             {rec.frequency === "By Date" && (
               rec.needsDate || !rec.date ? (
                 <span className="chip-amber text-[10px] font-semibold px-2 py-0.5 rounded-md inline-flex items-center gap-1">

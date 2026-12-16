@@ -83,6 +83,8 @@ export interface Receivable {
   monthlyDay?: number;
   date?: string;
   startMonth?: string;
+  /** Optional final scheduled month for recurring inflows (Monthly / Bi-monthly). */
+  endMonth?: string;
 }
 
 export interface ReceivableViewModel extends Receivable {

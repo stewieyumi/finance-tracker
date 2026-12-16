@@ -2,7 +2,7 @@ import { readGoalProgress } from "../utils/goalProgress";
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { readInflowIncome } from "../utils/inflowIncome";
 import { useMemo } from "react";
-import { noDateInflowState } from "../utils/noDateInflows";
+import { noDateInflowState, isInflowMonth } from "../utils/noDateInflows";
 import { reconcileDebt } from "../utils/debtReconciliation";
 import {
   UnifiedFinanceData,
@@ -208,9 +208,11 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
         }
       } else {
         const startMonth = r.startMonth || fallbackStartMonth;
+        const endMonth = r.endMonth && isInflowMonth(r.endMonth) ? r.endMonth : undefined;
+        const lastMonth = endMonth && currentMonthDate > parseMonthKey(endMonth) ? endMonth : selectedMonth;
         const monthsToCheck = getMonthRange(
           startMonth,
-          selectedMonth
+          lastMonth
         );
 
         oldestUncollected =
@@ -218,7 +220,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
             monthKey =>
               !globalData.logs?.[monthKey]?.recsCollected?.[r.id]?.collected
           ) || null;
-        targetMonthForDue = oldestUncollected || selectedMonth;
+        targetMonthForDue = oldestUncollected || lastMonth;
       }
 
       const log = globalData.logs?.[targetMonthForDue]?.recsCollected?.[r.id] || {
@@ -246,7 +248,13 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
         targetMonthForDue,
         needsDate: isByDate && !hasValidDate
       };
-    }).sort((a, b) => {
+    }).filter(r => !(
+      r.collected &&
+      (r.frequency === "Monthly" || r.frequency === "Bi-monthly") &&
+      r.endMonth &&
+      isInflowMonth(r.endMonth) &&
+      currentMonthDate > parseMonthKey(r.endMonth)
+    )).sort((a, b) => {
       if (a.collected !== b.collected) return a.collected ? 1 : -1;
       const fw = (f: string) => (f === "Bi-monthly" ? 1 : f === "Monthly" ? 2 : 3);
       const aValid = a.date && isValidDateKey(a.date);
