@@ -10,7 +10,7 @@ describe("AssistiveQuickActionButton", () => {
   it("dims after idle delay, wakes on hover/focus, and opens quick actions on click", () => {
     const onClick = vi.fn();
     render(<AssistiveQuickActionButton onClick={onClick} idleDelayMs={3000} />);
-    const button = screen.getByRole("button", { name: "Quick actions" });
+    const button = screen.getByRole("button", { name: "Quick Add" });
     expect(button).toHaveAttribute("data-idle", "false");
     expect(button.className).toContain("opacity-100");
 

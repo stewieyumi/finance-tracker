@@ -253,22 +253,10 @@ describe("DashboardTab", () => {
     expect(defaultProps.onUndoPaydaySplit).toHaveBeenCalledWith("exec-1");
   });
 
-  it("opens Quick Add from the Dashboard actions section and routes its shortcuts", () => {
+  it("removes the bulky Quick Actions card from Dashboard while keeping Getting Started accessible", () => {
     render(<DashboardTab {...defaultProps} />);
-    const quickAddBtn = within(screen.getByRole("region", { name: "Quick Actions" })).getByRole("button", { name: "Quick Add" });
-    expect(quickAddBtn).toBeInTheDocument();
-
-    fireEvent.click(quickAddBtn);
-    expect(screen.getByRole("dialog", { name: "Quick Add Menu" })).toBeInTheDocument();
-
-    // Click "Add Bill or Commitment"
-    fireEvent.click(screen.getByText("Add Bill or Commitment"));
-    expect(defaultProps.onNavigateToOps).toHaveBeenCalledWith("bills");
-
-    // Reopen and click "Scan / Add Expense"
-    fireEvent.click(quickAddBtn);
-    fireEvent.click(screen.getByText("Scan / Add Expense"));
-    expect(defaultProps.onNavigateToExpenses).toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Quick Actions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Getting Started" })).toBeInTheDocument();
   });
 
   it("derives checklist indicators from usable funds and saved entries without recording completion", () => {

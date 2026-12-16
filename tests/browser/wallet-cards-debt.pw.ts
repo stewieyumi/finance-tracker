@@ -24,7 +24,9 @@ for (const [width, height] of [[320, 320], [375, 400], [320, 568], [360, 640], [
     await expect(cards.first()).toContainText('₱12,345,678.90'); await expect(cards.first()).toContainText('₱12,344,678.90');
     await expect(page.getByRole('button', { name: /^Set savings for/ })).toHaveCount(1);
     const boxes = await cards.evaluateAll(elements => elements.map(el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; }));
-    const firstRow = boxes.filter(box => Math.abs(box.y - boxes[0].y) < 1);
+    const firstRow = width < 640
+      ? boxes.filter(box => box.x >= 0 && box.x + box.width <= width + 1)
+      : boxes.filter(box => Math.abs(box.y - boxes[0].y) < 1);
     expect(firstRow.length).toBe(width < 640 ? 1 : width < 1280 ? 2 : 3);
     for (const box of width < 640 ? [boxes[0]] : boxes) { expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width + 1); }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
