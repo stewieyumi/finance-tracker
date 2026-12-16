@@ -629,7 +629,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               onClick={onOpenQuickAdd}
               className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-fill px-2.5 text-xs font-medium text-primary transition hover:bg-fill-strong"
             >
-              <Plus size={13} aria-hidden="true" /> Quick Add
+              <Plus size={13} aria-hidden="true" /> More
             </button>
           )}
         </div>

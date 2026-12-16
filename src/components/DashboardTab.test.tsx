@@ -275,7 +275,7 @@ describe("DashboardTab", () => {
     expect(onAddMoney).toHaveBeenCalledOnce();
     fireEvent.click(within(quickActions).getByRole("button", { name: "Commitments" }));
     expect(defaultProps.onNavigateToOps).toHaveBeenCalledWith("bills");
-    fireEvent.click(within(quickActions).getByRole("button", { name: "Quick Add" }));
+    fireEvent.click(within(quickActions).getByRole("button", { name: "More" }));
     expect(onOpenQuickAdd).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Getting Started" })).toBeInTheDocument();
   });
