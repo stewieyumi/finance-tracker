@@ -24,9 +24,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it("offers a ready-made preset and loads status only when automatic saving is opened", async () => {
+it("offers the official Apple iCloud shortcut link and loads status only when automatic saving is opened", async () => {
   render(<QuickExpenseShortcutSetup globalData={data} />);
-  expect(screen.getByRole("link", { name: "Add to Apple Shortcuts" })).toHaveAttribute("href", "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut");
+  expect(screen.getByRole("link", { name: "Add to Apple Shortcuts" })).toHaveAttribute("href", "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618");
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
   expect(await screen.findByRole("button", { name: "Create connection" })).toBeEnabled();
@@ -89,12 +89,13 @@ it("keeps a legacy connection restricted and requires confirmation before enabli
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-it("preserves the app context when handing the public preset to Safari or Shortcuts", () => {
+it("preserves the app context when opening the Apple iCloud shortcut link", () => {
   render(<QuickExpenseShortcutSetup globalData={data} />);
   const link = screen.getByRole("link", { name: "Add to Apple Shortcuts" });
+  expect(link).toHaveAttribute("href", "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618");
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  expect(screen.getByText(/To return here on iPhone/)).toBeVisible();
+  expect(screen.getByText(/Opens Apple Shortcuts directly/)).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -121,14 +122,13 @@ it("refreshes connected wallets and renews expiry without rotating or showing a 
   expect(screen.queryByLabelText("Private shortcut key")).not.toBeInTheDocument();
 });
 
-it("opens the static HTML install page in standalone iOS PWA mode to avoid a blank binary Safari sheet", () => {
-  Object.defineProperty(window.navigator, "standalone", { configurable: true, value: true });
-  const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+it("keeps a local .shortcut file download fallback inside Step 2", async () => {
   render(<QuickExpenseShortcutSetup globalData={data} />);
-  fireEvent.click(screen.getByRole("link", { name: "Add to Apple Shortcuts" }));
-  expect(openSpy).toHaveBeenCalledWith("/shortcut-install.html", "_blank", "noopener,noreferrer");
-  expect(screen.getByRole("status")).toHaveTextContent(/Install in Apple Shortcuts/);
-  delete (window.navigator as Navigator & { standalone?: boolean }).standalone;
+  fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Next: Install shortcut/ }));
+  const fallback = screen.getByRole("link", { name: "Download .shortcut file instead" });
+  expect(fallback).toHaveAttribute("href", "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut");
+  expect(fallback).toHaveAttribute("download", "Finance Tracker Quick Expense.shortcut");
 });
 
 it("reminds the user before key expiry and shows how to update the key in Apple Shortcuts", () => {

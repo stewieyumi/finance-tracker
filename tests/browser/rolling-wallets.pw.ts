@@ -27,7 +27,7 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
     await stack.scrollIntoViewIfNeeded();
     await expect.poll(() => stack.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
     expect(await stack.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
-    const step = await stack.evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--wallet-card-width')) + 10);
+    const step = await stack.evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--wallet-card-width')) + parseFloat(getComputedStyle(element).columnGap || '0'));
     expect(step).toBeGreaterThan(200);
     for (let index = 0; index < 6; index++) {
       await stack.evaluate((element, target) => { element.scrollLeft = target; }, index * step);
@@ -43,9 +43,9 @@ for (const theme of ['light', 'dark'] as const) test(`wallet deck keeps the fron
         const prev = (await cards.nth(index - 1).boundingBox())!;
         const next = (await cards.nth(index + 1).boundingBox())!;
         expect(prev.x).toBeLessThan(front.x);
-        expect(prev.x + prev.width).toBeGreaterThan(frame.x);
+        expect(prev.x + prev.width).toBeGreaterThan(Math.max(frame.x, front.x));
         expect(next.x + next.width).toBeGreaterThan(front.x + front.width);
-        expect(next.x).toBeLessThan(frame.x + frame.width);
+        expect(next.x).toBeLessThan(Math.min(frame.x + frame.width, front.x + front.width));
         expect(await cards.nth(index + 1).evaluate(element => element.hasAttribute("inert"))).toBe(true);
         expect(await cards.nth(index - 1).evaluate(element => parseFloat(getComputedStyle(element).opacity))).toBeLessThan(1);
       }

@@ -359,7 +359,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 </div>
               </div>
 
-              <div data-guide-target="guide-preferences"><GuidePreferences /></div>
               <QuickExpenseShortcutSetup
                 globalData={globalData}
                 settingsRow
@@ -399,6 +398,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   ))}
                 </div>
               </section>
+
+              <div data-guide-target="guide-preferences"><GuidePreferences /></div>
             </div>
           )}
 
