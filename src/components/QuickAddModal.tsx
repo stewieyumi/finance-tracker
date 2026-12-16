@@ -1,9 +1,9 @@
 import React from "react";
-import { X, Plus, Receipt, Calendar, ArrowDownLeft, Clapperboard, Wallet, ArrowRightLeft } from "lucide-react";
+import { X, Plus, Receipt, Calendar, ArrowDownLeft, Clapperboard, Banknote, ArrowRightLeft } from "lucide-react";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
-export type QuickAddAction = "expense" | "transfer" | "income" | "bill" | "inflow" | "gig" | "wallet";
+export type QuickAddAction = "expense" | "transfer" | "income" | "bill" | "inflow" | "gig" | "budget" | "wallet";
 
 interface QuickAddModalProps {
   isOpen: boolean;
@@ -63,10 +63,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       color: "border-purple-500/20 hover:border-purple-500/40 hover:bg-purple-500/5"
     },
     {
-      id: "wallet",
-      label: "Manage Accounts & Wallets",
-      desc: "Update balances, accounts, and targets",
-      icon: <Wallet size={16} className="text-amber-400" />,
+      id: "budget",
+      label: "Budget Plan",
+      desc: "Daily spending guide, savings, and allocations",
+      icon: <Banknote size={16} className="text-amber-400" />,
       color: "border-amber-500/20 hover:border-amber-500/40 hover:bg-amber-500/5"
     }
   ];
