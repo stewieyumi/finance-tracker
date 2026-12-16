@@ -6,7 +6,18 @@ const { auth } = vi.hoisted(() => ({ auth: vi.fn() }));
 vi.mock("../utils/financeAuth", () => ({ getFinanceAuth: auth }));
 const data = { ...INITIAL_UNIFIED_DATA, wallets: { maya: 1000, cash: 500 }, settings: { ...INITIAL_UNIFIED_DATA.settings, defaultWallet: "maya", customWallets: [{ id: "maya", label: "Maya" }, { id: "cash", label: "Cash" }] } };
 const active = { connected: true, walletId: "maya", walletLabel: "Maya", expiresAt: Date.now() + 86400000 };
+const storage = new Map<string, string>();
 beforeEach(() => {
+  storage.clear();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, String(value)); },
+      removeItem: (key: string) => { storage.delete(key); },
+      clear: () => storage.clear(),
+    },
+  });
   vi.spyOn(window, "confirm").mockReturnValue(true);
   auth.mockReturnValue({ key: "session:a", sub: "a", headers: { "X-Finance-Session": "binding-a" } });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ connected: false }))));
@@ -110,17 +121,37 @@ it("refreshes connected wallets and renews expiry without rotating or showing a 
   expect(screen.queryByLabelText("Private shortcut key")).not.toBeInTheDocument();
 });
 
-it("uses the native share sheet in standalone iOS PWA mode so installing never traps the app", async () => {
+it("opens the shortcut in a Safari sheet instead of the Share Sheet in standalone iOS PWA mode", () => {
   Object.defineProperty(window.navigator, "standalone", { configurable: true, value: true });
-  const share = vi.fn().mockResolvedValue(undefined);
-  const canShare = vi.fn().mockReturnValue(true);
-  Object.defineProperty(window.navigator, "share", { configurable: true, value: share });
-  Object.defineProperty(window.navigator, "canShare", { configurable: true, value: canShare });
-  vi.mocked(fetch).mockResolvedValueOnce(new Response("shortcut-bytes"));
+  const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
   render(<QuickExpenseShortcutSetup globalData={data} />);
   fireEvent.click(screen.getByRole("link", { name: "Add to Apple Shortcuts" }));
-  await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-  expect(share.mock.calls[0][0].files[0].name).toBe("Finance Tracker Quick Expense.shortcut");
-  expect(await screen.findByRole("status")).toHaveTextContent("Opened Share Sheet");
+  expect(openSpy).toHaveBeenCalledWith("/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut", "_blank", "noopener,noreferrer");
+  expect(screen.getByRole("status")).toHaveTextContent(/Open in “Shortcuts”/);
   delete (window.navigator as Navigator & { standalone?: boolean }).standalone;
+});
+
+it("reminds the user before key expiry and shows how to update the key in Apple Shortcuts", () => {
+  window.localStorage.setItem("ft_shortcut_meta_v1", JSON.stringify({ owner: "session:a", expiresAt: Date.now() + 3 * 24 * 60 * 60 * 1000 }));
+  render(<QuickExpenseShortcutSetup globalData={data} />);
+  expect(screen.getByRole("note")).toHaveTextContent(/expires in 3 days/i);
+  expect(screen.getByText("How to update your key later")).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("walks beginners through the 3-step setup modal and switches trigger guides cleanly", async () => {
+  render(<QuickExpenseShortcutSetup globalData={data} />);
+  fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
+  const dialog = await screen.findByRole("dialog", { name: "iPhone Shortcut Setup" });
+  expect(dialog).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Next: Install shortcut/ }));
+  expect(screen.getByText(/What to tap on iPhone/i)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Next: Pick trigger/ }));
+  expect(screen.getByText("Double Tap")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Action Button" }));
+  expect(screen.getByText("Choose a Shortcut")).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Control Center" }));
+  expect(screen.getByText("Add a Control")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.queryByRole("dialog", { name: "iPhone Shortcut Setup" })).not.toBeInTheDocument();
 });

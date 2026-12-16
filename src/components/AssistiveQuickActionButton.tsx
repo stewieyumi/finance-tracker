@@ -37,8 +37,9 @@ export const AssistiveQuickActionButton: React.FC<AssistiveQuickActionButtonProp
   return (
     <button
       type="button"
-      aria-label="Quick actions"
-      title="Quick actions"
+      aria-label="Quick Add"
+      title="Quick Add"
+      data-guide-target="quick-actions"
       data-idle={idle ? "true" : "false"}
       onMouseEnter={() => {
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);

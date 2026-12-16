@@ -1,11 +1,56 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Copy, Download, Link2, RefreshCw } from "lucide-react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Download, Link2, RefreshCw, Smartphone, X } from "lucide-react";
 import { UnifiedFinanceData } from "../types/finance";
 import { getDefaultExpenseWalletId } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
+import { entryDialogStyles } from "./ui/dialogStyles";
 
 const SHORTCUT_URL = "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut";
 const SHORTCUT_FILENAME = "Finance Tracker Quick Expense.shortcut";
+const SHORTCUT_META_KEY = "ft_shortcut_meta_v1";
+const REMINDER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+type SetupStep = 1 | 2 | 3;
+type TriggerTab = "back-tap" | "action-button" | "control-center";
+
+const TRIGGER_GUIDES: Record<TriggerTab, { label: string; badge: string; steps: string[]; note: string }> = {
+  "back-tap": {
+    label: "Back Tap",
+    badge: "Any iPhone",
+    steps: ["Settings", "Accessibility", "Touch", "Back Tap", "Double Tap", "Finance Tracker Quick Actions"],
+    note: "Double-tap the back of your iPhone anytime to log an expense, transfer, or added money.",
+  },
+  "action-button": {
+    label: "Action Button",
+    badge: "iPhone 15 Pro+",
+    steps: ["Settings", "Action Button", "Shortcut", "Choose a Shortcut", "Finance Tracker Quick Actions"],
+    note: "Press and hold the side Action Button for instant 1-press logging.",
+  },
+  "control-center": {
+    label: "Control Center",
+    badge: "Fastest setup",
+    steps: ["Swipe down top-right", "Tap +", "Add a Control", "Shortcuts", "Run Shortcut", "Finance Tracker Quick Actions"],
+    note: "Works from your Lock Screen or anywhere on iPhone with one swipe and tap.",
+  },
+};
+
+const UPDATE_KEY_STEPS = ["Shortcuts app", "Tap ••• on Finance Tracker", "Tap top Text box", "Select All", "Paste", "Done"];
+
+function PathPills({ steps }: { steps: string[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {steps.map((step, index) => (
+        <React.Fragment key={step}>
+          <span className="inline-flex items-center rounded-lg border border-subtle bg-surface-elevated px-2.5 py-1 text-xs font-medium text-primary shadow-sm">
+            {step}
+          </span>
+          {index < steps.length - 1 && <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-faint" />}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
 
 function isStandalonePwa(): boolean {
   if (typeof window === "undefined") return false;
@@ -13,43 +58,61 @@ function isStandalonePwa(): boolean {
     window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
 
+interface StoredMeta { owner: string; expiresAt: number; walletSelection?: "each-run" | "fixed"; }
+function readStoredMeta(owner: string): StoredMeta | null {
+  if (!owner || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SHORTCUT_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredMeta;
+    return parsed && parsed.owner === owner && typeof parsed.expiresAt === "number" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function writeStoredMeta(meta: StoredMeta | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (!meta) window.localStorage.removeItem(SHORTCUT_META_KEY);
+    else window.localStorage.setItem(SHORTCUT_META_KEY, JSON.stringify(meta));
+  } catch { /* ignore storage restrictions */ }
+}
+
 interface Connection { connected: boolean; walletId?: string; walletLabel?: string; walletSelection?: "each-run" | "fixed"; expiresAt?: number; }
 export function QuickExpenseShortcutSetup({ globalData }: { globalData: UnifiedFinanceData }) {
+  const owner = getFinanceAuth().key;
+  const dialogTitleId = useId();
   const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<SetupStep>(1);
+  const [triggerTab, setTriggerTab] = useState<TriggerTab>("back-tap");
   const [connection, setConnection] = useState<Connection>();
+  const [storedMeta, setStoredMeta] = useState<StoredMeta | null>(() => readStoredMeta(owner));
+  const [renderedAt] = useState(() => Date.now());
   const [walletId, setWalletId] = useState(() => getDefaultExpenseWalletId("Food & Dining", globalData.settings, globalData.wallets));
   const [token, setToken] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const mounted = useRef(true);
-  const owner = getFinanceAuth().key;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { setToken(""); setConnection(undefined); setOpen(false); setStatus(""); setBusy(false); setWalletId(getDefaultExpenseWalletId("Food & Dining", globalData.settings, globalData.wallets)); }, [owner]);
+  useEffect(() => { setToken(""); setConnection(undefined); setStoredMeta(readStoredMeta(owner)); setOpen(false); setStep(1); setStatus(""); setBusy(false); setWalletId(getDefaultExpenseWalletId("Food & Dining", globalData.settings, globalData.wallets)); }, [owner]);
 
-  const handleInstallClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopImmediatePropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open]);
+
+  const handleInstallClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (!isStandalonePwa()) return;
     event.preventDefault();
-    if (sharing) return;
-    setSharing(true);
-    setStatus("");
-    try {
-      const response = await fetch(SHORTCUT_URL, { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not load shortcut file.");
-      const blob = await response.blob();
-      const file = new File([blob], SHORTCUT_FILENAME, { type: "application/x-apple-shortcut" });
-      if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-        await navigator.share({ files: [file], title: "Finance Tracker Quick Actions" });
-        if (mounted.current) setStatus("Opened Share Sheet. Choose Shortcuts, tap Add Shortcut, and paste your key.");
-        return;
-      }
-      window.open(SHORTCUT_URL, "_blank", "noopener,noreferrer");
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      window.open(SHORTCUT_URL, "_blank", "noopener,noreferrer");
-    } finally {
-      if (mounted.current) setSharing(false);
-    }
+    window.open(SHORTCUT_URL, "_blank", "noopener,noreferrer");
+    setStatus("Opened in Safari sheet. Tap Open in “Shortcuts” → Add Shortcut, then tap Done to return.");
   };
 
   const request = async (action?: "connect" | "refresh" | "disconnect") => {
@@ -65,71 +128,225 @@ export function QuickExpenseShortcutSetup({ globalData }: { globalData: UnifiedF
       if (!mounted.current || getFinanceAuth().key !== auth.key) return;
       if (!res.ok) throw new Error(result.message || "Could not update the connection. Try again.");
       setConnection(result);
+      if (result.connected && typeof result.expiresAt === "number") {
+        const nextMeta: StoredMeta = { owner: auth.key, expiresAt: result.expiresAt, walletSelection: result.walletSelection };
+        writeStoredMeta(nextMeta);
+        setStoredMeta(nextMeta);
+      } else if (action === "disconnect" || !result.connected) {
+        writeStoredMeta(null);
+        setStoredMeta(null);
+      }
       if (action === "connect") {
         setToken(result.token);
         try {
           if (navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(result.token);
-            if (mounted.current && getFinanceAuth().key === auth.key) setStatus("Private key created and copied. Now tap Add to Apple Shortcuts and paste it when asked.");
+            if (mounted.current && getFinanceAuth().key === auth.key) setStatus("Private key created and copied. Now tap Next to add the shortcut.");
           } else {
-            setStatus("Connection created. Copy the private key below, then tap Add to Apple Shortcuts.");
+            setStatus("Connection created. Copy the private key below, then tap Next.");
           }
         } catch {
-          if (mounted.current && getFinanceAuth().key === auth.key) setStatus("Connection created. Copy the private key below, then tap Add to Apple Shortcuts.");
+          if (mounted.current && getFinanceAuth().key === auth.key) setStatus("Connection created. Copy the private key below, then tap Next.");
         }
       } else {
         setToken("");
-        if (action === "refresh") setStatus("Wallets refreshed and connection renewed. Your existing Apple Shortcut key still works.");
+        if (action === "refresh") setStatus("Wallets refreshed and renewed for 90 days. Your existing Apple Shortcut key still works—no need to copy or paste anything.");
         if (action === "disconnect") setStatus("Disconnected. This shortcut can no longer save expenses, transfers, or added money.");
       }
     } catch (error) {
       if (mounted.current && getFinanceAuth().key === auth.key) setStatus(error instanceof Error ? error.message : "Could not connect. Try again.");
     } finally { if (mounted.current && getFinanceAuth().key === auth.key) setBusy(false); }
   };
+
+  const openModal = () => {
+    setStep(1);
+    setOpen(true);
+    void request();
+  };
+
   const wallets = Object.keys(globalData.wallets).filter(id => !globalData.settings?.archivedWallets?.some(wallet => wallet.id === id));
   const walletLabel = (id: string) => globalData.settings?.customWallets?.find(wallet => wallet.id === id)?.label ?? globalData.settings?.walletLabels?.[id] ?? id;
-  return <div className="space-y-3">
-    <p>Record an <strong>Expense</strong>, <strong>Transfer</strong>, or <strong>Add Money</strong> straight from your iPhone. The shortcut asks which wallet to use each time.</p>
-    <div className="space-y-2 rounded-xl border border-subtle p-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Step 1 · Connect &amp; copy key</div>
-      <button type="button" aria-expanded={open} onClick={() => { setOpen(value => !value); if (!open) void request(); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 font-semibold text-primary hover:bg-fill-strong"><Link2 size={14} /> Automatic saving</button>
-      {open && <div className="space-y-3 border-t border-subtle pt-3">
-        {connection?.connected ? (
-          <>
-            <p className="font-medium text-primary">{connection.walletSelection === "each-run" ? "Connected to your active wallets" : `Fixed wallet: ${connection.walletLabel}. Refresh or replace to enable wallet choices`}. Expires {new Date(connection.expiresAt!).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.</p>
-            <button type="button" disabled={busy || !wallets.includes(walletId)} onClick={() => { if (window.confirm("Refresh your connected wallets and extend expiry using the same private key?")) void request("refresh"); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 font-semibold text-primary hover:bg-fill-strong disabled:opacity-50"><RefreshCw size={13} /> {busy ? "Please wait…" : "Refresh wallets & renew"}</button>
-            <details className="rounded-lg border border-subtle p-2.5">
-              <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-primary">More options</summary>
-              <div className="mt-3 space-y-3">
-                <label className="block space-y-1 text-xs font-medium text-primary">Default first wallet in list
-                  <select aria-label="Preferred shortcut wallet" value={walletId} onChange={e => setWalletId(e.target.value)} disabled={busy} className="block w-full rounded-lg border border-subtle bg-surface-input px-3 py-2 text-primary">{wallets.map(id => <option key={id} value={id}>{walletLabel(id)}</option>)}</select>
+  const effectiveExpiresAt = connection?.connected ? connection.expiresAt : storedMeta?.expiresAt;
+  const remainingMs = typeof effectiveExpiresAt === "number" ? effectiveExpiresAt - renderedAt : null;
+  const isExpired = remainingMs !== null && remainingMs <= 0;
+  const isExpiringSoon = remainingMs !== null && remainingMs > 0 && remainingMs <= REMINDER_WINDOW_MS;
+  const daysLeft = remainingMs !== null && remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))) : 0;
+  const currentTrigger = TRIGGER_GUIDES[triggerTab];
+
+  const setupModal = open && typeof document !== "undefined" ? createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={dialogTitleId}
+      className="fixed inset-0 z-[210] flex items-end justify-center bg-[var(--bg-modal-scrim)] p-0 backdrop-blur-md sm:items-center sm:p-4 animate-in fade-in duration-200"
+      onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}
+    >
+      <div className={`${entryDialogStyles.card} max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-b-none rounded-t-3xl sm:rounded-3xl`}>
+        <div className={entryDialogStyles.header}>
+          <div className="flex items-center gap-3">
+            <div className={entryDialogStyles.icon}><Smartphone size={18} aria-hidden="true" /></div>
+            <div>
+              <h3 id={dialogTitleId} className="text-sm font-bold leading-tight text-strong">iPhone Shortcut Setup</h3>
+              <p className="text-[11px] font-medium text-muted">Expense · Transfer · Add Money</p>
+            </div>
+          </div>
+          <button type="button" aria-label="Close shortcut setup" onClick={() => setOpen(false)} className={entryDialogStyles.close}><X size={16} /></button>
+        </div>
+
+        <nav aria-label="Setup steps" className="mb-4 grid grid-cols-3 gap-1.5 rounded-xl bg-fill p-1">
+          {([
+            { id: 1, label: "1. Key", done: Boolean(connection?.connected || token) },
+            { id: 2, label: "2. Install", done: step > 2 },
+            { id: 3, label: "3. Trigger", done: false },
+          ] as const).map(item => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={step === item.id ? "step" : undefined}
+              onClick={() => setStep(item.id)}
+              className={`flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition ${step === item.id ? "bg-surface-elevated text-strong shadow-sm" : "text-muted hover:text-primary"}`}
+            >
+              {item.done && <Check size={12} aria-hidden="true" className="text-emerald-500" />}
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {step === 1 && (
+          <div className="space-y-3">
+            {connection?.connected ? (
+              <div className="space-y-3 rounded-2xl border border-subtle bg-surface p-3.5">
+                <p className="text-xs font-semibold text-primary">
+                  {connection.walletSelection === "each-run" ? "Connected to your active wallets" : `Fixed wallet: ${connection.walletLabel}. Refresh or replace to enable wallet choices`}. Expires {new Date(connection.expiresAt!).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.
+                </p>
+                <p className="text-xs text-muted">Renewing before expiry keeps your same key—you don’t need to open Apple Shortcuts.</p>
+                <button type="button" disabled={busy || !wallets.includes(walletId)} onClick={() => { if (window.confirm("Refresh your connected wallets and extend expiry for 90 days using the same private key?")) void request("refresh"); }} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong disabled:opacity-50"><RefreshCw size={14} /> {busy ? "Please wait…" : "Refresh wallets & renew"}</button>
+                <details className="rounded-xl border border-subtle p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-primary">More options</summary>
+                  <div className="mt-3 space-y-3">
+                    <label className="block space-y-1 text-xs font-medium text-primary">Default first wallet in list
+                      <select aria-label="Preferred shortcut wallet" value={walletId} onChange={e => setWalletId(e.target.value)} disabled={busy} className="block w-full rounded-lg border border-subtle bg-surface-input px-3 py-2 text-primary">{wallets.map(id => <option key={id} value={id}>{walletLabel(id)}</option>)}</select>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={busy || !wallets.includes(walletId)} onClick={() => { if (window.confirm("Replace the current connection? The old key will stop working. Allow this shortcut to record expenses, transfers, and added money using your currently active, synced wallets?")) void request("connect"); }} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary disabled:opacity-50">Replace connection</button>
+                      <button type="button" disabled={busy} onClick={() => { if (window.confirm("Disconnect automatic shortcut saving?")) void request("disconnect"); }} className="min-h-11 rounded-xl px-3 text-xs font-semibold text-rose-500 disabled:opacity-50">Disconnect</button>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-2xl border border-subtle bg-surface p-3.5">
+                <p className="text-xs leading-relaxed text-muted">Creates a private 90-day key for your synced wallets and copies it straight to your clipboard.</p>
+                <button type="button" disabled={busy || !wallets.includes(walletId)} onClick={() => { if (window.confirm("Allow this shortcut to record expenses, transfers, and added money using your currently active, synced wallets?")) void request("connect"); }} className={`${entryDialogStyles.primary} w-full`}>{busy ? "Please wait…" : "Create connection"}</button>
+              </div>
+            )}
+
+            {token && (
+              <div className="space-y-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+                <p className="text-xs font-semibold text-primary">Key copied! Keep this private—it is only shown once.</p>
+                <label className="block text-xs font-medium text-primary">Private shortcut key
+                  <input aria-label="Private shortcut key" readOnly type="password" value={token} onFocus={e => e.currentTarget.select()} className="mt-1 block w-full min-w-0 rounded-lg border border-subtle bg-surface-input px-3 py-2" />
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={busy || !wallets.includes(walletId)} onClick={() => { if (window.confirm("Replace the current connection? The old key will stop working. Allow this shortcut to record expenses, transfers, and added money using your currently active, synced wallets?")) void request("connect"); }} className="min-h-11 rounded-xl bg-fill px-3 font-semibold text-primary disabled:opacity-50">Replace connection</button>
-                  <button type="button" disabled={busy} onClick={() => { if (window.confirm("Disconnect automatic shortcut saving?")) void request("disconnect"); }} className="min-h-11 rounded-xl px-3 font-semibold text-rose-500 disabled:opacity-50">Disconnect</button>
+                <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(token); setStatus("Private key copied. Paste it into Apple Shortcuts."); } catch { setStatus("Select and copy the private key above."); } }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Copy size={14} /> Copy private key</button>
+                <div className="space-y-1.5 border-t border-subtle pt-2.5">
+                  <p className="text-xs font-semibold text-primary">Already installed? Update your key:</p>
+                  <PathPills steps={UPDATE_KEY_STEPS} />
                 </div>
               </div>
-            </details>
-          </>
-        ) : (
-          <div className="space-y-2.5">
-            <p>Creates a private key and copies it automatically. You can refresh new wallets later without re-pasting the key.</p>
-            <button type="button" disabled={busy || !wallets.includes(walletId)} onClick={() => { if (window.confirm("Allow this shortcut to record expenses, transfers, and added money using your currently active, synced wallets?")) void request("connect"); }} className="min-h-11 rounded-xl bg-fill px-3 font-semibold text-primary hover:bg-fill-strong disabled:opacity-50">{busy ? "Please wait…" : "Create connection"}</button>
+            )}
+
+            {status && <p role="status" className="text-xs text-primary">{status}</p>}
+
+            <div className="flex justify-end pt-1">
+              <button type="button" onClick={() => setStep(2)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-4 text-xs font-semibold text-primary hover:bg-fill-strong">
+                Next: Install shortcut <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
-        {token && <div className="space-y-2">
-          <p>This key is shown once. Paste it into the shortcut’s setup screen and keep the configured shortcut private.</p>
-          <label className="block font-medium text-primary">Private shortcut key<input aria-label="Private shortcut key" readOnly type="password" value={token} onFocus={e => e.currentTarget.select()} className="mt-1 block w-full min-w-0 rounded-lg border border-subtle bg-surface-input px-3 py-2" /></label>
-          <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(token); setStatus("Private key copied. Paste it into the shortcut’s setup question."); } catch { setStatus("Select and copy the private key above."); } }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 font-semibold text-primary"><Copy size={14} /> Copy private key</button>
-        </div>}
-      </div>}
+
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="space-y-3 rounded-2xl border border-subtle bg-surface p-3.5">
+              <p className="text-xs leading-relaxed text-muted">Install the 3-in-1 shortcut on your iPhone, then paste your key when Apple Shortcuts asks.</p>
+              <a href={SHORTCUT_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" onClick={handleInstallClick} className={`${entryDialogStyles.primary} w-full text-center`}><Download size={15} /> Add to Apple Shortcuts</a>
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">What to tap on iPhone</p>
+                <PathPills steps={['Open in “Shortcuts”', "Set Up Shortcut", "Paste key", "Add Shortcut"]} />
+              </div>
+            </div>
+
+            {status && <p role="status" className="text-xs text-primary">{status}</p>}
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button type="button" onClick={() => setStep(1)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><ArrowLeft size={14} aria-hidden="true" /> Back</button>
+              <button type="button" onClick={() => setStep(3)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-4 text-xs font-semibold text-primary hover:bg-fill-strong">Next: Pick trigger <ArrowRight size={14} aria-hidden="true" /></button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-4">
+            <div role="tablist" aria-label="iPhone trigger options" className="grid grid-cols-3 gap-1.5 rounded-xl bg-fill p-1">
+              {(["back-tap", "action-button", "control-center"] as const).map(tab => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={triggerTab === tab}
+                  onClick={() => setTriggerTab(tab)}
+                  className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition ${triggerTab === tab ? "bg-surface-elevated text-strong shadow-sm" : "text-muted hover:text-primary"}`}
+                >
+                  {TRIGGER_GUIDES[tab].label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-subtle bg-surface p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-primary">{currentTrigger.label}</span>
+                <span className="rounded-full bg-fill px-2 py-0.5 text-[10px] font-medium text-muted">{currentTrigger.badge}</span>
+              </div>
+              <PathPills steps={currentTrigger.steps} />
+              <p className="text-xs leading-relaxed text-muted">{currentTrigger.note}</p>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-muted">Apple doesn’t allow web apps to open iOS Settings automatically, so follow the path above once.</p>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button type="button" onClick={() => setStep(2)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><ArrowLeft size={14} aria-hidden="true" /> Back</button>
+              <button type="button" onClick={() => setOpen(false)} className={`${entryDialogStyles.primary} px-5`}>Done</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  ) : null;
+
+  return <div className="space-y-3">
+    <p>Record an <strong>Expense</strong>, <strong>Transfer</strong>, or <strong>Add Money</strong> straight from your iPhone. The shortcut asks which wallet to use each time.</p>
+    {(isExpired || isExpiringSoon) && (
+      <div role="note" className={`rounded-xl border p-3 text-xs ${isExpired ? "border-rose-500/30 bg-rose-500/10 text-primary" : "border-amber-500/30 bg-amber-500/10 text-primary"}`}>
+        {isExpired ? (
+          <p><strong>Shortcut key expired.</strong> Tap <strong>Automatic saving</strong> to copy a new key, then update your Apple Shortcut in 3 steps.</p>
+        ) : (
+          <p><strong>Reminder:</strong> Your shortcut key expires in {daysLeft} {daysLeft === 1 ? "day" : "days"}. Tap <strong>Automatic saving</strong> → <strong>Refresh wallets &amp; renew</strong> to extend 90 days with the <strong>same key</strong>.</p>
+        )}
+      </div>
+    )}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={openModal} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-500"><Link2 size={14} /> Automatic saving</button>
+      <a href={SHORTCUT_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" onClick={handleInstallClick} aria-describedby="shortcut-return-help" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Download size={15} /> Add to Apple Shortcuts</a>
     </div>
-    <div className="space-y-2 rounded-xl border border-subtle p-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Step 2 · Install &amp; trigger</div>
-      <a href={SHORTCUT_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" onClick={handleInstallClick} aria-describedby="shortcut-return-help" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 font-semibold text-primary hover:bg-fill-strong"><Download size={15} /> {sharing ? "Opening…" : "Add to Apple Shortcuts"}</a>
-      <p id="shortcut-return-help">On iPhone Home Screen, tap <strong>Shortcuts</strong> in the sheet (or <strong>Open in “Shortcuts”</strong>), tap <strong>Add Shortcut</strong>, and paste your key. To return here on iPhone, tap Finance Tracker on your Home Screen.</p>
-      <p>Apple doesn’t allow web apps to open iOS Settings or turn on Back Tap automatically. Fastest triggers: iPhone <strong>Action Button</strong>, <strong>Control Center / Lock Screen</strong>, or <strong>Accessibility → Touch → Back Tap</strong>.</p>
-    </div>
+    <p id="shortcut-return-help" className="text-xs text-muted">Tap <strong>Automatic saving</strong> for the guided 3-step setup. To return here on iPhone, tap <strong>Done</strong> (or Finance Tracker on your Home Screen).</p>
+    <details className="rounded-xl border border-subtle p-3">
+      <summary className="min-h-11 cursor-pointer font-semibold text-primary">How to update your key later</summary>
+      <div className="mt-2 space-y-2 text-xs">
+        <p className="text-muted">Before expiry, tap <strong>Automatic saving → Refresh wallets &amp; renew</strong> to keep the same key with zero Apple Shortcuts changes. If expired or replaced:</p>
+        <PathPills steps={UPDATE_KEY_STEPS} />
+      </div>
+    </details>
     <details className="rounded-xl border border-subtle p-3">
       <summary className="min-h-11 cursor-pointer font-semibold text-primary">Shortcut not working on mobile data?</summary>
       <ol className="mt-2 list-decimal space-y-2 pl-5">
@@ -141,6 +358,7 @@ export function QuickExpenseShortcutSetup({ globalData }: { globalData: UnifiedF
       <p className="mt-2">Automatic saving needs internet. There is no offline queue.</p>
       <a href="https://support.apple.com/guide/iphone/view-or-change-cellular-data-settings-iph3dd5f213/ios" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline">Apple’s mobile data instructions</a>
     </details>
-    {status && <p role="status">{status}</p>}
+    {!open && status && <p role="status">{status}</p>}
+    {setupModal}
   </div>;
 }

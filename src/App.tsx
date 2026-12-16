@@ -1104,7 +1104,7 @@ const copySummaryToClipboard = async () => {
   }
 
   return (
-    <div style={updateAvailable ? { paddingTop: "calc(env(safe-area-inset-top) + 5.75rem)" } : undefined} className={`min-h-screen bg-shell text-text-secondary px-4 sm:px-6 app-navigation-clearance pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:pt-8 flex justify-center selection:bg-blue-600 selection:text-white ${isPrivacyMode ? "privacy-mode" : ""}`}>
+    <div style={updateAvailable ? { paddingTop: "calc(env(safe-area-inset-top) + 6.5rem)" } : undefined} className={`min-h-screen bg-shell text-text-secondary px-4 sm:px-6 app-navigation-clearance pt-[calc(env(safe-area-inset-top)+2rem)] sm:pt-8 flex justify-center selection:bg-blue-600 selection:text-white ${isPrivacyMode ? "privacy-mode" : ""}`}>
       <div className="fixed top-0 left-0 right-0 z-[200] bg-shell pointer-events-none" style={{ height: "env(safe-area-inset-top)" }} />
 
       {updateAvailable && (

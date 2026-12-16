@@ -9,7 +9,8 @@ import { parseWalletBalance } from '../utils/financeHelpers';
 
 interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; }
 
-const WALLET_CARD_INSET = 24;
+const WALLET_CARD_INSET = 28;
+const WALLET_CARD_GAP = 10;
 
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
@@ -71,13 +72,14 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       }
       stack.dataset.rollingStack = "true";
       const cardWidth = Math.max(0, stack.clientWidth - WALLET_CARD_INSET * 2);
-      cardStepRef.current = cardWidth;
+      const step = cardWidth + WALLET_CARD_GAP;
+      cardStepRef.current = step;
       stack.style.setProperty("--wallet-card-width", `${cardWidth}px`);
       setStackReady(true);
       const selected = Math.max(0, Math.min(cards.length - 1, activeIndexRef.current));
       applyDeckState(selected);
-      if (cardWidth && Math.abs(stack.scrollLeft - selected * cardWidth) > 1) {
-        stack.scrollLeft = selected * cardWidth;
+      if (step && Math.abs(stack.scrollLeft - selected * step) > 1) {
+        stack.scrollLeft = selected * step;
       }
     };
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(syncScroll); };

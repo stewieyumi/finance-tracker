@@ -5,7 +5,7 @@ import { accountEpochKey } from "../server/accountLifecycle.js";
 import type { VercelApiRequest, VercelApiResponse } from "./notion.js";
 
 export const config = { api: { bodyParser: { sizeLimit: "4kb" } } };
-export const CONNECTION_TTL = 30 * 24 * 60 * 60;
+export const CONNECTION_TTL = 90 * 24 * 60 * 60;
 const PREFIX = "ft_shortcut_v1:";
 const OWNER = "ft_shortcut_owner_v1:";
 const categories = ["Food & Dining", "Transport", "Utilities", "Laundry & Home", "Shopping", "Other"];

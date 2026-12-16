@@ -19,7 +19,6 @@ import {
   AlertCircle,
   Banknote,
   ArrowRight,
-  Plus,
   ChevronRight,
   CircleHelp,
   CheckCircle2
@@ -27,7 +26,7 @@ import {
 import { ErrorBoundary } from "./ErrorBoundary";
 import { MilestoneProgressBar } from "./MilestoneProgressBar";
 import { deferredScreen } from "./ui/deferredScreen";
-import { QuickAddModal, QuickAddAction } from "./QuickAddModal";
+import { type QuickAddAction } from "./QuickAddModal";
 import { UpcomingModal } from "./UpcomingModal";
 import { Modal } from "./ui/Modal";
 import {
@@ -138,7 +137,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [activeSlide, setActiveSlide] = useState(0);
   const [showPaydayModal, setShowPaydayModal] = useState(false);
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
-  const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -593,7 +591,19 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </button>
 
       <section aria-labelledby="dashboard-goals">
-        <h2 id="dashboard-goals" className="mb-2 px-1 text-sm font-semibold text-primary">Goals</h2>
+        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+          <h2 id="dashboard-goals" className="text-sm font-semibold text-primary">Goals</h2>
+          {gettingStartedSteps.length > 0 && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setShowGettingStarted(true)}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-muted transition hover:bg-fill hover:text-primary"
+            >
+              <CircleHelp size={13} aria-hidden="true" /> Getting Started
+            </button>
+          )}
+        </div>
         <ErrorBoundary>
           <MilestoneProgressBar
             currentBalance={milestoneBalance}
@@ -604,41 +614,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <p className="mt-2 px-1 text-xs text-muted">{goal.source === "savings" ? "Savings only" : "Wallet balance"} · {goal.walletLabel}</p>
           {goal.needsReview && <p className="mt-1 px-1 text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
         </ErrorBoundary>
-      </section>
-
-      <section aria-labelledby="dashboard-quick-actions" className="dashboard-material rounded-2xl p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 id="dashboard-quick-actions" className="text-sm font-semibold text-primary" data-guide-target="quick-actions">Quick Actions</h2>
-            {gettingStartedSteps.length > 0 && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setShowGettingStarted(true)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-muted transition hover:bg-fill hover:text-primary"
-              >
-                <CircleHelp size={13} aria-hidden="true" /> Getting Started
-              </button>
-            )}
-          </div>
-          <button type="button" onClick={() => setShowQuickAdd(true)} className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-fill px-2.5 text-xs font-medium text-primary transition hover:bg-fill-strong">
-            <Plus size={14} aria-hidden="true" /> Quick Add
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {([
-            { action: "expense", label: "Expenses", icon: Receipt, available: onNavigateToExpenses },
-            { action: "bill", label: "Commitments", icon: Calendar, available: onNavigateToOps },
-            { action: "inflow", label: "Inflows", icon: ArrowDownLeft, available: onNavigateToOps },
-            { action: "wallet", label: "Wallets", icon: Wallet, available: onNavigateToWallets },
-          ] as const).filter(item => item.available).map(({ action, label, icon: Icon }) => (
-            <button key={action} type="button" onClick={() => handleQuickAddAction(action)}
-              className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-subtle bg-surface px-3 py-2 text-left text-xs font-medium text-primary transition hover:bg-fill-strong">
-              <Icon size={15} className="shrink-0 text-muted" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* 2. UPCOMING COMMITMENTS */}
@@ -811,13 +786,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </button>
         </div>
       </Modal>
-
-      {/* QUICK ADD MODAL */}
-      <QuickAddModal
-        isOpen={showQuickAdd}
-        onClose={() => setShowQuickAdd(false)}
-        onSelectAction={handleQuickAddAction}
-      />
     </div>
   );
 };
