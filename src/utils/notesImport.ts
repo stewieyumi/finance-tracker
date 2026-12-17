@@ -6,6 +6,9 @@ import type {
   ExpenseCategory,
   Receivable,
   ReceivableFrequency,
+  Shoot,
+  ShootCategory,
+  ShootStatus,
   UnifiedFinanceData,
 } from "../types/finance";
 import { isValidDateKey } from "./dateHelpers";
@@ -27,6 +30,22 @@ export const NOTE_EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
   "Laundry & Home",
   "Shopping",
   "Other",
+];
+
+export const DEFAULT_NOTE_GIG_CATEGORIES: readonly ShootCategory[] = [
+  "Solo Shoot",
+  "Assistant",
+  "Video Edit",
+  "Event",
+  "Commercial",
+  "Other",
+];
+
+export const NOTE_GIG_STATUSES: readonly ShootStatus[] = [
+  "Confirmed",
+  "Pencil",
+  "Moved",
+  "Cancelled",
 ];
 
 const NEW_WALLET_COLORS = [
@@ -70,7 +89,7 @@ export interface ParsedNoteBill {
   endMonth?: string;
 }
 
-export type ReviewItemKind = "bill" | "expense" | "wallet" | "inflow";
+export type ReviewItemKind = "bill" | "expense" | "wallet" | "inflow" | "gig";
 
 export interface ReviewQueueItem {
   id: string;
@@ -92,6 +111,10 @@ export interface ReviewQueueItem {
   date: string;
   // Inflow fields
   frequency: ReceivableFrequency;
+  // Gig / Task fields
+  gigCategory: ShootCategory;
+  gigStatus: ShootStatus;
+  gigCompleted: boolean;
 }
 
 export interface AiParsedNoteItem {
@@ -107,6 +130,9 @@ export interface AiParsedNoteItem {
   date?: string;
   frequency?: ReceivableFrequency;
   useForSavings?: boolean;
+  gigCategory?: ShootCategory;
+  gigStatus?: ShootStatus;
+  completed?: boolean;
 }
 
 export interface ParsedNoteInflow {
@@ -119,11 +145,22 @@ export interface ParsedNoteInflow {
   walletRef: string;
 }
 
+export interface ParsedNoteGig {
+  id: string;
+  selected: boolean;
+  title: string;
+  date?: string;
+  category: ShootCategory;
+  status: ShootStatus;
+  completed: boolean;
+}
+
 export interface NotesParseResult {
   wallets: ParsedNoteWallet[];
   expenses: ParsedNoteExpense[];
   bills: ParsedNoteBill[];
   inflows: ParsedNoteInflow[];
+  gigs: ParsedNoteGig[];
   skippedLines: string[];
 }
 
@@ -140,13 +177,14 @@ export interface NotesImportSummary {
   expensesAdded: number;
   billsAdded: number;
   inflowsAdded: number;
+  gigsAdded: number;
 }
 
 export type NotesImportResult =
   | { ok: true; data: UnifiedFinanceData; summary: NotesImportSummary }
   | { ok: false; data: UnifiedFinanceData; error: string };
 
-export type NotesImportMode = "auto" | "bills" | "expenses" | "wallets" | "inflows";
+export type NotesImportMode = "auto" | "bills" | "expenses" | "wallets" | "inflows" | "gigs";
 type SectionKind = NotesImportMode;
 
 const MONTH_ABBR: Record<string, number> = {
@@ -188,6 +226,10 @@ Dec 16
 - Lunch ₱220
 - Laundry ₱195`;
 
+export const SAMPLE_GIGS_NOTE = `- [ ] Brand Product Shoot · 2026-12-20 · Solo Shoot · Confirmed
+- [ ] Wedding Highlight Reel · 2026-12-22 · Video Edit · Pencil
+- [x] Studio Prep Call · 2026-12-18 · Other · Confirmed`;
+
 export const SAMPLE_FINANCE_NOTE = `Wallets:
 - Main Account: ₱12,500
 - Savings: ₱25,000
@@ -206,7 +248,11 @@ Expenses:
 
 Inflows:
 - Salary ₱25,000 monthly
-- Client shoot ₱8,000`;
+- Client shoot ₱8,000
+
+Gigs & Tasks:
+- [ ] Brand Product Shoot · 2026-12-20 · Solo Shoot · Confirmed
+- [ ] Client Edit Review · 2026-12-22 · Video Edit · Pencil`;
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -249,6 +295,9 @@ function detectSectionHeader(line: string): SectionKind | null {
   }
   if (/^(inflows?|income|receivables?|salary|earnings?|expected|collectibles?|owed\s+to\s+me|payments?\s+expected|clients?)$/i.test(cleaned)) {
     return "inflows";
+  }
+  if (/^(gigs?|tasks?|shoots?|projects?|gigs?\s*(?:&|and)\s*tasks?|shoots?\s*(?:&|and)\s*(?:gigs?|tasks?)|to-?dos?|bookings?|production\s+gigs?)$/i.test(cleaned)) {
+    return "gigs";
   }
   return null;
 }
@@ -426,9 +475,125 @@ function detectInflowFrequency(text: string, hasDate: boolean): ReceivableFreque
   return "No Specific Date";
 }
 
+function isCompletedCheckboxLine(raw: string): boolean {
+  const trimmed = raw.trim().replace(/^[-•*▪◦‣➤→]\s*/, "");
+  return /^\[[xX✓✔]\]\s*/.test(trimmed) || /^[☑✅]\s*/.test(trimmed) || /[\[(]\s*done\s*[\])]/i.test(trimmed);
+}
+
+function hasAnyCheckboxPrefix(raw: string): boolean {
+  const trimmed = raw.trim().replace(/^[-•*▪◦‣➤→]\s*/, "");
+  return /^\[[ xX✓✔]?\]\s*/.test(trimmed) || /^[☐☑✅]\s*/.test(trimmed);
+}
+
+function extractGigStatus(text: string): { status: ShootStatus | null; rest: string } {
+  const regex = /(?:[·|,/\-–—]\s*|\(\s*|\[\s*|\b)(confirmed|pencil|moved|cancelled|canceled)(?:\s*[)\]]|\b)/i;
+  const match = regex.exec(text);
+  if (!match) return { status: null, rest: text };
+  const lower = match[1].toLowerCase();
+  const status: ShootStatus =
+    lower === "pencil"
+      ? "Pencil"
+      : lower === "moved"
+        ? "Moved"
+        : lower === "cancelled" || lower === "canceled"
+          ? "Cancelled"
+          : "Confirmed";
+  return { status, rest: text.replace(match[0], " ").trim() };
+}
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractGigCategory(
+  text: string,
+  knownCategories: readonly ShootCategory[]
+): { category: ShootCategory; rest: string } {
+  // Prefer explicit bracketed / delimited category tags (e.g. "· Solo Shoot", "(Video Edit)", "[Event]")
+  for (const cat of knownCategories) {
+    const escaped = escapeRegex(cat);
+    const delimited = new RegExp(`(?:[·|,]\\s*|\\(\\s*|\\[\\s*)${escaped}(?:\\s*[)\\]]|(?=\\s*[·|,]|$))`, "i");
+    const match = delimited.exec(text);
+    if (match) {
+      return { category: cat, rest: text.replace(match[0], " ").trim() };
+    }
+  }
+  const lower = text.toLowerCase();
+  if (/\b(edit|editing|cut|color|grade|reel|render|montage)\b/.test(lower) && knownCategories.includes("Video Edit")) {
+    return { category: "Video Edit", rest: text };
+  }
+  if (/\b(assist|assistant|ac|gaffer|grip|pa)\b/.test(lower) && knownCategories.includes("Assistant")) {
+    return { category: "Assistant", rest: text };
+  }
+  if (/\b(event|wedding|concert|party|conference|debut|coverage)\b/.test(lower) && knownCategories.includes("Event")) {
+    return { category: "Event", rest: text };
+  }
+  if (/\b(commercial|brand|campaign|ad|tvc|product)\b/.test(lower) && knownCategories.includes("Commercial")) {
+    return { category: "Commercial", rest: text };
+  }
+  if (/\b(shoot|photo|video|filming|studio|portrait)\b/.test(lower) && knownCategories.includes("Solo Shoot")) {
+    return { category: "Solo Shoot", rest: text };
+  }
+  return { category: knownCategories.includes("Other") ? "Other" : (knownCategories[0] ?? "Other"), rest: text };
+}
+
+function extractExplicitBillType(text: string): { type: BillType | null; rest: string } {
+  const match = /\[\s*(Bill|Subscription|Loan\s*\/\s*Installment)\s*\]/i.exec(text);
+  if (!match) return { type: null, rest: text };
+  const raw = match[1].toLowerCase();
+  const type: BillType = raw.startsWith("loan")
+    ? "Loan / Installment"
+    : raw === "subscription"
+      ? "Subscription"
+      : "Bill";
+  return { type, rest: text.replace(match[0], " ").trim() };
+}
+
+function extractExplicitExpenseCategory(text: string): { category: ExpenseCategory | null; rest: string } {
+  for (const cat of NOTE_EXPENSE_CATEGORIES) {
+    const regex = new RegExp(`\\[\\s*${escapeRegex(cat)}\\s*\\]`, "i");
+    const match = regex.exec(text);
+    if (match) {
+      return { category: cat, rest: text.replace(match[0], " ").trim() };
+    }
+  }
+  return { category: null, rest: text };
+}
+
+function extractBillMonthRange(text: string): { startMonth?: string; endMonth?: string; rest: string } {
+  const monthToken = "(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+20\\d{2}";
+  const rangeRegex = new RegExp(`\\[\\s*(${monthToken})\\s*[–—-]\\s*(${monthToken})\\s*\\]`, "i");
+  const rangeMatch = rangeRegex.exec(text);
+  if (rangeMatch) {
+    const start = rangeMatch[1].trim();
+    const end = rangeMatch[2].trim();
+    return {
+      ...(isBudgetMonth(start) ? { startMonth: start } : {}),
+      ...(isBudgetMonth(end) ? { endMonth: end } : {}),
+      rest: text.replace(rangeMatch[0], " ").trim(),
+    };
+  }
+  const untilRegex = new RegExp(`\\b(?:until|ends?)\\s+(${monthToken})\\b`, "i");
+  const untilMatch = untilRegex.exec(text);
+  if (untilMatch && isBudgetMonth(untilMatch[1].trim())) {
+    return {
+      endMonth: untilMatch[1].trim(),
+      rest: text.replace(untilMatch[0], " ").trim(),
+    };
+  }
+  return { rest: text };
+}
+
+function normalizeShootStatus(value: unknown): ShootStatus {
+  return value === "Pencil" || value === "Moved" || value === "Cancelled" || value === "Confirmed"
+    ? value
+    : "Confirmed";
+}
+
 function cleanTitle(raw: string): string {
   return raw
     .replace(/\(\s*\)/g, " ")
+    .replace(/\[\s*\]/g, " ")
     .replace(/\b(monthly|bi-?monthly|every\s+month|per\s+month)\b/gi, " ")
     .replace(/^[\s\-–—:=•·|/(),]+/, "")
     .replace(/[\s\-–—:=•·|/(),]+$/, "")
@@ -491,7 +656,12 @@ export function parseFinanceNotes(
   const expenses: ParsedNoteExpense[] = [];
   const bills: ParsedNoteBill[] = [];
   const inflows: ParsedNoteInflow[] = [];
+  const gigs: ParsedNoteGig[] = [];
   const skippedLines: string[] = [];
+
+  const knownGigCategories: ShootCategory[] = Array.from(
+    new Set([...(existingData.settings?.gigCategories ?? []), ...DEFAULT_NOTE_GIG_CATEGORIES])
+  );
 
   const walletCandidates: WalletCandidate[] = existingWallets.map(w => ({
     ref: w.id,
@@ -540,8 +710,47 @@ export function parseFinanceNotes(
     const stripped = stripLinePrefix(trimmed);
     if (!stripped) continue;
 
-    // 3. Extract due day, inline date, and amount
-    const dueInfo = extractDueDay(stripped);
+    // 2b. Gig / Task lines (no amount required)
+    const checkboxDone = isCompletedCheckboxLine(trimmed);
+    const hasCheckbox = hasAnyCheckboxPrefix(trimmed);
+    const gigStatusProbe = extractGigStatus(stripped);
+    if (
+      activeSection === "gigs" ||
+      (activeSection === "auto" &&
+        !extractAmount(extractInlineDate(stripped, currentYear).rest) &&
+        (hasCheckbox || gigStatusProbe.status !== null))
+    ) {
+      const withoutDone = stripped.replace(/[\[(]\s*done\s*[\])]/gi, " ").trim();
+      const dateInfo = extractInlineDate(withoutDone, currentYear);
+      const statusInfo = extractGigStatus(dateInfo.rest);
+      const catInfo = extractGigCategory(statusInfo.rest, knownGigCategories);
+      const gigTitle = cleanTitle(catInfo.rest);
+      if (!gigTitle) {
+        skippedLines.push(trimmed);
+        continue;
+      }
+      gigs.push({
+        id: nextDraftId("ng"),
+        selected: true,
+        title: gigTitle,
+        ...(dateInfo.date ? { date: dateInfo.date } : {}),
+        category: catInfo.category,
+        status: statusInfo.status ?? "Confirmed",
+        completed: checkboxDone,
+      });
+      continue;
+    }
+
+    // 3. Extract optional explicit tags, due day, inline date, and amount
+    const billTypeTag = extractExplicitBillType(stripped);
+    const billRangeTag = extractBillMonthRange(billTypeTag.rest);
+    const expenseCatTag = extractExplicitExpenseCategory(billRangeTag.rest);
+    const savingsTagMatch = /[\[(]\s*savings\s*[\])]/i.exec(expenseCatTag.rest);
+    const lineWithoutTags = savingsTagMatch
+      ? expenseCatTag.rest.replace(savingsTagMatch[0], " ").trim()
+      : expenseCatTag.rest;
+
+    const dueInfo = extractDueDay(lineWithoutTags);
     const dateInfo = extractInlineDate(dueInfo.rest, currentYear);
     const amountInfo = extractAmount(dateInfo.rest);
 
@@ -560,10 +769,10 @@ export function parseFinanceNotes(
     }
 
     // 4. Determine item classification
-    let targetKind: Exclude<SectionKind, "auto">;
+    let targetKind: Exclude<SectionKind, "auto" | "gigs">;
     if (activeSection !== "auto") {
       targetKind = activeSection;
-    } else if (dueInfo.dueDay || BILL_HINT_PATTERN.test(stripped)) {
+    } else if (dueInfo.dueDay || billTypeTag.type || BILL_HINT_PATTERN.test(stripped)) {
       targetKind = "bills";
     } else if (amountInfo.sign === "+" || INFLOW_HINT_PATTERN.test(stripped)) {
       targetKind = "inflows";
@@ -584,8 +793,8 @@ export function parseFinanceNotes(
       const draftId = nextDraftId("nw");
       const label = matched ? matched.label : title;
       const useForSavings = matched
-        ? enabledSavings.has(matched.id) || SAVINGS_HINT_PATTERN.test(title)
-        : SAVINGS_HINT_PATTERN.test(title);
+        ? enabledSavings.has(matched.id) || Boolean(savingsTagMatch) || SAVINGS_HINT_PATTERN.test(title)
+        : Boolean(savingsTagMatch) || SAVINGS_HINT_PATTERN.test(title);
       wallets.push({
         id: draftId,
         selected: true,
@@ -619,8 +828,10 @@ export function parseFinanceNotes(
         name: title,
         amount: amountInfo.amount,
         dueDay: dueInfo.dueDay ?? "1",
-        type: detectBillType(stripped),
+        type: billTypeTag.type ?? detectBillType(stripped),
         walletRef: resolvedWalletRef,
+        ...(billRangeTag.startMonth ? { startMonth: billRangeTag.startMonth } : {}),
+        ...(billRangeTag.endMonth ? { endMonth: billRangeTag.endMonth } : {}),
       });
       continue;
     }
@@ -644,13 +855,13 @@ export function parseFinanceNotes(
       selected: true,
       merchant: title,
       amount: amountInfo.amount,
-      category: guessExpenseCategory(title),
+      category: expenseCatTag.category ?? guessExpenseCategory(title),
       walletRef: resolvedWalletRef,
       date: rowDate,
     });
   }
 
-  return { wallets, expenses, bills, inflows, skippedLines };
+  return { wallets, expenses, bills, inflows, gigs, skippedLines };
 }
 
 /**
@@ -659,7 +870,9 @@ export function parseFinanceNotes(
  */
 export function applyNotesImport(
   prev: UnifiedFinanceData,
-  draft: Pick<NotesParseResult, "wallets" | "expenses" | "bills" | "inflows">,
+  draft: Pick<NotesParseResult, "wallets" | "expenses" | "bills" | "inflows"> & {
+    gigs?: ParsedNoteGig[];
+  },
   options: NotesImportOptions,
   now: number = Date.now()
 ): NotesImportResult {
@@ -673,12 +886,14 @@ export function applyNotesImport(
   const selectedExpenses = draft.expenses.filter(e => e.selected);
   const selectedBills = draft.bills.filter(b => b.selected);
   const selectedInflows = draft.inflows.filter(i => i.selected);
+  const selectedGigs = (draft.gigs ?? []).filter(g => g.selected);
 
   if (
     selectedWallets.length === 0 &&
     selectedExpenses.length === 0 &&
     selectedBills.length === 0 &&
-    selectedInflows.length === 0
+    selectedInflows.length === 0 &&
+    selectedGigs.length === 0
   ) {
     return reject("Select at least one item to import.");
   }
@@ -849,6 +1064,25 @@ export function applyNotesImport(
     newInflows.push(inflow);
   }
 
+  const newGigs: Shoot[] = [];
+  for (const item of selectedGigs) {
+    const title = item.title.trim();
+    if (!title) {
+      return reject("Each selected gig or task needs a title.");
+    }
+    if (item.date && !isValidDateKey(item.date)) {
+      return reject(`Choose a valid date for gig "${title}".`);
+    }
+    newGigs.push({
+      id: generateId("shoot"),
+      title,
+      ...(item.date ? { date: item.date } : {}),
+      category: item.category?.trim() || "Other",
+      status: normalizeShootStatus(item.status),
+      completed: Boolean(item.completed),
+    });
+  }
+
   const nextSettings = {
     ...(prev.settings ?? {}),
     customWallets: nextCustomWallets,
@@ -870,6 +1104,7 @@ export function applyNotesImport(
       expenses: [...newExpenses, ...(prev.library.expenses ?? [])],
       bills: [...(prev.library.bills ?? []), ...newBills],
       receivables: [...(prev.library.receivables ?? []), ...newInflows],
+      shoots: [...(prev.library.shoots ?? []), ...newGigs],
     },
     updatedAt: Math.max(now, (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1),
   };
@@ -887,6 +1122,7 @@ export function applyNotesImport(
       expensesAdded: newExpenses.length,
       billsAdded: newBills.length,
       inflowsAdded: newInflows.length,
+      gigsAdded: newGigs.length,
     },
   };
 }
@@ -908,6 +1144,10 @@ export function normalizeAiNoteItems(
   const expenses: ParsedNoteExpense[] = [];
   const bills: ParsedNoteBill[] = [];
   const inflows: ParsedNoteInflow[] = [];
+  const gigs: ParsedNoteGig[] = [];
+  const knownGigCategories: ShootCategory[] = Array.from(
+    new Set([...(existingData.settings?.gigCategories ?? []), ...DEFAULT_NOTE_GIG_CATEGORIES])
+  );
 
   const walletCandidates: WalletCandidate[] = existingWallets.map(w => ({
     ref: w.id,
@@ -959,12 +1199,29 @@ export function normalizeAiNoteItems(
     }
   }
 
-  // Pass 2: bills, expenses, inflows
+  // Pass 2: bills, expenses, inflows, gigs
   for (const item of items) {
     if (item.kind === "wallet") continue;
     const name = item.name.trim();
+    if (!name) continue;
+    if (item.kind === "gig") {
+      const rawCat = item.gigCategory?.trim() || "";
+      const matchedCat =
+        knownGigCategories.find(c => normalizeLabel(c) === normalizeLabel(rawCat)) ??
+        (rawCat || extractGigCategory(name, knownGigCategories).category);
+      gigs.push({
+        id: nextId("ng"),
+        selected: true,
+        title: name,
+        ...(item.date && isValidDateKey(item.date) ? { date: item.date } : {}),
+        category: matchedCat,
+        status: normalizeShootStatus(item.gigStatus),
+        completed: Boolean(item.completed),
+      });
+      continue;
+    }
     const amount = Math.round(item.amount * 100) / 100;
-    if (!name || amount <= 0) continue;
+    if (amount <= 0) continue;
     const walletRef = matchWalletByName(item.walletHint) ?? defaultWalletId;
 
     if (item.kind === "bill") {
@@ -1005,7 +1262,7 @@ export function normalizeAiNoteItems(
     }
   }
 
-  return { wallets, expenses, bills, inflows, skippedLines: [] };
+  return { wallets, expenses, bills, inflows, gigs, skippedLines: [] };
 }
 
 export function buildReviewQueue(
@@ -1032,6 +1289,9 @@ export function buildReviewQueue(
       category: "Other",
       date: todayKey,
       frequency: "No Specific Date",
+      gigCategory: "Solo Shoot",
+      gigStatus: "Confirmed",
+      gigCompleted: false,
     });
   }
 
@@ -1052,6 +1312,9 @@ export function buildReviewQueue(
       category: "Other",
       date: todayKey,
       frequency: "No Specific Date",
+      gigCategory: "Solo Shoot",
+      gigStatus: "Confirmed",
+      gigCompleted: false,
     });
   }
 
@@ -1072,6 +1335,9 @@ export function buildReviewQueue(
       category: e.category,
       date: e.date || todayKey,
       frequency: "No Specific Date",
+      gigCategory: "Solo Shoot",
+      gigStatus: "Confirmed",
+      gigCompleted: false,
     });
   }
 
@@ -1092,6 +1358,32 @@ export function buildReviewQueue(
       category: "Other",
       date: i.date || todayKey,
       frequency: i.frequency,
+      gigCategory: "Solo Shoot",
+      gigStatus: "Confirmed",
+      gigCompleted: false,
+    });
+  }
+
+  for (const g of parsed.gigs ?? []) {
+    queue.push({
+      id: g.id,
+      kind: "gig",
+      status: g.selected ? "pending" : "removed",
+      name: g.title,
+      amount: 0,
+      walletRef: defaultWalletId,
+      matchedWalletId: null,
+      useForSavings: false,
+      dueDay: "1",
+      billType: "Bill",
+      startMonth: "",
+      endMonth: "",
+      category: "Other",
+      date: g.date ?? "",
+      frequency: "No Specific Date",
+      gigCategory: g.category || "Solo Shoot",
+      gigStatus: normalizeShootStatus(g.status),
+      gigCompleted: Boolean(g.completed),
     });
   }
 
@@ -1100,11 +1392,12 @@ export function buildReviewQueue(
 
 export function queueToDraft(
   queue: ReviewQueueItem[]
-): Pick<NotesParseResult, "wallets" | "expenses" | "bills" | "inflows"> {
+): Pick<NotesParseResult, "wallets" | "expenses" | "bills" | "inflows" | "gigs"> {
   const wallets: ParsedNoteWallet[] = [];
   const expenses: ParsedNoteExpense[] = [];
   const bills: ParsedNoteBill[] = [];
   const inflows: ParsedNoteInflow[] = [];
+  const gigs: ParsedNoteGig[] = [];
 
   for (const item of queue) {
     const selected = item.status !== "removed";
@@ -1139,7 +1432,7 @@ export function queueToDraft(
         walletRef: item.walletRef,
         date: item.date,
       });
-    } else {
+    } else if (item.kind === "inflow") {
       inflows.push({
         id: item.id,
         selected,
@@ -1149,8 +1442,18 @@ export function queueToDraft(
         ...(item.frequency === "By Date" && item.date ? { date: item.date } : {}),
         walletRef: item.walletRef,
       });
+    } else {
+      gigs.push({
+        id: item.id,
+        selected,
+        title: item.name,
+        ...(item.date ? { date: item.date } : {}),
+        category: item.gigCategory,
+        status: normalizeShootStatus(item.gigStatus),
+        completed: Boolean(item.gigCompleted),
+      });
     }
   }
 
-  return { wallets, expenses, bills, inflows };
+  return { wallets, expenses, bills, inflows, gigs };
 }

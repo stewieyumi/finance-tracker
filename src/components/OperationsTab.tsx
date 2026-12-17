@@ -6,6 +6,8 @@ import { BillsTable } from "./BillsTable";
 import { ReceivablesTable } from "./ReceivablesTable";
 import { ShootsTable } from "./ShootsTable";
 import { ErrorBoundary } from "./ErrorBoundary";
+import type { NotesImportMode } from "../utils/notesImport";
+import type { NotesExportSection } from "../utils/notesExport";
 import {
   Bill,
   BillViewModel,
@@ -90,7 +92,8 @@ interface OperationsTabProps {
   gigsLabel?: string;
   gigCategories?: string[];
   highlightOverdue?: boolean;
-  onImportNotes?: () => void;
+  onImportNotes?: (mode?: NotesImportMode) => void;
+  onExportNotes?: (section?: NotesExportSection) => void;
 }
 
 export const OperationsTab: React.FC<OperationsTabProps> = ({
@@ -137,6 +140,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   gigCategories,
   highlightOverdue,
   onImportNotes,
+  onExportNotes,
 }) => {
   const [billJump, setBillJump] = React.useState<{ id: string; sequence: number }>();
 
@@ -200,7 +204,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               customWallets={customWallets}
               defaultWallet={defaultWallet}
               highlightOverdue={highlightOverdue}
-              onImportNotes={onImportNotes}
+              onImportNotes={onImportNotes ? () => onImportNotes("bills") : undefined}
+              onExportNotes={onExportNotes ? () => onExportNotes("bills") : undefined}
             />
           </ErrorBoundary>
         </div>
@@ -225,6 +230,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               setEditingId={setEditingId}
               editForm={editForm}
               setEditForm={setEditForm}
+              onImportNotes={onImportNotes ? () => onImportNotes("inflows") : undefined}
+              onExportNotes={onExportNotes ? () => onExportNotes("inflows") : undefined}
             />
           </ErrorBoundary>
         </div>
@@ -248,6 +255,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               setEditingId={setEditingId}
               editForm={editForm}
               setEditForm={setEditForm}
+              onImportNotes={onImportNotes ? () => onImportNotes("gigs") : undefined}
+              onExportNotes={onExportNotes ? () => onExportNotes("gigs") : undefined}
             />
           </ErrorBoundary>
         </div>

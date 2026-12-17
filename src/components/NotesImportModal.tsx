@@ -16,6 +16,7 @@ import {
   Edit2,
   RotateCcw,
   Loader2,
+  Camera,
 } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import type {
@@ -24,6 +25,7 @@ import type {
   ExpenseCategory,
   FinanceTransitionCommitter,
   ReceivableFrequency,
+  ShootStatus,
   UnifiedFinanceData,
 } from "../types/finance";
 import { formatPHP } from "../utils/currency";
@@ -31,13 +33,16 @@ import { getFinanceAuth } from "../utils/financeAuth";
 import {
   applyNotesImport,
   buildReviewQueue,
+  DEFAULT_NOTE_GIG_CATEGORIES,
   NOTE_EXPENSE_CATEGORIES,
+  NOTE_GIG_STATUSES,
   normalizeAiNoteItems,
   parseFinanceNotes,
   queueToDraft,
   SAMPLE_COMMITMENTS_NOTE,
   SAMPLE_EXPENSES_NOTE,
   SAMPLE_FINANCE_NOTE,
+  SAMPLE_GIGS_NOTE,
   type AiParsedNoteItem,
   type NotesImportMode,
   type NotesImportSummary,
@@ -90,6 +95,11 @@ const KIND_META: Record<
     badgeClass: "border-purple-500/30 bg-purple-500/10 text-purple-400",
     icon: ArrowDownLeft,
   },
+  gig: {
+    label: "Gig / Task",
+    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-400",
+    icon: Camera,
+  },
 };
 
 const IMPORT_MODE_OPTIONS: ReadonlyArray<{
@@ -106,17 +116,23 @@ const IMPORT_MODE_OPTIONS: ReadonlyArray<{
     sample: SAMPLE_COMMITMENTS_NOTE,
   },
   {
+    id: "inflows",
+    label: "Inflows",
+    placeholder: "Example:\n- Salary ₱25,000 monthly\n- Client shoot ₱8,000 2026-12-20",
+    sample: "- Salary ₱25,000 monthly\n- Client shoot ₱8,000 2026-12-20",
+  },
+  {
+    id: "gigs",
+    label: "Gigs & Tasks",
+    placeholder:
+      "Example:\n- [ ] Brand Product Shoot · 2026-12-20 · Solo Shoot · Confirmed\n- [ ] Wedding Highlight Reel · Video Edit · Pencil\n- [x] Studio Prep Call · 2026-12-18",
+    sample: SAMPLE_GIGS_NOTE,
+  },
+  {
     id: "expenses",
     label: "Expenses",
     placeholder: "Example:\nDec 16\n- Coffee ₱180\n- Groceries ₱1,450\n- Grab ride ₱265",
     sample: SAMPLE_EXPENSES_NOTE,
-  },
-  {
-    id: "auto",
-    label: "Auto (Mixed)",
-    placeholder:
-      "Example:\nBills:\n- Rent ₱8,500 due 5\n\nExpenses:\n- Coffee ₱180\n\nWallets:\n- GCash: ₱3,500",
-    sample: SAMPLE_FINANCE_NOTE,
   },
   {
     id: "wallets",
@@ -125,10 +141,11 @@ const IMPORT_MODE_OPTIONS: ReadonlyArray<{
     sample: "- Main Account: ₱12,500\n- Savings: ₱25,000\n- GCash: ₱3,450\n- Cash On-Hand: ₱1,200",
   },
   {
-    id: "inflows",
-    label: "Inflows",
-    placeholder: "Example:\n- Salary ₱25,000 monthly\n- Client shoot ₱8,000",
-    sample: "- Salary ₱25,000 monthly\n- Client shoot ₱8,000",
+    id: "auto",
+    label: "Auto (Mixed)",
+    placeholder:
+      "Example:\nBills:\n- Rent ₱8,500 due 5\n\nGigs & Tasks:\n- [ ] Brand Shoot · 2026-12-20 · Confirmed\n\nWallets:\n- GCash: ₱3,500",
+    sample: SAMPLE_FINANCE_NOTE,
   },
 ];
 
@@ -199,6 +216,14 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
     return [...base, ...extras];
   }, [existingWallets, queue]);
 
+  const gigCategoryOptions = useMemo(
+    () =>
+      Array.from(
+        new Set([...(globalData.settings?.gigCategories ?? []), ...DEFAULT_NOTE_GIG_CATEGORIES])
+      ),
+    [globalData.settings?.gigCategories]
+  );
+
   if (!isOpen) return null;
 
   const activeModeMeta = IMPORT_MODE_OPTIONS.find(opt => opt.id === mode) ?? IMPORT_MODE_OPTIONS[0];
@@ -213,7 +238,11 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
   ) => {
     const items = buildReviewQueue(parsed, defaultWalletId, localTodayKey());
     if (items.length === 0) {
-      setError('No items with amounts were detected. Try lines like "Dorm - 6,500 due 5" or "Coffee 180".');
+      setError(
+        mode === "gigs"
+          ? 'No gigs or tasks were detected. Try lines like "- Brand Shoot · 2026-12-20 · Confirmed".'
+          : 'No items with amounts were detected. Try lines like "Dorm - 6,500 due 5" or "Coffee 180".'
+      );
       return;
     }
     setQueue(items);
@@ -291,10 +320,12 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
 
   const validateItem = (item: ReviewQueueItem): string | null => {
     if (!item.name.trim()) return "Enter a name for this item, or click Delete to skip it.";
-    if (!Number.isFinite(item.amount) || (item.kind === "wallet" ? item.amount < 0 : item.amount <= 0)) {
-      return item.kind === "wallet"
-        ? "Enter a valid non-negative balance."
-        : "Enter a valid amount greater than ₱0.";
+    if (item.kind !== "gig") {
+      if (!Number.isFinite(item.amount) || (item.kind === "wallet" ? item.amount < 0 : item.amount <= 0)) {
+        return item.kind === "wallet"
+          ? "Enter a valid non-negative balance."
+          : "Enter a valid amount greater than ₱0.";
+      }
     }
     if (item.kind === "bill") {
       const day = Number(item.dueDay);
@@ -544,8 +575,8 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                 <p id={`${formId}-kind`} className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Item Type
                 </p>
-                <div role="group" aria-labelledby={`${formId}-kind`} className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {(["bill", "expense", "wallet", "inflow"] as const).map(kind => {
+                <div role="group" aria-labelledby={`${formId}-kind`} className="flex flex-wrap gap-1.5">
+                  {(["bill", "inflow", "gig", "expense", "wallet"] as const).map(kind => {
                     const meta = KIND_META[kind];
                     const Icon = meta.icon;
                     const active = currentItem.kind === kind;
@@ -555,7 +586,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                         type="button"
                         aria-pressed={active}
                         onClick={() => updateCurrentItem({ kind })}
-                        className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${
+                        className={`flex min-h-10 flex-1 basis-[calc(50%-0.375rem)] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition sm:basis-auto ${
                           active
                             ? "border-blue-500 bg-blue-600 text-white"
                             : "border-subtle bg-surface-sunken text-muted hover:bg-fill hover:text-primary"
@@ -571,7 +602,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
 
               {/* Focused configuration card */}
               <div className="rounded-2xl border border-subtle bg-surface-sunken p-4 space-y-3.5">
-                {/* Name / Merchant */}
+                {/* Name / Merchant / Title */}
                 <div>
                   <label htmlFor={`${formId}-item-name`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
                     {currentItem.kind === "expense"
@@ -580,7 +611,9 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                         ? "Wallet / Account Name"
                         : currentItem.kind === "inflow"
                           ? "Inflow Name"
-                          : "Commitment Name"}
+                          : currentItem.kind === "gig"
+                            ? "Gig / Task Title"
+                            : "Commitment Name"}
                   </label>
                   <input
                     id={`${formId}-item-name`}
@@ -591,7 +624,8 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                   />
                 </div>
 
-                {/* Amount + contextual second column */}
+                {/* Amount + contextual second column (non-gig items) */}
+                {currentItem.kind !== "gig" && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor={`${formId}-item-amount`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -658,6 +692,66 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                     </div>
                   )}
                 </div>
+                )}
+
+                {/* Gig / Task-specific fields */}
+                {currentItem.kind === "gig" && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor={`${formId}-gig-date`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Date (Optional)
+                        </label>
+                        <input
+                          id={`${formId}-gig-date`}
+                          type="date"
+                          value={currentItem.date}
+                          onChange={event => updateCurrentItem({ date: event.target.value })}
+                          className="flex h-11 min-h-11 w-full items-center rounded-xl border border-strong bg-surface-input px-3 font-mono text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`${formId}-gig-status`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Booking Status
+                        </label>
+                        <select
+                          id={`${formId}-gig-status`}
+                          value={currentItem.gigStatus}
+                          onChange={event => updateCurrentItem({ gigStatus: event.target.value as ShootStatus })}
+                          className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                        >
+                          {NOTE_GIG_STATUSES.map(status => (
+                            <option key={status} value={status}>{status}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor={`${formId}-gig-cat`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Category
+                      </label>
+                      <select
+                        id={`${formId}-gig-cat`}
+                        value={gigCategoryOptions.includes(currentItem.gigCategory) ? currentItem.gigCategory : gigCategoryOptions[0] ?? "Other"}
+                        onChange={event => updateCurrentItem({ gigCategory: event.target.value })}
+                        className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      >
+                        {gigCategoryOptions.map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-subtle bg-surface-input p-3 text-xs font-semibold text-primary">
+                      <input
+                        type="checkbox"
+                        checked={currentItem.gigCompleted}
+                        onChange={event => updateCurrentItem({ gigCompleted: event.target.checked })}
+                        className="h-4 w-4 accent-amber-500"
+                      />
+                      <span>Mark as completed</span>
+                    </label>
+                  </div>
+                )}
 
                 {/* Commitment-specific fields */}
                 {currentItem.kind === "bill" && (
@@ -849,7 +943,9 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                           ? `${item.category} · ${item.date} · ${walletLabelFor(item.walletRef)}`
                           : item.kind === "wallet"
                             ? `${item.matchedWalletId ? "Updates balance" : "New wallet"}${item.useForSavings ? " · Savings enabled" : ""}`
-                            : `${item.frequency} · ${walletLabelFor(item.walletRef)}`;
+                            : item.kind === "gig"
+                              ? `${item.gigCategory}${item.date ? ` · ${item.date}` : ""}${item.gigCompleted ? " · Completed" : ""}`
+                              : `${item.frequency} · ${walletLabelFor(item.walletRef)}`;
                     return (
                       <div
                         key={item.id}
@@ -865,7 +961,13 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                           <p className="mt-1 truncate text-[11px] text-muted">{subline}</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          <span className="mr-1 font-mono text-xs font-bold text-strong">{formatPHP(item.amount)}</span>
+                          {item.kind === "gig" ? (
+                            <span className="mr-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
+                              {item.gigStatus}
+                            </span>
+                          ) : (
+                            <span className="mr-1 font-mono text-xs font-bold text-strong">{formatPHP(item.amount)}</span>
+                          )}
                           <button
                             type="button"
                             aria-label={`Edit ${item.name}`}
@@ -928,7 +1030,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                     {removedItems.map(item => (
                       <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-input px-3 py-2">
                         <span className="truncate text-muted line-through">
-                          {item.name} ({formatPHP(item.amount)})
+                          {item.name} ({item.kind === "gig" ? item.gigStatus : formatPHP(item.amount)})
                         </span>
                         <button
                           type="button"

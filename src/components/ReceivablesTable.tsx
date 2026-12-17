@@ -1,7 +1,7 @@
 import { roundMoney } from "../utils/currency";
 import { isValidTwiceMonthlySchedule, normalizePaydayDays, isValidDateKey } from "../utils/dateHelpers";
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Check, Hourglass, Plus, ArrowDownLeft, Filter, ChevronDown, X, Eye, EyeOff } from "lucide-react";
+import { Check, Hourglass, Plus, ArrowDownLeft, Filter, ChevronDown, X, Eye, EyeOff, FileText, Share2 } from "lucide-react";
 import { Receivable, ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet } from "../types/finance";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { filterReceivables, groupReceivablesByHalf } from "../utils/receivablesHelpers";
@@ -28,12 +28,15 @@ interface ReceivablesTableProps {
   setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
   editForm: EditFormData;
   setEditForm: React.Dispatch<React.SetStateAction<EditFormData>>;
+  onImportNotes?: () => void;
+  onExportNotes?: () => void;
 }
 
 
 export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
   inflowsLabel, inflowCategories, walletLabels, defaultWallet, customWallets, activeReceivables, selectedMonth,
-  onToggleStatus, onAddPayment, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm
+  onToggleStatus, onAddPayment, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
+  onImportNotes, onExportNotes
 }) => {
   const categoriesList = inflowCategories?.length ? inflowCategories : ["Salary", "Shoot", "Edit", "Payment", "Other"];
   const filterList = ["All", ...categoriesList];
@@ -294,9 +297,25 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
         </table>
       </div>
 
-      <button data-guide-interactive="open" data-guide-target="add" onClick={() => setIsAdding(true)} className="w-full mt-3.5 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
-        <Plus size={15} /> Add New Inflow
-      </button>
+      <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
+        <button data-guide-interactive="open" data-guide-target="add" onClick={() => setIsAdding(true)} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
+          <Plus size={15} /> Add New Inflow
+        </button>
+        {(onImportNotes || onExportNotes) && (
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+            {onImportNotes && (
+              <button type="button" onClick={onImportNotes} aria-label="Import inflows from Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                <FileText size={13} aria-hidden="true" /> Import Notes
+              </button>
+            )}
+            {onExportNotes && (
+              <button type="button" onClick={onExportNotes} aria-label="Export inflows to Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                <Share2 size={13} aria-hidden="true" /> Export Notes
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* EDIT MODAL */}
   {editingId && activeReceivables.some(r => r.id === editingId) && (

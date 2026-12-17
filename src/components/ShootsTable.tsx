@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Camera, Check, Circle, Edit2, Save, Trash2, Plus, Filter, ChevronDown, Calendar, X, CalendarPlus, Upload, RefreshCw } from "lucide-react";
+import { Camera, Check, Circle, Edit2, Save, Trash2, Plus, Filter, ChevronDown, Calendar, X, CalendarPlus, Upload, RefreshCw, FileText, Share2 } from "lucide-react";
 import { Shoot, ShootCategory, ShootStatus, EditFormData } from "../types/finance";
 import { exportGigToCalendar } from "../utils/calendarExport";
 import { GIG_BOOKING_STATUSES, GIG_CALENDAR_GROUPS, getGigCalendarGroup } from "../utils/gigStatus";
@@ -25,6 +25,8 @@ interface ShootsTableProps {
   setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
   editForm: EditFormData;
   setEditForm: React.Dispatch<React.SetStateAction<EditFormData>>;
+  onImportNotes?: () => void;
+  onExportNotes?: () => void;
 }
 
 const formatShortDate = (dateStr?: string) => {
@@ -45,7 +47,8 @@ const getLocalToday = () => {
 };
 
 export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
-  calendarSync, onChangeStatus, gigsLabel, gigCategories, activeShoots, selectedMonth, onToggleCompletion, onAddShoot, onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm
+  calendarSync, onChangeStatus, gigsLabel, gigCategories, activeShoots, selectedMonth, onToggleCompletion, onAddShoot, onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
+  onImportNotes, onExportNotes
 }) => {
   const categoriesList = gigCategories?.length ? gigCategories : ["Solo Shoot", "Assistant", "Video Edit", "Event", "Commercial", "Other"];
   const filterList = ["All", ...categoriesList];
@@ -348,9 +351,25 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
         </table>
       </div>
 
-      <button data-guide-interactive="open" data-guide-target="add" onClick={() => setIsAdding(true)} className="w-full mt-3.5 py-3.5 border border-dashed border-inverse/[0.15] hover:border-amber-500/50 hover:bg-amber-500/10 text-muted hover:text-amber-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
-        <Plus size={15} /> Add New Gig
-      </button>
+      <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
+        <button data-guide-interactive="open" data-guide-target="add" onClick={() => setIsAdding(true)} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-amber-500/50 hover:bg-amber-500/10 text-muted hover:text-amber-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
+          <Plus size={15} /> Add New Gig
+        </button>
+        {(onImportNotes || onExportNotes) && (
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+            {onImportNotes && (
+              <button type="button" onClick={onImportNotes} aria-label="Import gigs and tasks from Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                <FileText size={13} aria-hidden="true" /> Import Notes
+              </button>
+            )}
+            {onExportNotes && (
+              <button type="button" onClick={onExportNotes} aria-label="Export gigs and tasks to Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                <Share2 size={13} aria-hidden="true" /> Export Notes
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* EDIT MODAL */}
       {editingId && activeShoots.some(s => s.id === editingId) && (

@@ -7,7 +7,8 @@ export const maxDuration = 30;
 const CATEGORIES = ["Food & Dining", "Transport", "Utilities", "Laundry & Home", "Shopping", "Other"] as const;
 const BILL_TYPES = ["Bill", "Subscription", "Loan / Installment"] as const;
 const FREQUENCIES = ["No Specific Date", "Monthly", "Bi-monthly", "By Date"] as const;
-const MODES = ["auto", "bills", "expenses", "wallets", "inflows"] as const;
+const GIG_STATUSES = ["Confirmed", "Pencil", "Moved", "Cancelled"] as const;
+const MODES = ["auto", "bills", "expenses", "wallets", "inflows", "gigs"] as const;
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -121,7 +122,9 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
             ? "Default mode is Wallets: treat ambiguous items as kind='wallet' unless a section heading clearly marks another type."
             : mode === "inflows"
               ? "Default mode is Inflows: treat ambiguous items as kind='inflow' unless a section heading clearly marks another type."
-              : "Mode is Auto: classify each item as bill (recurring bill, subscription, loan, installment, family support), expense (one-time purchase or spending), wallet (current account/bank/cash balance), or inflow (salary, freelance payment, receivable).";
+              : mode === "gigs"
+                ? "Default mode is Gigs & Tasks: treat ambiguous items (even without amounts) as kind='gig' unless a section heading clearly marks another type."
+                : "Mode is Auto: classify each item as bill (recurring bill, subscription, loan, installment, family support), expense (one-time purchase or spending), wallet (current account/bank/cash balance), inflow (salary, freelance payment, receivable), or gig (shoot, booking, task, to-do, or project without a money amount).";
 
     const walletContext = walletNames.length > 0
       ? `User's existing wallet names (use exact match in walletHint when mentioned): ${walletNames.join(", ")}.`
@@ -138,6 +141,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       "For kind='expense': pick the closest category and date (YYYY-MM-DD if stated or relative like 'yesterday', else empty string).",
       "For kind='wallet': set useForSavings=true only if the note describes it as savings/vault/emergency fund.",
       "For kind='inflow': set frequency ('Monthly', 'Bi-monthly', 'By Date', or 'No Specific Date') and date (YYYY-MM-DD) only when frequency is 'By Date'.",
+      "For kind='gig': set amount to 0, date (YYYY-MM-DD if stated, else empty string), gigCategory (e.g. 'Solo Shoot', 'Assistant', 'Video Edit', 'Event', 'Commercial', or 'Other'), gigStatus ('Confirmed', 'Pencil', 'Moved', or 'Cancelled'), and completed (true if checked off or marked done, else false).",
       "--- BEGIN UNTRUSTED NOTES ---",
       rawText,
       "--- END UNTRUSTED NOTES ---",
@@ -155,7 +159,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
               items: {
                 type: "OBJECT",
                 properties: {
-                  kind: { type: "STRING", enum: ["bill", "expense", "wallet", "inflow"] },
+                  kind: { type: "STRING", enum: ["bill", "expense", "wallet", "inflow", "gig"] },
                   name: { type: "STRING" },
                   amount: { type: "NUMBER" },
                   walletHint: { type: "STRING" },
@@ -173,6 +177,9 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
                     enum: ["No Specific Date", "Monthly", "Bi-monthly", "By Date"],
                   },
                   useForSavings: { type: "BOOLEAN" },
+                  gigCategory: { type: "STRING" },
+                  gigStatus: { type: "STRING", enum: ["Confirmed", "Pencil", "Moved", "Cancelled"] },
+                  completed: { type: "BOOLEAN" },
                 },
                 required: [
                   "kind",
@@ -187,6 +194,9 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
                   "date",
                   "frequency",
                   "useForSavings",
+                  "gigCategory",
+                  "gigStatus",
+                  "completed",
                 ],
               },
             },
@@ -249,11 +259,12 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
         const item = entry as Record<string, unknown>;
         const kind = item.kind;
-        if (kind !== "bill" && kind !== "expense" && kind !== "wallet" && kind !== "inflow") return null;
+        if (kind !== "bill" && kind !== "expense" && kind !== "wallet" && kind !== "inflow" && kind !== "gig") return null;
         const name = typeof item.name === "string" ? item.name.trim().slice(0, 100) : "";
         if (!name) return null;
-        if (!isValidMoney(item.amount, kind === "wallet")) return null;
-        const amount = Math.round(item.amount * 100) / 100;
+        const rawAmount = kind === "gig" && item.amount === undefined ? 0 : item.amount;
+        if (!isValidMoney(rawAmount, kind === "wallet" || kind === "gig")) return null;
+        const amount = kind === "gig" ? 0 : Math.round(rawAmount * 100) / 100;
         const walletHint = typeof item.walletHint === "string" ? item.walletHint.trim().slice(0, 60) : "";
         const billType = typeof item.billType === "string" && (BILL_TYPES as readonly string[]).includes(item.billType)
           ? item.billType
@@ -270,6 +281,13 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
           ? item.frequency
           : "No Specific Date";
         const useForSavings = Boolean(item.useForSavings);
+        const gigCategory = typeof item.gigCategory === "string" && item.gigCategory.trim()
+          ? item.gigCategory.trim().slice(0, 40)
+          : "Other";
+        const gigStatus = typeof item.gigStatus === "string" && (GIG_STATUSES as readonly string[]).includes(item.gigStatus)
+          ? item.gigStatus
+          : "Confirmed";
+        const completed = Boolean(item.completed);
         return {
           kind,
           name,
@@ -283,6 +301,9 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
           date,
           frequency,
           useForSavings,
+          gigCategory,
+          gigStatus,
+          completed,
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);

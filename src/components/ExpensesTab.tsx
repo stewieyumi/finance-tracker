@@ -3,7 +3,7 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2 } from "lucide-react";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
@@ -43,6 +43,8 @@ interface ExpensesTabProps {
   onReceiptTransfer?: (draft: ReceiptTransferDraft) => void;
   onOpenLedger?: () => void;
   onOpenQuickExpenseSetup?: () => void;
+  onImportNotes?: () => void;
+  onExportNotes?: () => void;
 }
 
 const getLocalToday = () => {
@@ -58,6 +60,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   onReceiptTransfer,
   onOpenLedger,
   onOpenQuickExpenseSetup,
+  onImportNotes,
+  onExportNotes,
   selectedMonth = getMonthKey(new Date())
 }) => {
   const expenseLayoutRef = useRef<HTMLDivElement>(null);
@@ -375,6 +379,20 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               <span className="text-xs text-muted">Type or paste your purchase details.</span>
             </button>
           </div>
+          {(onImportNotes || onExportNotes) && (
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              {onImportNotes && (
+                <button type="button" onClick={onImportNotes} aria-label="Import expenses from Notes" className="min-h-10 rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                  <FileText size={13} aria-hidden="true" /> Import Notes
+                </button>
+              )}
+              {onExportNotes && (
+                <button type="button" onClick={onExportNotes} aria-label="Export expenses to Notes" className="min-h-10 rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                  <Share2 size={13} aria-hidden="true" /> Export Notes
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Recent Expenses Ledger */}
