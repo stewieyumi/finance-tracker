@@ -132,6 +132,26 @@ describe("POST /api/parse-notes", () => {
                       date: "",
                       frequency: "No Specific Date",
                       useForSavings: true,
+                      gigCategory: "Other",
+                      gigStatus: "Confirmed",
+                      completed: false,
+                    },
+                    {
+                      kind: "gig",
+                      name: "Brand Shoot",
+                      amount: 0,
+                      walletHint: "",
+                      billType: "Bill",
+                      dueDay: 0,
+                      startMonth: "",
+                      endMonth: "",
+                      category: "Other",
+                      date: "2026-12-20",
+                      frequency: "No Specific Date",
+                      useForSavings: false,
+                      gigCategory: "Solo Shoot",
+                      gigStatus: "Pencil",
+                      completed: true,
                     },
                   ],
                 }),
@@ -153,7 +173,16 @@ describe("POST /api/parse-notes", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.items).toHaveLength(2);
+    expect(res.body.items).toHaveLength(3);
+    expect(res.body.items[2]).toMatchObject({
+      kind: "gig",
+      name: "Brand Shoot",
+      amount: 0,
+      date: "2026-12-20",
+      gigCategory: "Solo Shoot",
+      gigStatus: "Pencil",
+      completed: true,
+    });
     expect(res.body.items[0]).toMatchObject({
       kind: "bill",
       name: "Macbook Loan",

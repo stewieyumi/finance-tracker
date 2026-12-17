@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2 } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 
 interface AccountTabProps {
@@ -12,6 +12,7 @@ interface AccountTabProps {
   onGoogleError: () => void;
   onOpenSettings: () => void;
   onImportNotes?: () => void;
+  onExportNotes?: () => void;
   onOpenWhatsNew?: () => void;
   hasUnseenRelease?: boolean;
   onOpenInstallGuide?: () => void;
@@ -32,6 +33,7 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   onGoogleError,
   onOpenSettings,
   onImportNotes,
+  onExportNotes,
   onOpenWhatsNew,
   hasUnseenRelease = false,
   onOpenInstallGuide,
@@ -65,10 +67,19 @@ export const AccountTab: React.FC<AccountTabProps> = ({
         <div className="flex flex-col gap-3 mx-auto w-full">
           <button data-guide-interactive="open" data-guide-target="settings" onClick={onOpenSettings} className="w-full px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm rounded-xl transition shadow-lg shadow-blue-900/20 flex items-center justify-center gap-2"><Settings size={16} /> Open Settings</button>
         </div>
-        {onImportNotes && (
-          <button type="button" onClick={onImportNotes} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
-            <FileText size={15} aria-hidden="true" /> Import from Notes
-          </button>
+        {(onImportNotes || onExportNotes) && (
+          <div className="mt-3 grid w-full grid-cols-2 gap-2">
+            {onImportNotes && (
+              <button type="button" onClick={onImportNotes} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong sm:text-sm">
+                <FileText size={15} aria-hidden="true" /> Import Notes
+              </button>
+            )}
+            {onExportNotes && (
+              <button type="button" onClick={onExportNotes} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong sm:text-sm">
+                <Share2 size={15} aria-hidden="true" /> Export Notes
+              </button>
+            )}
+          </div>
         )}
         {onOpenWhatsNew && (
           <button type="button" onClick={onOpenWhatsNew} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">

@@ -166,6 +166,21 @@
     border-color: transparent;
   }
 
+  :root.light .assistive-quick-btn {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-strong);
+    color: var(--text-strong);
+  }
+
+  :root.light .assistive-quick-btn[data-idle="true"] {
+    opacity: 0.7;
+  }
+
+  :root.light .assistive-quick-btn:hover,
+  :root.light .assistive-quick-btn:focus-visible {
+    opacity: 1;
+  }
+
   .wallet-card-art {
     background:
       radial-gradient(ellipse 90% 80% at 100% 0%, color-mix(in srgb, currentColor 18%, transparent), transparent 68%),

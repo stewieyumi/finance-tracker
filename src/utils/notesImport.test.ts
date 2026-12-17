@@ -149,6 +149,7 @@ describe("applyNotesImport", () => {
       expensesAdded: 3,
       billsAdded: 3,
       inflowsAdded: 2,
+      gigsAdded: 2,
     });
     expect(isValidFinanceData(result.data)).toBe(true);
     expect(result.data.settings?.hasCompletedOnboarding).toBe(true);
@@ -228,6 +229,81 @@ describe("applyNotesImport", () => {
       startMonth: "December 2026",
       endMonth: "October 2027",
       wallet: maya!.id,
+    });
+  });
+
+  it("parses and imports Gigs & Tasks without requiring money amounts", () => {
+    const seed = structuredClone(INITIAL_UNIFIED_DATA);
+    const note = `Gigs & Tasks:
+- [ ] Brand Product Shoot · 2026-12-20 · Solo Shoot · Confirmed
+- [ ] Wedding Highlight Reel · 2026-12-22 · Video Edit · Pencil
+- [x] Studio Prep Call · 2026-12-18 · Other · Confirmed`;
+
+    const parsed = parseFinanceNotes(note, seed, fixedNow, "gigs");
+    expect(parsed.gigs).toHaveLength(3);
+    expect(parsed.gigs[0]).toMatchObject({
+      title: "Brand Product Shoot",
+      date: "2026-12-20",
+      category: "Solo Shoot",
+      status: "Confirmed",
+      completed: false,
+    });
+    expect(parsed.gigs[1]).toMatchObject({
+      title: "Wedding Highlight Reel",
+      date: "2026-12-22",
+      category: "Video Edit",
+      status: "Pencil",
+      completed: false,
+    });
+    expect(parsed.gigs[2]).toMatchObject({
+      title: "Studio Prep Call",
+      date: "2026-12-18",
+      category: "Other",
+      status: "Confirmed",
+      completed: true,
+    });
+
+    const applied = applyNotesImport(seed, parsed, { alreadyInWalletBalances: true }, fixedNow.getTime());
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(applied.summary.gigsAdded).toBe(3);
+    expect(applied.data.library.shoots).toHaveLength(3);
+    expect(applied.data.library.shoots[0]).toMatchObject({
+      title: "Brand Product Shoot",
+      date: "2026-12-20",
+      category: "Solo Shoot",
+      status: "Confirmed",
+      completed: false,
+    });
+    expect(applied.data.library.shoots[2].completed).toBe(true);
+    // Wallets stay completely untouched when importing gigs
+    expect(applied.data.wallets).toEqual(seed.wallets);
+  });
+
+  it("normalizes AI-parsed gigs cleanly into the import draft", () => {
+    const seed = structuredClone(INITIAL_UNIFIED_DATA);
+    const normalized = normalizeAiNoteItems(
+      [
+        {
+          kind: "gig",
+          name: "Commercial Shoot Day 1",
+          amount: 0,
+          date: "2026-12-28",
+          gigCategory: "Commercial",
+          gigStatus: "Pencil",
+          completed: false,
+        },
+      ],
+      seed,
+      fixedNow
+    );
+    expect(normalized.gigs).toHaveLength(1);
+    expect(normalized.gigs[0]).toMatchObject({
+      title: "Commercial Shoot Day 1",
+      date: "2026-12-28",
+      category: "Commercial",
+      status: "Pencil",
+      completed: false,
     });
   });
 });

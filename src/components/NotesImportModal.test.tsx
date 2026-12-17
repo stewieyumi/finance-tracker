@@ -83,11 +83,12 @@ describe("NotesImportModal", () => {
     // Remove one expense from Overview
     fireEvent.click(screen.getByRole("button", { name: /remove grab ride/i }));
 
-    fireEvent.click(screen.getByRole("button", { name: /add 11 items/i }));
+    fireEvent.click(screen.getByRole("button", { name: /add 13 items/i }));
 
     expect(onCommitImport).toHaveBeenCalledTimes(1);
     const [nextData, summary] = onCommitImport.mock.calls[0];
     expect(summary.expensesAdded).toBe(2);
+    expect(summary.gigsAdded).toBe(2);
     expect(summary.walletsUpdated).toBe(3);
     expect(summary.walletsCreated).toBe(1);
     expect(nextData.settings.hasCompletedOnboarding).toBe(true);
@@ -110,5 +111,53 @@ describe("NotesImportModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /parse offline/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(/no items with amounts were detected/i);
+  });
+
+  it("supports configuring and importing Gigs & Tasks without amounts", () => {
+    const onCommitImport = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <NotesImportModal
+        isOpen
+        onClose={onClose}
+        initialMode="gigs"
+        globalData={INITIAL_UNIFIED_DATA}
+        onCommitImport={onCommitImport}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/paste your notes/i), {
+      target: {
+        value: "- [ ] Brand Shoot · 2026-12-20 · Solo Shoot · Confirmed\n- [x] Client Edit · 2026-12-21 · Video Edit · Pencil",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /parse offline/i }));
+
+    // Item 1: Gig / Task configured without amount input
+    expect(screen.getByLabelText(/gig \/ task title/i)).toHaveValue("Brand Shoot");
+    expect(screen.queryByLabelText(/amount \(₱\)/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /keep & next/i }));
+
+    // Item 2: Gig / Task marked completed
+    expect(screen.getByLabelText(/gig \/ task title/i)).toHaveValue("Client Edit");
+    expect(screen.getByLabelText(/mark as completed/i)).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /keep & overview/i }));
+
+    // Overview & Add
+    fireEvent.click(screen.getByRole("button", { name: /add 2 items/i }));
+    expect(onCommitImport).toHaveBeenCalledTimes(1);
+    const [nextData, summary] = onCommitImport.mock.calls[0];
+    expect(summary.gigsAdded).toBe(2);
+    expect(nextData.library.shoots).toHaveLength(2);
+    expect(nextData.library.shoots[0]).toMatchObject({
+      title: "Brand Shoot",
+      date: "2026-12-20",
+      category: "Solo Shoot",
+      status: "Confirmed",
+      completed: false,
+    });
+    expect(nextData.library.shoots[1].completed).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,7 +1,7 @@
 import { GuideButton } from "./ContextGuideControls";
 import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
-import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank } from 'lucide-react';
+import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2 } from 'lucide-react';
 import { UnifiedFinanceData, CustomWallet, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
 import { formatPHP } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
@@ -17,6 +17,8 @@ interface WalletsTabProps {
   onOpenSettings?: () => void;
   onTransfer?: () => void;
   onNavigateToExpenses?: () => void;
+  onImportNotes?: () => void;
+  onExportNotes?: () => void;
 }
 
 const COLORS = [
@@ -33,7 +35,7 @@ const WALLET_NAME_SUGGESTIONS = [
   "CIMB", "Tonik", "Cash On-Hand"
 ];
 
-export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalData, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses }) => {
+export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalData, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses, onImportNotes, onExportNotes }) => {
   const [showAdd, setShowAdd] = useState(false);
   const formId = useId();
   const returnFocusId = useRef<string | null>(null);
@@ -355,7 +357,23 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
             </div>
           </form>
         ) : (
-          <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="w-full py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
+            {(onImportNotes || onExportNotes) && (
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+                {onImportNotes && (
+                  <button type="button" onClick={onImportNotes} aria-label="Import wallets from Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                    <FileText size={13} aria-hidden="true" /> Import Notes
+                  </button>
+                )}
+                {onExportNotes && (
+                  <button type="button" onClick={onExportNotes} aria-label="Export wallets to Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                    <Share2 size={13} aria-hidden="true" /> Export Notes
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>

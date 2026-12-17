@@ -55,7 +55,7 @@ export const AssistiveQuickActionButton: React.FC<AssistiveQuickActionButtonProp
         wakeAndSchedule();
         onClick();
       }}
-      className={`navigation-glass fixed left-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 grid size-12 place-items-center rounded-full text-strong shadow-lg transition-all duration-500 hover:opacity-100 focus-visible:opacity-100 active:scale-95 sm:bottom-6 ${idle ? "opacity-35" : "opacity-100"}`}
+      className={`assistive-quick-btn navigation-glass fixed left-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[55] grid size-12 place-items-center rounded-full border border-strong text-strong shadow-lg transition-all duration-500 hover:opacity-100 focus-visible:opacity-100 active:scale-95 sm:bottom-6 ${idle ? "opacity-35" : "opacity-100"}`}
     >
       <Plus size={20} strokeWidth={2.4} aria-hidden="true" />
     </button>

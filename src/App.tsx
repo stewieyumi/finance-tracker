@@ -49,7 +49,8 @@ import { BottomNav, TabType } from "./components/BottomNav";
 import { AssistiveQuickActionButton } from "./components/AssistiveQuickActionButton";
 import { QuickAddModal, QuickAddAction } from "./components/QuickAddModal";
 import type { DirectQuickActionModal } from "./components/QuickActionModals";
-import type { NotesImportMode } from "./utils/notesImport";
+import type { NotesImportMode, NotesImportSummary } from "./utils/notesImport";
+import type { NotesExportSection } from "./utils/notesExport";
 import type { GoalEditorTarget } from "./components/GoalSetupModal";
 import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
@@ -77,6 +78,8 @@ const QuickBudgetModal = lazy(() => import("./components/PaydayModal")
   .then(module => ({ default: module.PaydayModal })));
 const NotesImportModal = lazy(() => import("./components/NotesImportModal")
   .then(module => ({ default: module.NotesImportModal })));
+const NotesExportModal = lazy(() => import("./components/NotesExportModal")
+  .then(module => ({ default: module.NotesExportModal })));
 const GoalsHubModal = lazy(() => import("./components/GoalsHubModal")
   .then(module => ({ default: module.GoalsHubModal })));
 
@@ -283,6 +286,8 @@ const {
   const [showNotesImportModal, setShowNotesImportModal] = useState(false);
   const [notesImportFromOnboarding, setNotesImportFromOnboarding] = useState(false);
   const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
+  const [showNotesExportModal, setShowNotesExportModal] = useState(false);
+  const [notesExportSection, setNotesExportSection] = useState<NotesExportSection>("all");
   const [showReleaseSpotlight, setShowReleaseSpotlight] = useState(false);
   const [unseenRelease, setUnseenRelease] = useState(() => hasUnseenReleaseUpdate(dataOwnerSub));
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
@@ -294,6 +299,7 @@ const {
     setDistributionDraft(null);
     setShowNotesImportModal(false);
     setNotesImportFromOnboarding(false);
+    setShowNotesExportModal(false);
     setShowGoalsHubModal(false);
     setShowReleaseSpotlight(false);
     setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
@@ -782,6 +788,7 @@ const { saveShootEdit } = useShootSaveActions({
     quickActionModal !== null ||
     showQuickBudgetModal ||
     showNotesImportModal ||
+    showNotesExportModal ||
     showGoalsHubModal ||
     showReleaseSpotlight;
 
@@ -1147,15 +1154,19 @@ const copySummaryToClipboard = async () => {
     setShowNotesImportModal(true);
   };
 
-  const handleNotesImportSuccess = (
-    summary: { walletsUpdated: number; walletsCreated: number; expensesAdded: number; billsAdded: number; inflowsAdded: number }
-  ) => {
+  const openNotesExport = (section: NotesExportSection = "all") => {
+    setNotesExportSection(section);
+    setShowNotesExportModal(true);
+  };
+
+  const handleNotesImportSuccess = (summary: NotesImportSummary) => {
     const parts: string[] = [];
     const totalWallets = summary.walletsUpdated + summary.walletsCreated;
     if (totalWallets > 0) parts.push(`${totalWallets} ${totalWallets === 1 ? "wallet" : "wallets"}`);
     if (summary.expensesAdded > 0) parts.push(`${summary.expensesAdded} ${summary.expensesAdded === 1 ? "expense" : "expenses"}`);
     if (summary.billsAdded > 0) parts.push(`${summary.billsAdded} ${summary.billsAdded === 1 ? "bill" : "bills"}`);
     if (summary.inflowsAdded > 0) parts.push(`${summary.inflowsAdded} ${summary.inflowsAdded === 1 ? "inflow" : "inflows"}`);
+    if (summary.gigsAdded > 0) parts.push(`${summary.gigsAdded} ${summary.gigsAdded === 1 ? "gig" : "gigs"}`);
     if (notesImportFromOnboarding) {
       setActiveTab("home");
     }
@@ -1351,7 +1362,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("bills"); }} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
+              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1587,11 +1598,12 @@ const copySummaryToClipboard = async () => {
             gigsLabel={globalData?.settings?.gigsLabel}
             gigCategories={globalData?.settings?.gigCategories}
             highlightOverdue={highlightOverdue}
-            onImportNotes={() => openNotesImport("bills")}
+            onImportNotes={(mode = "bills") => openNotesImport(mode)}
+            onExportNotes={(section = "bills") => openNotesExport(section)}
           />
         )}
 
-        {activeTab === "wallets" && <WalletsTab key={dataOwnerSub} onSaveSavings={setWalletSavings} onNavigateToExpenses={() => setActiveTab("expenses")} onTransfer={() => openLedger('transfer')} globalData={globalData} setGlobalData={syncedSetGlobalData} onCommit={commitWallet} onIncrement={incrementWallet} onOpenSettings={() => { setSettingsInitialTab("wallets"); setShowSettingsModal(true); }} />}
+        {activeTab === "wallets" && <WalletsTab key={dataOwnerSub} onSaveSavings={setWalletSavings} onNavigateToExpenses={() => setActiveTab("expenses")} onTransfer={() => openLedger('transfer')} onImportNotes={() => openNotesImport("wallets")} onExportNotes={() => openNotesExport("wallets")} globalData={globalData} setGlobalData={syncedSetGlobalData} onCommit={commitWallet} onIncrement={incrementWallet} onOpenSettings={() => { setSettingsInitialTab("wallets"); setShowSettingsModal(true); }} />}
         {activeTab === "expenses" && (
           <ErrorBoundary>
             <Suspense fallback={<p role="status" className="p-4 text-sm text-muted">Loading expenses…</p>}>
@@ -1602,6 +1614,8 @@ const copySummaryToClipboard = async () => {
                 onReceiptTransfer={draft => openLedger('transfer', draft)}
                 onOpenLedger={() => openLedger()}
                 onOpenQuickExpenseSetup={() => { setSettingsInitialTab("general"); setHighlightQuickExpense(true); setShowSettingsModal(true); }}
+                onImportNotes={() => openNotesImport("expenses")}
+                onExportNotes={() => openNotesExport("expenses")}
                 commitExpenseTransition={syncedCommitTransition}
                 showToast={showToast}
               />
@@ -1616,7 +1630,8 @@ const copySummaryToClipboard = async () => {
             onGoogleSuccess={handleGoogleSuccess}
             onGoogleError={() => showToast("Google Sign-In Failed")}
             onOpenSettings={() => setShowSettingsModal(true)}
-            onImportNotes={() => openNotesImport("bills")}
+            onImportNotes={() => openNotesImport("auto")}
+            onExportNotes={() => openNotesExport("all")}
             onOpenWhatsNew={openReleaseSpotlight}
             hasUnseenRelease={unseenRelease}
             onOpenInstallGuide={() => setShowInstallGuide(true)}
@@ -1703,6 +1718,18 @@ const copySummaryToClipboard = async () => {
               initialMode={notesImportMode}
               commitImportTransition={syncedCommitTransition}
               onImportSuccess={handleNotesImportSuccess}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {showNotesExportModal && (
+        <ErrorBoundary onRetry={() => setShowNotesExportModal(false)}>
+          <Suspense fallback={deferredModalFallback}>
+            <NotesExportModal
+              isOpen={showNotesExportModal}
+              onClose={() => setShowNotesExportModal(false)}
+              globalData={globalData}
+              initialSection={notesExportSection}
             />
           </Suspense>
         </ErrorBoundary>

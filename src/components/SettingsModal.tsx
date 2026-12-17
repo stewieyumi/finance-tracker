@@ -3,7 +3,7 @@ import { GuideButton, GuidePreferences } from "./ContextGuideControls";
 import { WORK_PRESETS as PRESETS } from "../constants/workPresets";
 import { QuickExpenseShortcutSetup } from "./QuickExpenseShortcutSetup";
 import React, { useState, useEffect, useRef } from "react";
-import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, FileText } from "lucide-react";
+import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, FileText, Share2 } from "lucide-react";
 import { Deduction, DeductionType, UnifiedFinanceData } from "../types/finance";
 import { migrateLegacyBills } from "../utils/financeMigrations";
 import { Modal } from "./ui/Modal";
@@ -71,6 +71,7 @@ interface SettingsModalProps {
   onExport: () => void;
   onImportClick: () => void;
   onImportNotes?: () => void;
+  onExportNotes?: () => void;
   onRestoreImportBackup?: () => void;
   onOpenCalendar?: () => void;
   onOpenCalendarExport?: () => void;
@@ -93,7 +94,7 @@ const formatOrdinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onExportNotes, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
   const [activeTab, setActiveTab] = useState<SettingsSection>(initialQuickExpense ? "general" : initialTab);
   const [sectionSearch, setSectionSearch] = useState("");
   const [quickExpenseCopyStatus, setQuickExpenseCopyStatus] = useState("");
@@ -866,6 +867,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     { label: "Export JSON Backup", action: onExport, icon: Download },
                     { label: "Import JSON Backup", action: onImportClick, icon: Upload },
                     { label: "Import from Notes", action: onImportNotes, icon: FileText },
+                    { label: "Export to Notes", action: onExportNotes, icon: Share2 },
                     { label: "Restore Pre-Import Backup", action: onRestoreImportBackup, icon: Database },
                   ].map(({ label, action, icon: Icon }) => action && (
                     <button key={label} type="button" onClick={action} className={settingsAction}>
