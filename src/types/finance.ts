@@ -207,6 +207,23 @@ export interface EmergencyFundGoal {
   walletIds: string[];
 }
 
+export interface GoalSubItem {
+  id: string;
+  name: string;
+  amount?: number;
+  completed?: boolean;
+}
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  walletId: string;
+  source?: "balance" | "savings";
+  months?: number;
+  subItems?: GoalSubItem[];
+}
+
 export interface AppSettings {
   /** Explicit opt-in for Savings controls; existing set-aside amounts remain visible. */
   savingsWalletIds?: string[];
@@ -223,6 +240,10 @@ export interface AppSettings {
   milestoneWallet?: string;
   /** Track the selected wallet balance by default, or only its existing Savings reserve. */
   milestoneSource?: "balance" | "savings";
+  /** Optional breakdown sub-items for the primary milestone goal. */
+  goalSubItems?: GoalSubItem[];
+  /** Optional extra savings goals, each observing an existing wallet or its Savings reserve. */
+  additionalGoals?: SavingsGoal[];
   inflowsLabel?: string;
   gigsLabel?: string;
   inflowCategories?: string[];

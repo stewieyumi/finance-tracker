@@ -397,3 +397,79 @@ it("computes Monthly Deposit Needed live and persists the selected Save over dur
   const next = setter.mock.calls[0][0](data) as UnifiedFinanceData;
   expect(next.settings!.goalMonths).toBe(6);
 });
+
+it("starts Edit goal settings collapsed on an existing configured goal and supports sub-items with target sync", () => {
+  const data = createMockData();
+  const setter = vi.fn();
+  render(<GoalSetupModal isOpen onClose={vi.fn()} globalData={data} setGlobalData={setter} />);
+
+  const summary = screen.getByText("Edit goal settings").closest("summary")!;
+  expect(summary).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.change(screen.getByLabelText("Step or item name"), { target: { value: "Flights" } });
+  fireEvent.change(screen.getByLabelText("Step amount (₱)"), { target: { value: "25000" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+
+  fireEvent.change(screen.getByLabelText("Step or item name"), { target: { value: "Hotel" } });
+  fireEvent.change(screen.getByLabelText("Step amount (₱)"), { target: { value: "15000" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Mark Flights done" }));
+  fireEvent.click(screen.getByRole("button", { name: /Use ₱40,000\.00 as target/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Save Goal" }));
+
+  const next = setter.mock.calls[0][0](data) as UnifiedFinanceData;
+  expect(next.settings!.targetFund).toBe(40000);
+  expect(next.settings!.goalSubItems).toHaveLength(2);
+  expect(next.settings!.goalSubItems?.[0]).toMatchObject({ name: "Flights", amount: 25000, completed: true });
+  expect(next.settings!.goalSubItems?.[1]).toMatchObject({ name: "Hotel", amount: 15000 });
+  expect(next.wallets).toBe(data.wallets);
+});
+
+it("creates, edits, and deletes additional independent goals without mutating wallet balances", () => {
+  const data = createMockData();
+  const setter = vi.fn();
+  const onClose = vi.fn();
+
+  render(<GoalSetupModal isOpen editingGoal="new" onClose={onClose} globalData={data} setGlobalData={setter} />);
+
+  // New goal starts with Edit goal settings expanded
+  expect(screen.getByText("Edit goal settings").closest("summary")).toHaveAttribute("aria-expanded", "true");
+  fireEvent.change(screen.getByLabelText("Goal Name"), { target: { value: "New Lens" } });
+  fireEvent.change(screen.getByLabelText("Target Amount (₱)"), { target: { value: "30000" } });
+  fireEvent.change(screen.getByLabelText("Linked Wallet (Tracks Progress)"), { target: { value: "gcash" } });
+  fireEvent.change(screen.getByLabelText("Save over"), { target: { value: "12" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Goal" }));
+
+  const afterAdd = setter.mock.calls[0][0](data) as UnifiedFinanceData;
+  expect(afterAdd.settings!.additionalGoals).toHaveLength(1);
+  expect(afterAdd.settings!.additionalGoals?.[0]).toMatchObject({
+    name: "New Lens",
+    targetAmount: 30000,
+    walletId: "gcash",
+    months: 12,
+  });
+  expect(afterAdd.wallets).toBe(data.wallets);
+
+  // Deleting an existing additional goal removes only that goal
+  const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    const existingGoal = afterAdd.settings!.additionalGoals![0];
+    const deleteSetter = vi.fn();
+    render(
+      <GoalSetupModal
+        isOpen
+        editingGoal={existingGoal}
+        onClose={vi.fn()}
+        globalData={afterAdd}
+        setGlobalData={deleteSetter}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete goal" }));
+    const afterDelete = deleteSetter.mock.calls[0][0](afterAdd) as UnifiedFinanceData;
+    expect(afterDelete.settings!.additionalGoals).toEqual([]);
+    expect(afterDelete.wallets).toBe(afterAdd.wallets);
+  } finally {
+    confirmSpy.mockRestore();
+  }
+});
