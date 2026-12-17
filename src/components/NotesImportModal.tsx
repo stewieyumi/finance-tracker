@@ -1,8 +1,9 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   X,
   FileText,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   ShieldCheck,
   Wallet,
@@ -11,18 +12,36 @@ import {
   ArrowDownLeft,
   PiggyBank,
   Sparkles,
+  Trash2,
+  Edit2,
+  RotateCcw,
+  Loader2,
 } from "lucide-react";
-import type { BillType, ExpenseCategory, FinanceTransitionCommitter, ReceivableFrequency, UnifiedFinanceData } from "../types/finance";
+import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
+import type {
+  BillType,
+  ExpenseCategory,
+  FinanceTransitionCommitter,
+  ReceivableFrequency,
+  UnifiedFinanceData,
+} from "../types/finance";
+import { formatPHP } from "../utils/currency";
+import { getFinanceAuth } from "../utils/financeAuth";
 import {
   applyNotesImport,
+  buildReviewQueue,
   NOTE_EXPENSE_CATEGORIES,
+  normalizeAiNoteItems,
   parseFinanceNotes,
+  queueToDraft,
   SAMPLE_COMMITMENTS_NOTE,
   SAMPLE_EXPENSES_NOTE,
   SAMPLE_FINANCE_NOTE,
+  type AiParsedNoteItem,
   type NotesImportMode,
   type NotesImportSummary,
-  type NotesParseResult,
+  type ReviewItemKind,
+  type ReviewQueueItem,
 } from "../utils/notesImport";
 
 interface NotesImportModalProps {
@@ -36,6 +55,40 @@ interface NotesImportModalProps {
   markOnboardingComplete?: boolean;
 }
 
+const BILL_TYPES: readonly BillType[] = ["Bill", "Subscription", "Loan / Installment"];
+const INFLOW_FREQUENCIES: readonly ReceivableFrequency[] = [
+  "No Specific Date",
+  "Monthly",
+  "Bi-monthly",
+  "By Date",
+];
+
+const KIND_META: Record<
+  ReviewItemKind,
+  { label: string; badgeClass: string; icon: React.ComponentType<{ size?: number; className?: string }> }
+> = {
+  bill: {
+    label: "Commitment",
+    badgeClass: "border-blue-500/30 bg-blue-500/10 text-blue-400",
+    icon: Calendar,
+  },
+  expense: {
+    label: "Expense",
+    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-400",
+    icon: Receipt,
+  },
+  wallet: {
+    label: "Wallet",
+    badgeClass: "border-emerald-500/30 bg-emerald-500/10 text-emerald-500",
+    icon: Wallet,
+  },
+  inflow: {
+    label: "Inflow",
+    badgeClass: "border-purple-500/30 bg-purple-500/10 text-purple-400",
+    icon: ArrowDownLeft,
+  },
+};
+
 const IMPORT_MODE_OPTIONS: ReadonlyArray<{
   id: NotesImportMode;
   label: string;
@@ -45,7 +98,8 @@ const IMPORT_MODE_OPTIONS: ReadonlyArray<{
   {
     id: "bills",
     label: "Commitments",
-    placeholder: "Example:\n- Dorm / Rent ₱6,500 due 5\n- Kuryente ₱3,200 due 18\n- SPayLater ₱1,450 due 15\n- Mom ₱5,000",
+    placeholder:
+      "Example:\n- Dorm / Rent ₱6,500 due 5\n- Kuryente ₱3,200 due 18\n- SPayLater ₱1,450 due 15 until Oct 2027\n- Mom ₱5,000",
     sample: SAMPLE_COMMITMENTS_NOTE,
   },
   {
@@ -57,7 +111,8 @@ const IMPORT_MODE_OPTIONS: ReadonlyArray<{
   {
     id: "auto",
     label: "Auto (Mixed)",
-    placeholder: "Example:\nBills:\n- Rent ₱8,500 due 5\n\nExpenses:\n- Coffee ₱180\n\nWallets:\n- GCash: ₱3,500",
+    placeholder:
+      "Example:\nBills:\n- Rent ₱8,500 due 5\n\nExpenses:\n- Coffee ₱180\n\nWallets:\n- GCash: ₱3,500",
     sample: SAMPLE_FINANCE_NOTE,
   },
   {
@@ -74,13 +129,13 @@ const IMPORT_MODE_OPTIONS: ReadonlyArray<{
   },
 ];
 
-const BILL_TYPES: readonly BillType[] = ["Bill", "Subscription", "Loan / Installment"];
-const INFLOW_FREQUENCIES: readonly ReceivableFrequency[] = [
-  "No Specific Date",
-  "Monthly",
-  "Bi-monthly",
-  "By Date",
-];
+function localTodayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export const NotesImportModal: React.FC<NotesImportModalProps> = ({
   isOpen,
@@ -93,16 +148,25 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
   markOnboardingComplete = false,
 }) => {
   const formId = useId();
-  const [step, setStep] = useState<"paste" | "review">("paste");
+  const [step, setStep] = useState<"paste" | "configure" | "overview">("paste");
   const [mode, setMode] = useState<NotesImportMode>(initialMode);
   const [noteText, setNoteText] = useState("");
-  const [draft, setDraft] = useState<NotesParseResult | null>(null);
+  const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [skippedLines, setSkippedLines] = useState<string[]>([]);
+  const [parseSource, setParseSource] = useState<"ai" | "local" | "local-fallback">("local");
+  const [isParsing, setIsParsing] = useState(false);
   const [alreadyInWalletBalances, setAlreadyInWalletBalances] = useState(true);
   const [error, setError] = useState("");
+  const parseAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
+    } else {
+      parseAbortRef.current?.abort();
+      parseAbortRef.current = null;
+      setIsParsing(false);
     }
   }, [isOpen, initialMode]);
 
@@ -115,47 +179,153 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
+  useEffect(() => () => { parseAbortRef.current?.abort(); }, []);
+
   const existingWallets = globalData.settings?.customWallets ?? [];
+  const defaultWalletId =
+    existingWallets.find(w => w.id === globalData.settings?.defaultWallet)?.id ??
+    existingWallets[0]?.id ??
+    "main";
 
   const walletOptions = useMemo(() => {
     const base = existingWallets.map(w => ({ value: w.id, label: w.label }));
-    const extras = (draft?.wallets ?? [])
-      .filter(w => w.selected && !w.matchedWalletId && w.label.trim())
-      .map(w => ({ value: `new:${w.id}`, label: `${w.label.trim()} (New)` }));
+    const extras = queue
+      .filter(item => item.kind === "wallet" && item.status !== "removed" && !item.matchedWalletId && item.name.trim())
+      .map(item => ({ value: `new:${item.id}`, label: `${item.name.trim()} (New)` }));
     return [...base, ...extras];
-  }, [existingWallets, draft?.wallets]);
+  }, [existingWallets, queue]);
 
   if (!isOpen) return null;
 
-  const selectedCount = draft
-    ? draft.wallets.filter(w => w.selected).length +
-      draft.expenses.filter(e => e.selected).length +
-      draft.bills.filter(b => b.selected).length +
-      draft.inflows.filter(i => i.selected).length
-    : 0;
-
   const activeModeMeta = IMPORT_MODE_OPTIONS.find(opt => opt.id === mode) ?? IMPORT_MODE_OPTIONS[0];
+  const currentItem = queue[currentIndex] ?? null;
+  const keptItems = queue.filter(item => item.status !== "removed");
+  const removedItems = queue.filter(item => item.status === "removed");
+  const hasKeptExpenses = keptItems.some(item => item.kind === "expense");
 
-  const handleParse = () => {
-    setError("");
-    const parsed = parseFinanceNotes(noteText, globalData, new Date(), mode);
-    const totalFound =
-      parsed.wallets.length +
-      parsed.expenses.length +
-      parsed.bills.length +
-      parsed.inflows.length;
-    if (totalFound === 0) {
-      setError("No amounts were detected. Try lines like \"GCash: 5,000\" or \"Coffee 180\".");
+  const startReviewWithResult = (
+    parsed: ReturnType<typeof parseFinanceNotes>,
+    source: "ai" | "local" | "local-fallback"
+  ) => {
+    const items = buildReviewQueue(parsed, defaultWalletId, localTodayKey());
+    if (items.length === 0) {
+      setError('No items with amounts were detected. Try lines like "Dorm - 6,500 due 5" or "Coffee 180".');
       return;
     }
-    setDraft(parsed);
+    setQueue(items);
+    setSkippedLines(parsed.skippedLines);
+    setCurrentIndex(0);
+    setParseSource(source);
     setAlreadyInWalletBalances(true);
-    setStep("review");
+    setStep("configure");
+  };
+
+  const handleLocalParse = () => {
+    setError("");
+    const parsed = parseFinanceNotes(noteText, globalData, new Date(), mode);
+    startReviewWithResult(parsed, "local");
+  };
+
+  const handleSmartParse = async () => {
+    setError("");
+    const trimmed = noteText.trim();
+    if (!trimmed) return;
+
+    const auth = getFinanceAuth();
+    const hasAuthHeader = Boolean(auth.headers && Object.keys(auth.headers).length > 0);
+    if (!hasAuthHeader) {
+      handleLocalParse();
+      return;
+    }
+
+    parseAbortRef.current?.abort();
+    const controller = new AbortController();
+    parseAbortRef.current = controller;
+    setIsParsing(true);
+
+    try {
+      const response = await fetch("/api/parse-notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...auth.headers },
+        body: JSON.stringify({
+          text: trimmed,
+          mode,
+          today: localTodayKey(),
+          wallets: existingWallets.map(w => w.label),
+        }),
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted) return;
+
+      const body = await response.json().catch(() => null);
+      if (response.ok && body?.success && Array.isArray(body.items) && body.items.length > 0) {
+        const normalized = normalizeAiNoteItems(body.items as AiParsedNoteItem[], globalData, new Date());
+        startReviewWithResult(normalized, "ai");
+        return;
+      }
+
+      // Automatic local fallback when AI is unavailable, busy, or returned no items
+      const localParsed = parseFinanceNotes(trimmed, globalData, new Date(), mode);
+      startReviewWithResult(localParsed, "local-fallback");
+    } catch {
+      if (controller.signal.aborted) return;
+      const localParsed = parseFinanceNotes(trimmed, globalData, new Date(), mode);
+      startReviewWithResult(localParsed, "local-fallback");
+    } finally {
+      if (parseAbortRef.current === controller) {
+        parseAbortRef.current = null;
+      }
+      setIsParsing(false);
+    }
+  };
+
+  const updateCurrentItem = (patch: Partial<ReviewQueueItem>) => {
+    setError("");
+    setQueue(prev => prev.map((item, idx) => (idx === currentIndex ? { ...item, ...patch } : item)));
+  };
+
+  const validateItem = (item: ReviewQueueItem): string | null => {
+    if (!item.name.trim()) return "Enter a name for this item, or click Delete to skip it.";
+    if (!Number.isFinite(item.amount) || (item.kind === "wallet" ? item.amount < 0 : item.amount <= 0)) {
+      return item.kind === "wallet"
+        ? "Enter a valid non-negative balance."
+        : "Enter a valid amount greater than ₱0.";
+    }
+    if (item.kind === "bill") {
+      const day = Number(item.dueDay);
+      if (!Number.isInteger(day) || day < 1 || day > 31) {
+        return "Due day must be between 1 and 31.";
+      }
+    }
+    return null;
+  };
+
+  const advanceFromCurrent = (status: "kept" | "removed") => {
+    if (!currentItem) return;
+    if (status === "kept") {
+      const validationError = validateItem(currentItem);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
+    setError("");
+    setQueue(prev => prev.map((item, idx) => (idx === currentIndex ? { ...item, status } : item)));
+    if (currentIndex + 1 < queue.length) {
+      setCurrentIndex(currentIndex + 1);
+    } else {
+      setStep("overview");
+    }
   };
 
   const handleImport = () => {
-    if (!draft) return;
+    if (keptItems.length === 0) {
+      setError("Keep at least one item to import.");
+      return;
+    }
     setError("");
+    const draft = queueToDraft(queue);
     const options = {
       alreadyInWalletBalances,
       markOnboardingComplete,
@@ -172,16 +342,29 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
     }
     onImportSuccess?.(result.summary);
     setNoteText("");
-    setDraft(null);
+    setQueue([]);
+    setSkippedLines([]);
+    setCurrentIndex(0);
     setStep("paste");
     setError("");
     onClose();
   };
 
   const handleClose = () => {
+    parseAbortRef.current?.abort();
+    setIsParsing(false);
     setError("");
     onClose();
   };
+
+  const walletLabelFor = (ref: string) =>
+    walletOptions.find(opt => opt.value === ref)?.label ??
+    existingWallets.find(w => w.id === defaultWalletId)?.label ??
+    "Default wallet";
+
+  const progressPercent = queue.length > 0
+    ? Math.round(((currentIndex + 1) / queue.length) * 100)
+    : 0;
 
   return (
     <div
@@ -192,7 +375,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Import from Notes"
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-strong bg-surface-modal shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+        className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-strong bg-surface-modal shadow-2xl animate-in fade-in zoom-in-95 duration-200"
         onClick={event => event.stopPropagation()}
       >
         {/* Header */}
@@ -202,11 +385,19 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
               <FileText size={18} aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-strong">Import from Notes</h2>
+              <h2 className="text-base font-bold text-strong">
+                {step === "paste"
+                  ? "Import from Notes"
+                  : step === "configure"
+                    ? `Configure Item ${currentIndex + 1} of ${queue.length}`
+                    : "Review & Add Items"}
+              </h2>
               <p className="text-xs text-muted">
                 {step === "paste"
-                  ? "Paste from Apple Notes, Google Keep, or any text list."
-                  : "Review and edit detected items before saving."}
+                  ? "Paste from Apple Notes, Google Keep, or any list."
+                  : step === "configure"
+                    ? "Tweak details, delete duplicates, or keep and move to the next item."
+                    : `${keptItems.length} ${keptItems.length === 1 ? "item" : "items"} ready to add to Finance Tracker.`}
               </p>
             </div>
           </div>
@@ -220,18 +411,44 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
           </button>
         </div>
 
+        {/* Step 2 Progress Strip */}
+        {step === "configure" && queue.length > 0 && (
+          <div className="border-b border-subtle bg-surface-sunken px-5 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-muted">
+                {parseSource === "ai" ? (
+                  <>
+                    <Sparkles size={12} className="text-blue-400" aria-hidden="true" />
+                    Smart AI extracted {queue.length} {queue.length === 1 ? "item" : "items"}
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={12} className="text-emerald-400" aria-hidden="true" />
+                    Parsed locally ({queue.length} {queue.length === 1 ? "item" : "items"})
+                  </>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => { setError(""); setStep("overview"); }}
+                className="font-semibold text-blue-400 transition hover:underline"
+              >
+                Skip to overview →
+              </button>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-fill">
+              <div
+                className="h-full rounded-full bg-blue-500 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Body */}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {step === "paste" ? (
+          {step === "paste" && (
             <>
-              <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-muted">
-                <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-400" aria-hidden="true" />
-                <span>
-                  <strong className="font-semibold text-primary">100% local &amp; private.</strong>{" "}
-                  Your notes are parsed right on this device and never sent to any server. You review everything before anything is saved.
-                </span>
-              </div>
-
               <div className="space-y-2">
                 <p id={`${formId}-mode`} className="text-xs font-semibold text-primary">
                   What are you pasting?
@@ -281,486 +498,444 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                 </div>
                 <textarea
                   id={`${formId}-notes`}
-                  rows={10}
+                  rows={9}
                   value={noteText}
                   onChange={event => { setNoteText(event.target.value); if (error) setError(""); }}
                   placeholder={activeModeMeta.placeholder}
                   className="w-full rounded-2xl border border-strong bg-surface-input p-3.5 font-mono text-base leading-relaxed text-strong outline-none transition focus:border-blue-500 sm:text-xs"
                 />
                 <p className="text-[11px] leading-relaxed text-muted">
-                  {mode === "bills"
-                    ? "Every line with an amount imports as a Commitment/Bill — no headings needed. Add \"due 15\" for a due day."
-                    : mode === "expenses"
-                      ? "Every line with an amount imports as an Expense. Add date lines like \"Dec 16\" to group by day."
-                      : "Optional headings like Bills:, Expenses:, Wallets:, or Inflows: group mixed notes automatically."}
+                  Nothing is saved automatically. Next, you’ll configure each item one by one (or remove ones you already added) before confirming.
                 </p>
               </div>
             </>
-          ) : draft ? (
-            <>
-              {/* Detected counts */}
-              <div className="flex flex-wrap gap-2 text-xs">
-                {draft.wallets.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-500">
-                    <Wallet size={12} aria-hidden="true" /> {draft.wallets.filter(w => w.selected).length} Wallets
-                  </span>
-                )}
-                {draft.expenses.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-medium text-rose-400">
-                    <Receipt size={12} aria-hidden="true" /> {draft.expenses.filter(e => e.selected).length} Expenses
-                  </span>
-                )}
-                {draft.bills.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 font-medium text-blue-400">
-                    <Calendar size={12} aria-hidden="true" /> {draft.bills.filter(b => b.selected).length} Bills
-                  </span>
-                )}
-                {draft.inflows.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-1 font-medium text-purple-400">
-                    <ArrowDownLeft size={12} aria-hidden="true" /> {draft.inflows.filter(i => i.selected).length} Inflows
-                  </span>
-                )}
+          )}
+
+          {step === "configure" && currentItem && (
+            <div className="space-y-4">
+              {/* Item type switcher */}
+              <div className="space-y-1.5">
+                <p id={`${formId}-kind`} className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Item Type
+                </p>
+                <div role="group" aria-labelledby={`${formId}-kind`} className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {(["bill", "expense", "wallet", "inflow"] as const).map(kind => {
+                    const meta = KIND_META[kind];
+                    const Icon = meta.icon;
+                    const active = currentItem.kind === kind;
+                    return (
+                      <button
+                        key={kind}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateCurrentItem({ kind })}
+                        className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${
+                          active
+                            ? "border-blue-500 bg-blue-600 text-white"
+                            : "border-subtle bg-surface-sunken text-muted hover:bg-fill hover:text-primary"
+                        }`}
+                      >
+                        <Icon size={13} aria-hidden="true" />
+                        <span>{meta.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Wallets section */}
-              {draft.wallets.length > 0 && (
-                <section aria-label="Detected wallets" className="space-y-2.5">
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-                    <Wallet size={13} className="text-emerald-400" aria-hidden="true" /> Wallets &amp; Balances
-                  </h3>
-                  <div className="space-y-2">
-                    {draft.wallets.map((w, idx) => (
-                      <div key={w.id} className="rounded-2xl border border-subtle bg-surface-sunken p-3 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="checkbox"
-                            aria-label={`Include wallet ${w.label || idx + 1}`}
-                            checked={w.selected}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                wallets: prev.wallets.map(item =>
-                                  item.id === w.id ? { ...item, selected: event.target.checked } : item
-                                ),
-                              } : prev)
-                            }
-                            className="h-4 w-4 shrink-0 accent-blue-500"
-                          />
-                          <input
-                            type="text"
-                            aria-label={`Wallet ${idx + 1} label`}
-                            value={w.label}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                wallets: prev.wallets.map(item =>
-                                  item.id === w.id ? { ...item, label: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 min-w-0 flex-1 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            aria-label={`Wallet ${idx + 1} balance`}
-                            value={w.balance}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                wallets: prev.wallets.map(item =>
-                                  item.id === w.id ? { ...item, balance: Number(event.target.value) || 0 } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-28 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 font-mono text-base text-strong sm:text-xs"
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 pl-6 text-[11px]">
-                          <span className="text-muted">
-                            {w.matchedWalletId ? "Updates existing wallet balance" : "Creates new wallet"}
-                          </span>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-emerald-500">
-                            <input
-                              type="checkbox"
-                              checked={w.useForSavings}
-                              onChange={event =>
-                                setDraft(prev => prev ? {
-                                  ...prev,
-                                  wallets: prev.wallets.map(item =>
-                                    item.id === w.id ? { ...item, useForSavings: event.target.checked } : item
-                                  ),
-                                } : prev)
-                              }
-                              className="h-3.5 w-3.5 accent-emerald-500"
-                            />
-                            <PiggyBank size={12} aria-hidden="true" /> Use for Savings
-                          </label>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Expenses section */}
-              {draft.expenses.length > 0 && (
-                <section aria-label="Detected expenses" className="space-y-2.5">
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-                    <Receipt size={13} className="text-rose-400" aria-hidden="true" /> Expenses
-                  </h3>
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3">
-                    <input
-                      type="checkbox"
-                      checked={alreadyInWalletBalances}
-                      onChange={event => setAlreadyInWalletBalances(event.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-amber-500"
-                    />
-                    <span className="min-w-0 flex-1 text-xs">
-                      <span className="block font-semibold text-primary">
-                        Already included in my current wallet balances
-                      </span>
-                      <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                        {alreadyInWalletBalances
-                          ? "Logs these expenses in history & budgets without subtracting from wallets again."
-                          : "Deducts each selected expense from its chosen wallet balance."}
-                      </span>
-                    </span>
+              {/* Focused configuration card */}
+              <div className="rounded-2xl border border-subtle bg-surface-sunken p-4 space-y-3.5">
+                {/* Name / Merchant */}
+                <div>
+                  <label htmlFor={`${formId}-item-name`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {currentItem.kind === "expense"
+                      ? "Merchant / Description"
+                      : currentItem.kind === "wallet"
+                        ? "Wallet / Account Name"
+                        : currentItem.kind === "inflow"
+                          ? "Inflow Name"
+                          : "Commitment Name"}
                   </label>
-                  <div className="space-y-2">
-                    {draft.expenses.map((exp, idx) => (
-                      <div key={exp.id} className="rounded-2xl border border-subtle bg-surface-sunken p-3 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="checkbox"
-                            aria-label={`Include expense ${exp.merchant || idx + 1}`}
-                            checked={exp.selected}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                expenses: prev.expenses.map(item =>
-                                  item.id === exp.id ? { ...item, selected: event.target.checked } : item
-                                ),
-                              } : prev)
-                            }
-                            className="h-4 w-4 shrink-0 accent-blue-500"
-                          />
-                          <input
-                            type="text"
-                            aria-label={`Expense ${idx + 1} merchant`}
-                            value={exp.merchant}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                expenses: prev.expenses.map(item =>
-                                  item.id === exp.id ? { ...item, merchant: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 min-w-0 flex-1 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          />
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            aria-label={`Expense ${idx + 1} amount`}
-                            value={exp.amount}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                expenses: prev.expenses.map(item =>
-                                  item.id === exp.id ? { ...item, amount: Number(event.target.value) || 0 } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-24 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 font-mono text-base text-strong sm:text-xs"
-                          />
+                  <input
+                    id={`${formId}-item-name`}
+                    type="text"
+                    value={currentItem.name}
+                    onChange={event => updateCurrentItem({ name: event.target.value })}
+                    className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                  />
+                </div>
+
+                {/* Amount + contextual second column */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor={`${formId}-item-amount`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      {currentItem.kind === "wallet" ? "Current Balance (₱)" : "Amount (₱)"}
+                    </label>
+                    <input
+                      id={`${formId}-item-amount`}
+                      type="number"
+                      min={currentItem.kind === "wallet" ? "0" : "0.01"}
+                      step="0.01"
+                      value={currentItem.amount}
+                      onChange={event => updateCurrentItem({ amount: Number(event.target.value) || 0 })}
+                      className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 font-mono text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                    />
+                  </div>
+
+                  {currentItem.kind === "bill" && (
+                    <div>
+                      <label htmlFor={`${formId}-item-due`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Due Day (1–31)
+                      </label>
+                      <input
+                        id={`${formId}-item-due`}
+                        type="number"
+                        min="1"
+                        max="31"
+                        value={currentItem.dueDay}
+                        onChange={event => updateCurrentItem({ dueDay: event.target.value })}
+                        className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 font-mono text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {currentItem.kind === "expense" && (
+                    <div>
+                      <label htmlFor={`${formId}-item-date`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Date
+                      </label>
+                      <input
+                        id={`${formId}-item-date`}
+                        type="date"
+                        value={currentItem.date}
+                        onChange={event => updateCurrentItem({ date: event.target.value })}
+                        className="flex h-11 min-h-11 w-full items-center rounded-xl border border-strong bg-surface-input px-3 font-mono text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {currentItem.kind === "inflow" && (
+                    <div>
+                      <label htmlFor={`${formId}-item-freq`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Frequency
+                      </label>
+                      <select
+                        id={`${formId}-item-freq`}
+                        value={currentItem.frequency}
+                        onChange={event => updateCurrentItem({ frequency: event.target.value as ReceivableFrequency })}
+                        className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      >
+                        {INFLOW_FREQUENCIES.map(freq => (
+                          <option key={freq} value={freq}>{freq}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Commitment-specific fields */}
+                {currentItem.kind === "bill" && (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor={`${formId}-bill-type`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Category / Type
+                        </label>
+                        <select
+                          id={`${formId}-bill-type`}
+                          value={currentItem.billType}
+                          onChange={event => updateCurrentItem({ billType: event.target.value as BillType })}
+                          className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                        >
+                          {BILL_TYPES.map(t => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor={`${formId}-bill-wallet`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Payment Wallet
+                        </label>
+                        <select
+                          id={`${formId}-bill-wallet`}
+                          value={walletOptions.some(o => o.value === currentItem.walletRef) ? currentItem.walletRef : walletOptions[0]?.value ?? ""}
+                          onChange={event => updateCurrentItem({ walletRef: event.target.value })}
+                          className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                        >
+                          {walletOptions.map(opt => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {currentItem.billType === "Loan / Installment" && (
+                      <div className="grid grid-cols-1 gap-3 border-t border-subtle pt-3 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor={`${formId}-bill-start`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Start Month (Optional)
+                          </label>
+                          <select
+                            id={`${formId}-bill-start`}
+                            value={currentItem.startMonth}
+                            onChange={event => updateCurrentItem({ startMonth: event.target.value })}
+                            className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                          >
+                            <option value="">Not set</option>
+                            {ALL_MONTH_YEAR_OPTIONS.map(m => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
                         </div>
-                        <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-3">
+                        <div>
+                          <label htmlFor={`${formId}-bill-end`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            End Month (Optional)
+                          </label>
                           <select
-                            aria-label={`Expense ${idx + 1} category`}
-                            value={exp.category}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                expenses: prev.expenses.map(item =>
-                                  item.id === exp.id ? { ...item, category: event.target.value as ExpenseCategory } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
+                            id={`${formId}-bill-end`}
+                            value={currentItem.endMonth}
+                            onChange={event => updateCurrentItem({ endMonth: event.target.value })}
+                            className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
                           >
-                            {NOTE_EXPENSE_CATEGORIES.map(cat => (
-                              <option key={cat} value={cat}>{cat}</option>
+                            <option value="">Not set</option>
+                            {ALL_MONTH_YEAR_OPTIONS.map(m => (
+                              <option key={m} value={m}>{m}</option>
                             ))}
                           </select>
-                          <select
-                            aria-label={`Expense ${idx + 1} wallet`}
-                            value={walletOptions.some(o => o.value === exp.walletRef) ? exp.walletRef : walletOptions[0]?.value ?? ""}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                expenses: prev.expenses.map(item =>
-                                  item.id === exp.id ? { ...item, walletRef: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          >
-                            {walletOptions.map(opt => (
-                              <option key={opt.value} value={opt.value}>{opt.label}</option>
-                            ))}
-                          </select>
-                          <input
-                            type="date"
-                            aria-label={`Expense ${idx + 1} date`}
-                            value={exp.date}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                expenses: prev.expenses.map(item =>
-                                  item.id === exp.id ? { ...item, date: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="flex h-10 min-h-10 w-full items-center rounded-xl border border-strong bg-surface-input px-2.5 font-mono text-base text-strong sm:text-xs"
-                          />
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </section>
-              )}
+                    )}
+                  </>
+                )}
 
-              {/* Bills section */}
-              {draft.bills.length > 0 && (
-                <section aria-label="Detected bills" className="space-y-2.5">
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-                    <Calendar size={13} className="text-blue-400" aria-hidden="true" /> Bills &amp; Commitments
-                  </h3>
-                  <div className="space-y-2">
-                    {draft.bills.map((bill, idx) => (
-                      <div key={bill.id} className="rounded-2xl border border-subtle bg-surface-sunken p-3 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="checkbox"
-                            aria-label={`Include bill ${bill.name || idx + 1}`}
-                            checked={bill.selected}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                bills: prev.bills.map(item =>
-                                  item.id === bill.id ? { ...item, selected: event.target.checked } : item
-                                ),
-                              } : prev)
-                            }
-                            className="h-4 w-4 shrink-0 accent-blue-500"
-                          />
-                          <input
-                            type="text"
-                            aria-label={`Bill ${idx + 1} name`}
-                            value={bill.name}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                bills: prev.bills.map(item =>
-                                  item.id === bill.id ? { ...item, name: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 min-w-0 flex-1 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          />
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            aria-label={`Bill ${idx + 1} amount`}
-                            value={bill.amount}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                bills: prev.bills.map(item =>
-                                  item.id === bill.id ? { ...item, amount: Number(event.target.value) || 0 } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-24 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 font-mono text-base text-strong sm:text-xs"
-                          />
-                        </div>
-                        <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-3">
-                          <div className="flex items-center gap-1.5">
-                            <span className="shrink-0 text-[11px] text-muted">Due day</span>
-                            <input
-                              type="number"
-                              min="1"
-                              max="31"
-                              aria-label={`Bill ${idx + 1} due day`}
-                              value={bill.dueDay}
-                              onChange={event =>
-                                setDraft(prev => prev ? {
-                                  ...prev,
-                                  bills: prev.bills.map(item =>
-                                    item.id === bill.id ? { ...item, dueDay: event.target.value } : item
-                                  ),
-                                } : prev)
-                              }
-                              className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 font-mono text-base text-strong sm:text-xs"
-                            />
+                {/* Expense-specific fields */}
+                {currentItem.kind === "expense" && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor={`${formId}-exp-cat`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Category
+                      </label>
+                      <select
+                        id={`${formId}-exp-cat`}
+                        value={currentItem.category}
+                        onChange={event => updateCurrentItem({ category: event.target.value as ExpenseCategory })}
+                        className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      >
+                        {NOTE_EXPENSE_CATEGORIES.map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={`${formId}-exp-wallet`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Wallet
+                      </label>
+                      <select
+                        id={`${formId}-exp-wallet`}
+                        value={walletOptions.some(o => o.value === currentItem.walletRef) ? currentItem.walletRef : walletOptions[0]?.value ?? ""}
+                        onChange={event => updateCurrentItem({ walletRef: event.target.value })}
+                        className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      >
+                        {walletOptions.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Wallet-specific fields */}
+                {currentItem.kind === "wallet" && (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-muted">
+                      {currentItem.matchedWalletId
+                        ? "Matches an existing account — importing will update its balance."
+                        : "Creates a new wallet account with this starting balance."}
+                    </p>
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-subtle bg-surface-input p-3 text-xs font-semibold text-primary">
+                      <input
+                        type="checkbox"
+                        checked={currentItem.useForSavings}
+                        onChange={event => updateCurrentItem({ useForSavings: event.target.checked })}
+                        className="h-4 w-4 accent-emerald-500"
+                      />
+                      <PiggyBank size={14} className="text-emerald-400 shrink-0" aria-hidden="true" />
+                      <span>Use this wallet for Savings</span>
+                    </label>
+                  </div>
+                )}
+
+                {/* Inflow-specific fields */}
+                {currentItem.kind === "inflow" && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor={`${formId}-inflow-wallet`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Destination Wallet
+                      </label>
+                      <select
+                        id={`${formId}-inflow-wallet`}
+                        value={walletOptions.some(o => o.value === currentItem.walletRef) ? currentItem.walletRef : walletOptions[0]?.value ?? ""}
+                        onChange={event => updateCurrentItem({ walletRef: event.target.value })}
+                        className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                      >
+                        {walletOptions.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {currentItem.frequency === "By Date" && (
+                      <div>
+                        <label htmlFor={`${formId}-inflow-date`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Expected Date
+                        </label>
+                        <input
+                          id={`${formId}-inflow-date`}
+                          type="date"
+                          value={currentItem.date}
+                          onChange={event => updateCurrentItem({ date: event.target.value })}
+                          className="flex h-11 min-h-11 w-full items-center rounded-xl border border-strong bg-surface-input px-3 font-mono text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {step === "overview" && (
+            <div className="space-y-4">
+              {keptItems.length === 0 ? (
+                <div className="rounded-2xl border border-subtle bg-surface-sunken p-6 text-center space-y-2">
+                  <p className="text-sm font-semibold text-primary">No items selected to import</p>
+                  <p className="text-xs text-muted">Restore a removed item below or go back to edit your note.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {keptItems.map(item => {
+                    const meta = KIND_META[item.kind];
+                    const Icon = meta.icon;
+                    const originalIndex = queue.findIndex(q => q.id === item.id);
+                    const subline =
+                      item.kind === "bill"
+                        ? `${item.billType} · Due ${item.dueDay} · ${walletLabelFor(item.walletRef)}${item.endMonth ? ` · Ends ${item.endMonth}` : ""}`
+                        : item.kind === "expense"
+                          ? `${item.category} · ${item.date} · ${walletLabelFor(item.walletRef)}`
+                          : item.kind === "wallet"
+                            ? `${item.matchedWalletId ? "Updates balance" : "New wallet"}${item.useForSavings ? " · Savings enabled" : ""}`
+                            : `${item.frequency} · ${walletLabelFor(item.walletRef)}`;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2.5 rounded-2xl border border-subtle bg-surface-sunken px-3.5 py-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}>
+                              <Icon size={10} aria-hidden="true" /> {meta.label}
+                            </span>
+                            <span className="truncate text-xs font-semibold text-strong">{item.name}</span>
                           </div>
-                          <select
-                            aria-label={`Bill ${idx + 1} type`}
-                            value={bill.type}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                bills: prev.bills.map(item =>
-                                  item.id === bill.id ? { ...item, type: event.target.value as BillType } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
+                          <p className="mt-1 truncate text-[11px] text-muted">{subline}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <span className="mr-1 font-mono text-xs font-bold text-strong">{formatPHP(item.amount)}</span>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${item.name}`}
+                            onClick={() => {
+                              setCurrentIndex(originalIndex);
+                              setStep("configure");
+                            }}
+                            className="grid size-9 place-items-center rounded-xl text-muted transition hover:bg-fill hover:text-primary"
                           >
-                            {BILL_TYPES.map(t => (
-                              <option key={t} value={t}>{t}</option>
-                            ))}
-                          </select>
-                          <select
-                            aria-label={`Bill ${idx + 1} wallet`}
-                            value={walletOptions.some(o => o.value === bill.walletRef) ? bill.walletRef : walletOptions[0]?.value ?? ""}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                bills: prev.bills.map(item =>
-                                  item.id === bill.id ? { ...item, walletRef: event.target.value } : item
-                                ),
-                              } : prev)
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.name}`}
+                            onClick={() =>
+                              setQueue(prev =>
+                                prev.map(q => (q.id === item.id ? { ...q, status: "removed" } : q))
+                              )
                             }
-                            className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
+                            className="grid size-9 place-items-center rounded-xl text-muted transition hover:bg-rose-500/10 hover:text-rose-400"
                           >
-                            {walletOptions.map(opt => (
-                              <option key={opt.value} value={opt.value}>{opt.label}</option>
-                            ))}
-                          </select>
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </section>
+                    );
+                  })}
+                </div>
               )}
 
-              {/* Inflows section */}
-              {draft.inflows.length > 0 && (
-                <section aria-label="Detected inflows" className="space-y-2.5">
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-                    <ArrowDownLeft size={13} className="text-purple-400" aria-hidden="true" /> Inflows &amp; Receivables
-                  </h3>
-                  <div className="space-y-2">
-                    {draft.inflows.map((inflow, idx) => (
-                      <div key={inflow.id} className="rounded-2xl border border-subtle bg-surface-sunken p-3 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="checkbox"
-                            aria-label={`Include inflow ${inflow.name || idx + 1}`}
-                            checked={inflow.selected}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                inflows: prev.inflows.map(item =>
-                                  item.id === inflow.id ? { ...item, selected: event.target.checked } : item
-                                ),
-                              } : prev)
-                            }
-                            className="h-4 w-4 shrink-0 accent-blue-500"
-                          />
-                          <input
-                            type="text"
-                            aria-label={`Inflow ${idx + 1} name`}
-                            value={inflow.name}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                inflows: prev.inflows.map(item =>
-                                  item.id === inflow.id ? { ...item, name: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 min-w-0 flex-1 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          />
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            aria-label={`Inflow ${idx + 1} amount`}
-                            value={inflow.amount}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                inflows: prev.inflows.map(item =>
-                                  item.id === inflow.id ? { ...item, amount: Number(event.target.value) || 0 } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-24 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 font-mono text-base text-strong sm:text-xs"
-                          />
-                        </div>
-                        <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-2">
-                          <select
-                            aria-label={`Inflow ${idx + 1} frequency`}
-                            value={inflow.frequency}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                inflows: prev.inflows.map(item =>
-                                  item.id === inflow.id ? { ...item, frequency: event.target.value as ReceivableFrequency } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          >
-                            {INFLOW_FREQUENCIES.map(freq => (
-                              <option key={freq} value={freq}>{freq}</option>
-                            ))}
-                          </select>
-                          <select
-                            aria-label={`Inflow ${idx + 1} wallet`}
-                            value={walletOptions.some(o => o.value === inflow.walletRef) ? inflow.walletRef : walletOptions[0]?.value ?? ""}
-                            onChange={event =>
-                              setDraft(prev => prev ? {
-                                ...prev,
-                                inflows: prev.inflows.map(item =>
-                                  item.id === inflow.id ? { ...item, walletRef: event.target.value } : item
-                                ),
-                              } : prev)
-                            }
-                            className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-base text-strong sm:text-xs"
-                          >
-                            {walletOptions.map(opt => (
-                              <option key={opt.value} value={opt.value}>{opt.label}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+              {/* Financial safety toggle for Expenses */}
+              {hasKeptExpenses && (
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3">
+                  <input
+                    type="checkbox"
+                    checked={alreadyInWalletBalances}
+                    onChange={event => setAlreadyInWalletBalances(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-amber-500"
+                  />
+                  <span className="min-w-0 flex-1 text-xs">
+                    <span className="block font-semibold text-primary">
+                      Already included in my current wallet balances
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                      {alreadyInWalletBalances
+                        ? "Logs these expenses in history & budgets without subtracting from wallets again."
+                        : "Deducts each expense from its chosen wallet balance."}
+                    </span>
+                  </span>
+                </label>
               )}
 
-              {/* Skipped lines */}
-              {draft.skippedLines.length > 0 && (
+              {/* Removed items restore drawer */}
+              {removedItems.length > 0 && (
                 <details className="rounded-2xl border border-subtle bg-surface-sunken p-3 text-xs">
                   <summary className="cursor-pointer font-semibold text-muted hover:text-primary">
-                    {draft.skippedLines.length} line{draft.skippedLines.length === 1 ? "" : "s"} skipped (no amount detected)
+                    {removedItems.length} removed {removedItems.length === 1 ? "item" : "items"}
+                  </summary>
+                  <div className="mt-2.5 space-y-1.5">
+                    {removedItems.map(item => (
+                      <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-input px-3 py-2">
+                        <span className="truncate text-muted line-through">
+                          {item.name} ({formatPHP(item.amount)})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQueue(prev =>
+                              prev.map(q => (q.id === item.id ? { ...q, status: "kept" } : q))
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-400 transition hover:bg-blue-500/10"
+                        >
+                          <RotateCcw size={11} aria-hidden="true" /> Restore
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+
+              {/* Unrecognized lines */}
+              {skippedLines.length > 0 && (
+                <details className="rounded-2xl border border-subtle bg-surface-sunken p-3 text-xs">
+                  <summary className="cursor-pointer font-semibold text-muted hover:text-primary">
+                    {skippedLines.length} line{skippedLines.length === 1 ? "" : "s"} skipped (no amount detected)
                   </summary>
                   <ul className="mt-2 space-y-1 font-mono text-[11px] text-faint">
-                    {draft.skippedLines.map((line, i) => (
+                    {skippedLines.map((line, i) => (
                       <li key={i} className="truncate">{line}</li>
                     ))}
                   </ul>
                 </details>
               )}
-            </>
-          ) : null}
+            </div>
+          )}
 
           {error && (
             <p role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-medium text-negative">
@@ -770,42 +945,107 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-subtle px-5 py-3.5">
-          {step === "paste" ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-subtle px-5 py-3.5">
+          {step === "paste" && (
             <>
               <button
                 type="button"
+                disabled={isParsing}
                 onClick={handleClose}
-                className="min-h-11 rounded-xl bg-fill px-4 text-xs font-semibold text-secondary transition hover:bg-fill-strong"
+                className="min-h-11 rounded-xl bg-fill px-3.5 text-xs font-semibold text-secondary transition hover:bg-fill-strong"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={!noteText.trim()}
-                onClick={handleParse}
-                className="min-h-11 flex-1 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-lg shadow-blue-900/20 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!noteText.trim() || isParsing}
+                onClick={handleLocalParse}
+                className="min-h-11 rounded-xl border border-subtle bg-surface-sunken px-3.5 text-xs font-semibold text-primary transition hover:bg-fill disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Review Detected Items
+                Parse Offline
+              </button>
+              <button
+                type="button"
+                disabled={!noteText.trim() || isParsing}
+                onClick={handleSmartParse}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-lg shadow-blue-900/20 transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isParsing ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Reading notes…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={14} aria-hidden="true" /> Review Items
+                  </>
+                )}
               </button>
             </>
-          ) : (
+          )}
+
+          {step === "configure" && currentItem && (
             <>
               <button
                 type="button"
-                onClick={() => { setStep("paste"); setError(""); }}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-fill px-4 text-xs font-semibold text-secondary transition hover:bg-fill-strong"
+                onClick={() => {
+                  setError("");
+                  if (currentIndex > 0) setCurrentIndex(currentIndex - 1);
+                  else setStep("paste");
+                }}
+                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-fill px-3.5 text-xs font-semibold text-secondary transition hover:bg-fill-strong"
               >
-                <ArrowLeft size={14} aria-hidden="true" /> Edit Note
+                <ArrowLeft size={14} aria-hidden="true" /> Back
               </button>
               <button
                 type="button"
-                disabled={selectedCount === 0}
+                onClick={() => advanceFromCurrent("removed")}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+              >
+                <Trash2 size={14} aria-hidden="true" /> Delete
+              </button>
+              <button
+                type="button"
+                onClick={() => advanceFromCurrent("kept")}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-lg shadow-blue-900/20 transition hover:bg-blue-500"
+              >
+                {currentIndex + 1 < queue.length ? (
+                  <>
+                    Keep &amp; Next <ArrowRight size={14} aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Keep &amp; Overview <ArrowRight size={14} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </>
+          )}
+
+          {step === "overview" && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  if (queue.length > 0) {
+                    setCurrentIndex(Math.min(currentIndex, queue.length - 1));
+                    setStep("configure");
+                  } else {
+                    setStep("paste");
+                  }
+                }}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-fill px-3.5 text-xs font-semibold text-secondary transition hover:bg-fill-strong"
+              >
+                <ArrowLeft size={14} aria-hidden="true" /> Back
+              </button>
+              <button
+                type="button"
+                disabled={keptItems.length === 0}
                 onClick={handleImport}
                 className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-lg shadow-emerald-900/20 transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CheckCircle2 size={15} aria-hidden="true" />
-                Import {selectedCount} {selectedCount === 1 ? "Item" : "Items"}
+                Add {keptItems.length} {keptItems.length === 1 ? "Item" : "Items"}
               </button>
             </>
           )}
