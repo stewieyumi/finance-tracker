@@ -1,9 +1,10 @@
 import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
-import React from "react";
+import React, { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2 } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
+import { LegalDocsModal, type LegalDocTab } from "./LegalDocsModal";
 
 interface AccountTabProps {
   googleUser: any;
@@ -46,6 +47,7 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   walletLabels,
   formatDateTime,
 }) => {
+  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
   return (
     <div data-guide-screen="account" className="space-y-6 animate-in fade-in zoom-in-95 duration-400 ease-out">
       <GuideButton screen="account" name="Account" inPageHeader />
@@ -89,8 +91,30 @@ export const AccountTab: React.FC<AccountTabProps> = ({
           </button>
         )}
         {onOpenInstallGuide && <button data-guide-interactive="open" data-guide-target="installation" type="button" onClick={onOpenInstallGuide} className="mt-3 min-h-11 w-full rounded-xl bg-fill px-4 text-sm font-semibold text-primary hover:bg-fill-strong">{isAppMode ? "Installation help" : "Install app"}</button>}
+        <div className="mt-3 flex items-center justify-center gap-3 text-xs text-muted">
+          <button
+            type="button"
+            onClick={() => setLegalTab("privacy")}
+            className="min-h-9 rounded-lg px-2 underline-offset-4 transition hover:text-strong hover:underline"
+          >
+            Privacy Policy
+          </button>
+          <span aria-hidden="true" className="text-faint">·</span>
+          <button
+            type="button"
+            onClick={() => setLegalTab("terms")}
+            className="min-h-9 rounded-lg px-2 underline-offset-4 transition hover:text-strong hover:underline"
+          >
+            Terms of Service
+          </button>
+        </div>
         <input ref={importInputRef} type="file" accept="application/json" onChange={onImportFile} className="hidden" />
       </div>
+      <LegalDocsModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab ?? "privacy"}
+        onClose={() => setLegalTab(null)}
+      />
 
       <div className="rounded-2xl bg-surface p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-y-2.5 gap-x-3 mb-4 pb-4 border-b border-subtle">

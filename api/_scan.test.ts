@@ -2,10 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import handler from "./scan";
 import type { VercelApiRequest, VercelApiResponse } from "./notion";
 
-const session = vi.hoisted(() => vi.fn());
+const { session, quota } = vi.hoisted(() => ({
+  session: vi.fn(),
+  quota: vi.fn(),
+}));
 vi.mock("../server/financeSession", () => ({
   usesFinanceSession: (req: VercelApiRequest) => req.headers["x-finance-session"] !== undefined,
   readFinanceSession: session,
+}));
+vi.mock("../server/aiQuota", () => ({
+  consumeDailyAiQuota: quota,
 }));
 const image = "data:image/jpeg;base64," + Buffer.from("fixture-image").toString("base64");
 const receipt = { merchant: "Sample Cafe", amount: 150.25, category: "Food & Dining", date: "2026-11-06", transactionKind: "expense", fee: 0, source: "", destination: "" };
@@ -23,6 +29,7 @@ async function call(body: unknown = { image }, headers: VercelApiRequest["header
 beforeEach(() => {
   vi.resetAllMocks();
   session.mockResolvedValue({ sub: "fixture-user" });
+  quota.mockResolvedValue({ allowed: true, count: 1, limit: 30, remaining: 29, enforced: true });
   vi.stubEnv("GEMINI_API_KEY", "private-fixture-key");
   vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "fixture-audience");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(providerResponse(candidate(receipt))));
@@ -146,6 +153,14 @@ describe("receipt scanner API", () => {
   it.each([-1, null, "10", 0.001, Infinity, 10000001])("treats unclear/invalid fee %s as unknown rather than zero", async fee => {
     vi.mocked(fetch).mockResolvedValueOnce(providerResponse(candidate({ ...receipt, fee, transactionKind: "strange" })));
     expect(await call()).toMatchObject({ status: 200, body: { parsed: { fee: null, transactionKind: "unknown" } } });
+  });
+
+  it("returns 429 AI_DAILY_LIMIT without calling Gemini when the user exceeds daily quota", async () => {
+    quota.mockResolvedValueOnce({ allowed: false, count: 31, limit: 30, remaining: 0, enforced: true });
+    const result = await call();
+    expect(result).toMatchObject({ status: 429, body: { code: "AI_DAILY_LIMIT" } });
+    expect(quota).toHaveBeenCalledWith("scan", "fixture-user");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
 });

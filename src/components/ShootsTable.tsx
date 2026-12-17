@@ -12,6 +12,7 @@ const SHOOT_CATEGORIES: (ShootCategory | "All")[] = ["All", "Solo Shoot", "Assis
 
 interface ShootsTableProps {
   calendarSync?: React.ReactNode;
+  canSyncNotion?: boolean;
   onChangeStatus?: (id: string, status: ShootStatus) => void;
   gigsLabel?: string;
   gigCategories?: string[];
@@ -47,7 +48,7 @@ const getLocalToday = () => {
 };
 
 export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
-  calendarSync, onChangeStatus, gigsLabel, gigCategories, activeShoots, selectedMonth, onToggleCompletion, onAddShoot, onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
+  calendarSync, canSyncNotion = false, onChangeStatus, gigsLabel, gigCategories, activeShoots, selectedMonth, onToggleCompletion, onAddShoot, onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
   onImportNotes, onExportNotes
 }) => {
   const categoriesList = gigCategories?.length ? gigCategories : ["Solo Shoot", "Assistant", "Video Edit", "Event", "Commercial", "Other"];
@@ -199,36 +200,40 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
         </div>
       </div>
 
-      <details className="mb-3 rounded-xl bg-fill/50 px-3 py-1">
-        <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-muted">Advanced integrations</summary>
-        <p className="pb-3 text-xs leading-relaxed text-muted">Optional connected services. To add a one-time copy instead, use Add to Calendar on a gig or task.</p>
-        <div className="flex flex-wrap items-center gap-2 pb-3">
-          {calendarSync}
-          <button
-            type="button"
-            onClick={handleSyncToNotion}
-            disabled={isSyncingNotion}
-            aria-label="Sync to Notion"
-            className={`min-h-11 px-3 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition ${
-              isSyncingNotion
-                ? "bg-inverse/[0.04] border-inverse/[0.08] text-faint cursor-not-allowed opacity-75"
-                : "bg-inverse/[0.04] border-inverse/[0.08] text-muted hover:text-primary hover:border-inverse/[0.15]"
-            }`}
-          >
-            {isSyncingNotion ? (
-              <>
-                <RefreshCw size={11} className="animate-spin text-amber-400" />
-                <span className="text-[11px]">Syncing...</span>
-              </>
-            ) : (
-              <>
-                <Upload size={11} className="text-muted" />
-                <span className="text-[11px]">Notion</span>
-              </>
+      {(calendarSync || canSyncNotion) && (
+        <details className="mb-3 rounded-xl bg-fill/50 px-3 py-1">
+          <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-muted">Advanced integrations</summary>
+          <p className="pb-3 text-xs leading-relaxed text-muted">Optional connected services. To add a one-time copy instead, use Add to Calendar on a gig or task.</p>
+          <div className="flex flex-wrap items-center gap-2 pb-3">
+            {calendarSync}
+            {canSyncNotion && (
+              <button
+                type="button"
+                onClick={handleSyncToNotion}
+                disabled={isSyncingNotion}
+                aria-label="Sync to Notion"
+                className={`min-h-11 px-3 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition ${
+                  isSyncingNotion
+                    ? "bg-inverse/[0.04] border-inverse/[0.08] text-faint cursor-not-allowed opacity-75"
+                    : "bg-inverse/[0.04] border-inverse/[0.08] text-muted hover:text-primary hover:border-inverse/[0.15]"
+                }`}
+              >
+                {isSyncingNotion ? (
+                  <>
+                    <RefreshCw size={11} className="animate-spin text-amber-400" />
+                    <span className="text-[11px]">Syncing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload size={11} className="text-muted" />
+                    <span className="text-[11px]">Notion</span>
+                  </>
+                )}
+              </button>
             )}
-          </button>
-        </div>
-      </details>
+          </div>
+        </details>
+      )}
 
       {/* MOBILE LIST */}
       <div className="mb-3 block overflow-hidden rounded-xl bg-surface-low divide-y divide-subtle lg:hidden">

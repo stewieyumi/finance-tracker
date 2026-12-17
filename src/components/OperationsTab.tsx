@@ -69,6 +69,7 @@ interface OperationsTabProps {
   onSaveReceivableEdit: () => void;
 
   calendarSync?: React.ReactNode;
+  canSyncNotion?: boolean;
   onChangeShootStatus?: (id: string, status: ShootStatus) => void;
   onToggleShootCompletion: (id: string) => void;
   onAddShoot: (shoot: {
@@ -121,6 +122,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   onSaveReceivableEdit,
 
   calendarSync,
+  canSyncNotion,
   onChangeShootStatus,
   onToggleShootCompletion,
   onAddShoot,
@@ -242,6 +244,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
           <ErrorBoundary>
             <ShootsTable
               calendarSync={calendarSync}
+              canSyncNotion={canSyncNotion}
               onChangeStatus={onChangeShootStatus}
               gigsLabel={gigsLabel}
               gigCategories={gigCategories}

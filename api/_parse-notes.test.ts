@@ -2,6 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import handler from "./parse-notes";
 
+const quotaMock = vi.hoisted(() => vi.fn());
+vi.mock("../server/aiQuota", () => ({
+  consumeDailyAiQuota: quotaMock,
+}));
+
 function createResponse() {
   const headers: Record<string, string> = {};
   let statusCode = 200;
@@ -27,6 +32,8 @@ describe("POST /api/parse-notes", () => {
   beforeEach(() => {
     process.env.VITE_GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com";
     process.env.GEMINI_API_KEY = "test-gemini-key";
+    quotaMock.mockReset();
+    quotaMock.mockResolvedValue({ allowed: true, count: 1, limit: 30, remaining: 29, enforced: true });
   });
 
   afterEach(() => {
@@ -216,5 +223,24 @@ describe("POST /api/parse-notes", () => {
     );
     expect(res.statusCode).toBe(503);
     expect(res.body.code).toBe("PARSER_UNAVAILABLE");
+  });
+
+  it("returns 429 AI_DAILY_LIMIT without calling Gemini when the user exceeds daily quota", async () => {
+    quotaMock.mockResolvedValueOnce({ allowed: false, count: 31, limit: 30, remaining: 0, enforced: true });
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ sub: "u1", aud: "test-client.apps.googleusercontent.com" }),
+    }) as any;
+
+    const res = createResponse();
+    await handler(
+      { method: "POST", headers: { authorization: `Bearer ${VALID_JWT}` }, body: { text: "Rent 8000" } } as any,
+      res.res
+    );
+    expect(res.statusCode).toBe(429);
+    expect(res.body.code).toBe("AI_DAILY_LIMIT");
+    expect(quotaMock).toHaveBeenCalledWith("parse-notes", "u1");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1); // Google auth only, never Gemini
   });
 });

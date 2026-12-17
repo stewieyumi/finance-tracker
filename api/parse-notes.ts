@@ -1,4 +1,5 @@
 import { readFinanceSession, usesFinanceSession } from "../server/financeSession.js";
+import { consumeDailyAiQuota } from "../server/aiQuota.js";
 import type { VercelApiRequest, VercelApiResponse } from "./notion.js";
 
 export const config = { api: { bodyParser: { sizeLimit: "256kb" } } };
@@ -49,11 +50,14 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
 
+  let userSub = "";
   if (usesFinanceSession(req)) {
     try {
-      if (!await readFinanceSession(req)) {
+      const profile = await readFinanceSession(req);
+      if (!profile?.sub) {
         return res.status(401).json({ error: "Please reconnect your Finance Tracker account.", code: "AUTH_EXPIRED" });
       }
+      userSub = profile.sub;
     } catch {
       return res.status(503).json(AUTH_UNAVAILABLE);
     }
@@ -75,6 +79,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       if (!profile?.sub || profile.aud !== audience) {
         return res.status(401).json({ error: "Please reconnect your Finance Tracker account.", code: "AUTH_EXPIRED" });
       }
+      userSub = String(profile.sub);
     } catch {
       return res.status(503).json(AUTH_UNAVAILABLE);
     }
@@ -112,6 +117,18 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return res.status(503).json(PARSER_UNAVAILABLE);
+
+    try {
+      const quota = await consumeDailyAiQuota("parse-notes", userSub);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          error: `You reached today's smart note limit (${quota.limit}/day). Falling back to local parsing.`,
+          code: "AI_DAILY_LIMIT",
+        });
+      }
+    } catch {
+      return res.status(503).json(PARSER_UNAVAILABLE);
+    }
 
     const modeInstruction =
       mode === "bills"
