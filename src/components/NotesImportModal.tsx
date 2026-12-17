@@ -17,7 +17,10 @@ import {
   applyNotesImport,
   NOTE_EXPENSE_CATEGORIES,
   parseFinanceNotes,
+  SAMPLE_COMMITMENTS_NOTE,
+  SAMPLE_EXPENSES_NOTE,
   SAMPLE_FINANCE_NOTE,
+  type NotesImportMode,
   type NotesImportSummary,
   type NotesParseResult,
 } from "../utils/notesImport";
@@ -26,11 +29,50 @@ interface NotesImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   globalData: UnifiedFinanceData;
+  initialMode?: NotesImportMode;
   commitImportTransition?: FinanceTransitionCommitter;
   onCommitImport?: (nextData: UnifiedFinanceData, summary: NotesImportSummary) => void;
   onImportSuccess?: (summary: NotesImportSummary) => void;
   markOnboardingComplete?: boolean;
 }
+
+const IMPORT_MODE_OPTIONS: ReadonlyArray<{
+  id: NotesImportMode;
+  label: string;
+  placeholder: string;
+  sample: string;
+}> = [
+  {
+    id: "bills",
+    label: "Commitments",
+    placeholder: "Example:\n- Dorm / Rent ₱6,500 due 5\n- Kuryente ₱3,200 due 18\n- SPayLater ₱1,450 due 15\n- Mom ₱5,000",
+    sample: SAMPLE_COMMITMENTS_NOTE,
+  },
+  {
+    id: "expenses",
+    label: "Expenses",
+    placeholder: "Example:\nDec 16\n- Coffee ₱180\n- Groceries ₱1,450\n- Grab ride ₱265",
+    sample: SAMPLE_EXPENSES_NOTE,
+  },
+  {
+    id: "auto",
+    label: "Auto (Mixed)",
+    placeholder: "Example:\nBills:\n- Rent ₱8,500 due 5\n\nExpenses:\n- Coffee ₱180\n\nWallets:\n- GCash: ₱3,500",
+    sample: SAMPLE_FINANCE_NOTE,
+  },
+  {
+    id: "wallets",
+    label: "Wallets",
+    placeholder: "Example:\n- Main Account: ₱12,500\n- Savings: ₱25,000\n- GCash: ₱3,450",
+    sample: "- Main Account: ₱12,500\n- Savings: ₱25,000\n- GCash: ₱3,450\n- Cash On-Hand: ₱1,200",
+  },
+  {
+    id: "inflows",
+    label: "Inflows",
+    placeholder: "Example:\n- Salary ₱25,000 monthly\n- Client shoot ₱8,000",
+    sample: "- Salary ₱25,000 monthly\n- Client shoot ₱8,000",
+  },
+];
 
 const BILL_TYPES: readonly BillType[] = ["Bill", "Subscription", "Loan / Installment"];
 const INFLOW_FREQUENCIES: readonly ReceivableFrequency[] = [
@@ -44,6 +86,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
   isOpen,
   onClose,
   globalData,
+  initialMode = "bills",
   commitImportTransition,
   onCommitImport,
   onImportSuccess,
@@ -51,10 +94,17 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
 }) => {
   const formId = useId();
   const [step, setStep] = useState<"paste" | "review">("paste");
+  const [mode, setMode] = useState<NotesImportMode>(initialMode);
   const [noteText, setNoteText] = useState("");
   const [draft, setDraft] = useState<NotesParseResult | null>(null);
   const [alreadyInWalletBalances, setAlreadyInWalletBalances] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+    }
+  }, [isOpen, initialMode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,9 +134,11 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
       draft.inflows.filter(i => i.selected).length
     : 0;
 
+  const activeModeMeta = IMPORT_MODE_OPTIONS.find(opt => opt.id === mode) ?? IMPORT_MODE_OPTIONS[0];
+
   const handleParse = () => {
     setError("");
-    const parsed = parseFinanceNotes(noteText, globalData);
+    const parsed = parseFinanceNotes(noteText, globalData, new Date(), mode);
     const totalFound =
       parsed.wallets.length +
       parsed.expenses.length +
@@ -181,6 +233,29 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
               </div>
 
               <div className="space-y-2">
+                <p id={`${formId}-mode`} className="text-xs font-semibold text-primary">
+                  What are you pasting?
+                </p>
+                <div role="group" aria-labelledby={`${formId}-mode`} className="flex flex-wrap gap-1.5">
+                  {IMPORT_MODE_OPTIONS.map(option => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={mode === option.id}
+                      onClick={() => { setMode(option.id); setError(""); }}
+                      className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition ${
+                        mode === option.id
+                          ? "border-blue-500 bg-blue-600 text-white"
+                          : "border-subtle bg-surface-sunken text-muted hover:bg-fill hover:text-primary"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor={`${formId}-notes`} className="text-xs font-semibold text-primary">
                     Paste your notes
@@ -188,7 +263,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => { setNoteText(SAMPLE_FINANCE_NOTE); setError(""); }}
+                      onClick={() => { setNoteText(activeModeMeta.sample); setError(""); }}
                       className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-fill px-2.5 text-xs font-medium text-primary transition hover:bg-fill-strong"
                     >
                       <Sparkles size={12} aria-hidden="true" /> Load example
@@ -209,11 +284,15 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                   rows={10}
                   value={noteText}
                   onChange={event => { setNoteText(event.target.value); if (error) setError(""); }}
-                  placeholder={`Example:\nWallets:\n- GCash: ₱3,500\n- Savings: ₱25,000\n\nBills:\n- Rent ₱8,500 due 5\n\nExpenses:\n- Coffee ₱180 (GCash)\n- Groceries ₱1,200`}
+                  placeholder={activeModeMeta.placeholder}
                   className="w-full rounded-2xl border border-strong bg-surface-input p-3.5 font-mono text-base leading-relaxed text-strong outline-none transition focus:border-blue-500 sm:text-xs"
                 />
                 <p className="text-[11px] leading-relaxed text-muted">
-                  Tip: Optional headings like <span className="font-mono text-primary">Wallets:</span>, <span className="font-mono text-primary">Bills:</span>, <span className="font-mono text-primary">Expenses:</span>, or <span className="font-mono text-primary">Inflows:</span> help group items, or just paste plain lines with amounts.
+                  {mode === "bills"
+                    ? "Every line with an amount imports as a Commitment/Bill — no headings needed. Add \"due 15\" for a due day."
+                    : mode === "expenses"
+                      ? "Every line with an amount imports as an Expense. Add date lines like \"Dec 16\" to group by day."
+                      : "Optional headings like Bills:, Expenses:, Wallets:, or Inflows: group mixed notes automatically."}
                 </p>
               </div>
             </>

@@ -104,7 +104,8 @@ export type NotesImportResult =
   | { ok: true; data: UnifiedFinanceData; summary: NotesImportSummary }
   | { ok: false; data: UnifiedFinanceData; error: string };
 
-type SectionKind = "auto" | "wallets" | "expenses" | "bills" | "inflows";
+export type NotesImportMode = "auto" | "bills" | "expenses" | "wallets" | "inflows";
+type SectionKind = NotesImportMode;
 
 const MONTH_ABBR: Record<string, number> = {
   jan: 1, january: 1,
@@ -123,10 +124,27 @@ const MONTH_ABBR: Record<string, number> = {
 
 const WALLET_HINT_PATTERN = /\b(gcash|maya|paymaya|bpi|bdo|unionbank|ub|metrobank|maribank|seabank|gotyme|cimb|tonik|landbank|rcbc|security bank|eastwest|pnb|chinabank|china bank|grabpay|shopeepay|cash|wallet|bank|savings|vault|checking|payroll|mp2|ownbank|netbank|komo)\b/i;
 const SAVINGS_HINT_PATTERN = /\b(saving|savings|vault|emergency|stash|reserve|mp2)\b/i;
-const BILL_HINT_PATTERN = /\b(rent|meralco|maynilad|electric|electricity|water bill|internet|wifi|pldt|converge|globe fiber|netflix|spotify|icloud|youtube|disney|subscription|loan|installment|spaylater|sloan|gcredit|billease|home credit|mortgage|tuition|insurance|assoc|condo dues|due\s+\d{1,2})\b/i;
+const BILL_HINT_PATTERN = /\b(rent|upa|dorm|boarding|meralco|maynilad|kuryente|tubig|electric|electricity|water bill|internet|wifi|pldt|converge|globe|smart|dito|postpaid|netflix|spotify|icloud|youtube|disney|gym|subscription|loan|installment|spaylater|sloan|gcredit|ggives|atome|lazpaylater|maya credit|revi|tala|billease|home credit|mortgage|credit card|cc|tuition|insurance|hmo|sss|pag-?ibig|philhealth|assoc|condo|hulog|utang|bayarin|car loan|motor|due\s+\d{1,2})\b/i;
 const SUBSCRIPTION_HINT_PATTERN = /\b(netflix|spotify|icloud|youtube|disney|apple one|canva|chatgpt|google one|gym|prime|hbo|subscription|adobe|figma)\b/i;
-const LOAN_HINT_PATTERN = /\b(loan|installment|spaylater|sloan|gcredit|billease|home credit|mortgage|credit card|payoff|amortization)\b/i;
+const LOAN_HINT_PATTERN = /\b(loan|installment|spaylater|sloan|gcredit|ggives|atome|lazpaylater|maya credit|revi|tala|billease|home credit|mortgage|credit card|cc|car loan|hulog|utang|payoff|amortization)\b/i;
 const INFLOW_HINT_PATTERN = /\b(salary|payday|sweldo|sahod|income|allowance|freelance|client|invoice|shoot|retainer|receivable|owed|commission|bonus|refund|reimbursement|payout|gig)\b/i;
+
+export const SAMPLE_COMMITMENTS_NOTE = `- Dorm / Rent ₱6,500 due 5
+- Kuryente ₱3,200 due 18
+- Internet ₱1,699 due 15
+- SPayLater ₱1,450 due 15
+- Netflix ₱549 due 20
+- Gym ₱2,000 due 1
+- Mom ₱5,000 due 30`;
+
+export const SAMPLE_EXPENSES_NOTE = `Dec 15
+- Coffee ₱180
+- Groceries ₱1,450
+- Grab ride ₱265
+
+Dec 16
+- Lunch ₱220
+- Laundry ₱195`;
 
 export const SAMPLE_FINANCE_NOTE = `Wallets:
 - Main Account: ₱12,500
@@ -415,7 +433,8 @@ function extractWalletHint(
 export function parseFinanceNotes(
   rawText: string,
   existingData: Pick<UnifiedFinanceData, "settings" | "wallets">,
-  now: Date = new Date()
+  now: Date = new Date(),
+  mode: NotesImportMode = "auto"
 ): NotesParseResult {
   const existingWallets = existingData.settings?.customWallets ?? [];
   const enabledSavings = new Set(enabledSavingsWalletIds(existingData.settings));
@@ -450,7 +469,7 @@ export function parseFinanceNotes(
     });
   };
 
-  let activeSection: SectionKind = "auto";
+  let activeSection: SectionKind = mode;
   let activeDate: string = todayKey;
   let seq = 0;
   const nextDraftId = (prefix: string) => `${prefix}_${++seq}`;

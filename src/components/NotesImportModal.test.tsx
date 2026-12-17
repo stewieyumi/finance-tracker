@@ -5,7 +5,34 @@ import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import { NotesImportModal } from "./NotesImportModal";
 
 describe("NotesImportModal", () => {
-  it("parses an example note, keeps already-included safety toggle on by default, and commits reviewed items", () => {
+  it("defaults to Commitments mode and imports a plain commitments list without headings", () => {
+    const onCommitImport = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <NotesImportModal
+        isOpen
+        onClose={onClose}
+        globalData={INITIAL_UNIFIED_DATA}
+        onCommitImport={onCommitImport}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Commitments" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(screen.getByLabelText(/paste your notes/i), {
+      target: { value: "Dorm - 6,500\nMom - 5,000\nSPayLater - 1,450 due 15" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /review detected items/i }));
+    fireEvent.click(screen.getByRole("button", { name: /import 3 items/i }));
+
+    expect(onCommitImport).toHaveBeenCalledTimes(1);
+    const [, summary] = onCommitImport.mock.calls[0];
+    expect(summary.billsAdded).toBe(3);
+    expect(summary.expensesAdded).toBe(0);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports Auto (Mixed) mode, keeps already-included safety toggle on by default, and commits reviewed items", () => {
     const onCommitImport = vi.fn();
     const onClose = vi.fn();
 
@@ -19,6 +46,7 @@ describe("NotesImportModal", () => {
       />
     );
 
+    fireEvent.click(screen.getByRole("button", { name: /auto \(mixed\)/i }));
     fireEvent.click(screen.getByRole("button", { name: /load example/i }));
     fireEvent.click(screen.getByRole("button", { name: /review detected items/i }));
 

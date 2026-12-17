@@ -21,7 +21,8 @@ import {
   ArrowRight,
   ChevronRight,
   CircleHelp,
-  CheckCircle2
+  CheckCircle2,
+  FileText
 } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { MilestoneProgressBar } from "./MilestoneProgressBar";
@@ -76,6 +77,7 @@ interface DashboardTabProps {
   onOpenSettings: (tab: "general" | "baselines" | "sync" | "wallets") => void;
   onConfigureGoal?: () => void;
   onStartTour?: () => void;
+  onImportNotes?: () => void;
   onUndoPaydaySplit: (executionId: string) => void;
   onJumpToOverdue: () => void;
   onCommitWallet?: (walletId: string, amount: number) => void;
@@ -119,6 +121,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenSettings,
   onConfigureGoal,
   onStartTour,
+  onImportNotes,
   onUndoPaydaySplit,
   onJumpToOverdue,
   onCopySummary,
@@ -758,6 +761,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           {onStartTour && <button type="button" onClick={() => { setShowGettingStarted(false); onStartTour(); }}
             className="mt-4 min-h-11 w-full rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500">
             Take a quick tour
+          </button>}
+          {onImportNotes && <button type="button" onClick={() => { setShowGettingStarted(false); onImportNotes(); }}
+            className="mt-2.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-subtle bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
+            <FileText size={15} aria-hidden="true" /> Import Commitments or Expenses from Notes
           </button>}
           <ol className="my-4 divide-y divide-subtle overflow-hidden rounded-2xl bg-surface">
             {gettingStartedSteps.map(({ action, complete, title, description, icon: Icon }) => (

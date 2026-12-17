@@ -49,6 +49,7 @@ import { BottomNav, TabType } from "./components/BottomNav";
 import { AssistiveQuickActionButton } from "./components/AssistiveQuickActionButton";
 import { QuickAddModal, QuickAddAction } from "./components/QuickAddModal";
 import type { DirectQuickActionModal } from "./components/QuickActionModals";
+import type { NotesImportMode } from "./utils/notesImport";
 import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useTheme } from "./hooks/useTheme";
@@ -275,6 +276,7 @@ const {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showNotesImportModal, setShowNotesImportModal] = useState(false);
   const [notesImportFromOnboarding, setNotesImportFromOnboarding] = useState(false);
+  const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
   const [highlightQuickExpense, setHighlightQuickExpense] = useState(false);
   React.useEffect(() => { setTourOwnerSub(null); setHighlightQuickExpense(false); setIncomeReminderToast(null); setDistributionDraft(null); setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }, [dataOwnerSub]);
@@ -1092,6 +1094,12 @@ const copySummaryToClipboard = async () => {
     );
   }
 
+  const openNotesImport = (mode: NotesImportMode = "bills", fromOnboarding = false) => {
+    setNotesImportMode(mode);
+    setNotesImportFromOnboarding(fromOnboarding);
+    setShowNotesImportModal(true);
+  };
+
   const handleNotesImportSuccess = (
     summary: { walletsUpdated: number; walletsCreated: number; expensesAdded: number; billsAdded: number; inflowsAdded: number }
   ) => {
@@ -1121,10 +1129,7 @@ const copySummaryToClipboard = async () => {
             syncedSetGlobalData(previous => ({ ...previous, settings: { ...previous.settings, hasCompletedOnboarding: true } }));
             setActiveTab("wallets");
           }}
-          onImportNotes={() => {
-            setNotesImportFromOnboarding(true);
-            setShowNotesImportModal(true);
-          }}
+          onImportNotes={() => openNotesImport("bills", true)}
           onSkip={() => syncedSetGlobalData(previous => ({
             ...previous,
             settings: { ...previous.settings, hasCompletedOnboarding: true },
@@ -1143,6 +1148,7 @@ const copySummaryToClipboard = async () => {
                 isOpen={showNotesImportModal}
                 onClose={() => { setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }}
                 globalData={globalData}
+                initialMode={notesImportMode}
                 commitImportTransition={syncedCommitTransition}
                 onImportSuccess={handleNotesImportSuccess}
                 markOnboardingComplete
@@ -1290,7 +1296,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); setNotesImportFromOnboarding(false); setShowNotesImportModal(true); }} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
+              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("bills"); }} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1410,6 +1416,7 @@ const copySummaryToClipboard = async () => {
             recentTransactions={recentTransactions}
             onOpenSettings={(tab) => { setSettingsInitialTab(tab); setShowSettingsModal(true); }}
             onStartTour={() => setTourOwnerSub(dataOwnerSub)}
+            onImportNotes={() => openNotesImport("bills")}
             onConfigureGoal={() => setShowGoalSetupModal(true)}
             onUndoPaydaySplit={handleUndoPaydaySplit}
             onJumpToOverdue={handleJumpToOverdue}
@@ -1468,6 +1475,7 @@ const copySummaryToClipboard = async () => {
             gigsLabel={globalData?.settings?.gigsLabel}
             gigCategories={globalData?.settings?.gigCategories}
             highlightOverdue={highlightOverdue}
+            onImportNotes={() => openNotesImport("bills")}
           />
         )}
 
@@ -1496,7 +1504,7 @@ const copySummaryToClipboard = async () => {
             onGoogleSuccess={handleGoogleSuccess}
             onGoogleError={() => showToast("Google Sign-In Failed")}
             onOpenSettings={() => setShowSettingsModal(true)}
-            onImportNotes={() => { setNotesImportFromOnboarding(false); setShowNotesImportModal(true); }}
+            onImportNotes={() => openNotesImport("bills")}
             onOpenInstallGuide={() => setShowInstallGuide(true)}
             isAppMode={appInstall.added}
             importInputRef={importInputRef}
@@ -1578,6 +1586,7 @@ const copySummaryToClipboard = async () => {
               isOpen={showNotesImportModal}
               onClose={() => { setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }}
               globalData={globalData}
+              initialMode={notesImportMode}
               commitImportTransition={syncedCommitTransition}
               onImportSuccess={handleNotesImportSuccess}
             />
