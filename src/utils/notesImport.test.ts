@@ -4,6 +4,7 @@ import { readBudgetSpending } from "./budgeting";
 import { isValidFinanceData } from "./validationHelpers";
 import {
   applyNotesImport,
+  normalizeAiNoteItems,
   parseFinanceNotes,
   SAMPLE_FINANCE_NOTE,
 } from "./notesImport";
@@ -102,6 +103,27 @@ describe("parseFinanceNotes", () => {
       "Remember to check receipt later",
     ]);
   });
+
+  it("treats every amount line as a commitment in bills mode even without headings", () => {
+    const plainCommitments = `
+      Dorm - 6,500
+      Kuryente - 3,200 due 18
+      Gym - 2,000
+      Atome - 1,450 due 15
+      Mom - 5,000
+    `;
+    const parsed = parseFinanceNotes(plainCommitments, INITIAL_UNIFIED_DATA, fixedNow, "bills");
+
+    expect(parsed.wallets).toHaveLength(0);
+    expect(parsed.expenses).toHaveLength(0);
+    expect(parsed.inflows).toHaveLength(0);
+    expect(parsed.bills).toHaveLength(5);
+    expect(parsed.bills[0]).toMatchObject({ name: "Dorm", amount: 6500, dueDay: "1", type: "Bill" });
+    expect(parsed.bills[1]).toMatchObject({ name: "Kuryente", amount: 3200, dueDay: "18", type: "Bill" });
+    expect(parsed.bills[2]).toMatchObject({ name: "Gym", amount: 2000, type: "Subscription" });
+    expect(parsed.bills[3]).toMatchObject({ name: "Atome", amount: 1450, dueDay: "15", type: "Loan / Installment" });
+    expect(parsed.bills[4]).toMatchObject({ name: "Mom", amount: 5000, type: "Bill" });
+  });
 });
 
 describe("applyNotesImport", () => {
@@ -170,5 +192,42 @@ describe("applyNotesImport", () => {
     expect(failResult.ok).toBe(false);
     expect(failResult.data).toBe(seed);
     expect(seed.wallets.main).toBe(500);
+  });
+
+  it("normalizes AI-extracted installment start/end months and new wallet references cleanly", () => {
+    const seed = structuredClone(INITIAL_UNIFIED_DATA);
+    const normalized = normalizeAiNoteItems(
+      [
+        { kind: "wallet", name: "Maya", amount: 18000, useForSavings: true },
+        {
+          kind: "bill",
+          name: "Macbook Loan",
+          amount: 5444.17,
+          billType: "Loan / Installment",
+          dueDay: 15,
+          startMonth: "December 2026",
+          endMonth: "October 2027",
+          walletHint: "Maya",
+        },
+      ],
+      seed,
+      fixedNow
+    );
+
+    const applied = applyNotesImport(seed, normalized, { alreadyInWalletBalances: true }, fixedNow.getTime());
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const maya = applied.data.settings?.customWallets?.find(w => w.label === "Maya");
+    expect(maya).toBeDefined();
+    expect(applied.data.settings?.savingsWalletIds).toContain(maya!.id);
+    expect(applied.data.library.bills[0]).toMatchObject({
+      name: "Macbook Loan",
+      amount: 5444.17,
+      dueDay: "15",
+      type: "Loan / Installment",
+      startMonth: "December 2026",
+      endMonth: "October 2027",
+      wallet: maya!.id,
+    });
   });
 });

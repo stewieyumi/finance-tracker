@@ -90,6 +90,7 @@ interface OperationsTabProps {
   gigsLabel?: string;
   gigCategories?: string[];
   highlightOverdue?: boolean;
+  onImportNotes?: () => void;
 }
 
 export const OperationsTab: React.FC<OperationsTabProps> = ({
@@ -135,6 +136,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   gigsLabel,
   gigCategories,
   highlightOverdue,
+  onImportNotes,
 }) => {
   const [billJump, setBillJump] = React.useState<{ id: string; sequence: number }>();
 
@@ -198,6 +200,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               customWallets={customWallets}
               defaultWallet={defaultWallet}
               highlightOverdue={highlightOverdue}
+              onImportNotes={onImportNotes}
             />
           </ErrorBoundary>
         </div>

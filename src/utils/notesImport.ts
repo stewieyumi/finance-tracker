@@ -9,6 +9,7 @@ import type {
   UnifiedFinanceData,
 } from "../types/finance";
 import { isValidDateKey } from "./dateHelpers";
+import { isBudgetMonth } from "./budgeting";
 import { expenseCents, makeExpenseChange, validExpenseRevisions } from "./expenseChanges";
 import {
   applyWalletTransaction,
@@ -65,6 +66,47 @@ export interface ParsedNoteBill {
   dueDay: string;
   type: BillType;
   walletRef: string;
+  startMonth?: string;
+  endMonth?: string;
+}
+
+export type ReviewItemKind = "bill" | "expense" | "wallet" | "inflow";
+
+export interface ReviewQueueItem {
+  id: string;
+  kind: ReviewItemKind;
+  status: "pending" | "kept" | "removed";
+  name: string;
+  amount: number;
+  walletRef: string;
+  // Wallet fields
+  matchedWalletId: string | null;
+  useForSavings: boolean;
+  // Commitment / Bill fields
+  dueDay: string;
+  billType: BillType;
+  startMonth: string;
+  endMonth: string;
+  // Expense fields
+  category: ExpenseCategory;
+  date: string;
+  // Inflow fields
+  frequency: ReceivableFrequency;
+}
+
+export interface AiParsedNoteItem {
+  kind: ReviewItemKind;
+  name: string;
+  amount: number;
+  walletHint?: string;
+  billType?: BillType;
+  dueDay?: number;
+  startMonth?: string;
+  endMonth?: string;
+  category?: ExpenseCategory;
+  date?: string;
+  frequency?: ReceivableFrequency;
+  useForSavings?: boolean;
 }
 
 export interface ParsedNoteInflow {
@@ -104,7 +146,8 @@ export type NotesImportResult =
   | { ok: true; data: UnifiedFinanceData; summary: NotesImportSummary }
   | { ok: false; data: UnifiedFinanceData; error: string };
 
-type SectionKind = "auto" | "wallets" | "expenses" | "bills" | "inflows";
+export type NotesImportMode = "auto" | "bills" | "expenses" | "wallets" | "inflows";
+type SectionKind = NotesImportMode;
 
 const MONTH_ABBR: Record<string, number> = {
   jan: 1, january: 1,
@@ -123,10 +166,27 @@ const MONTH_ABBR: Record<string, number> = {
 
 const WALLET_HINT_PATTERN = /\b(gcash|maya|paymaya|bpi|bdo|unionbank|ub|metrobank|maribank|seabank|gotyme|cimb|tonik|landbank|rcbc|security bank|eastwest|pnb|chinabank|china bank|grabpay|shopeepay|cash|wallet|bank|savings|vault|checking|payroll|mp2|ownbank|netbank|komo)\b/i;
 const SAVINGS_HINT_PATTERN = /\b(saving|savings|vault|emergency|stash|reserve|mp2)\b/i;
-const BILL_HINT_PATTERN = /\b(rent|meralco|maynilad|electric|electricity|water bill|internet|wifi|pldt|converge|globe fiber|netflix|spotify|icloud|youtube|disney|subscription|loan|installment|spaylater|sloan|gcredit|billease|home credit|mortgage|tuition|insurance|assoc|condo dues|due\s+\d{1,2})\b/i;
+const BILL_HINT_PATTERN = /\b(rent|upa|dorm|boarding|meralco|maynilad|kuryente|tubig|electric|electricity|water bill|internet|wifi|pldt|converge|globe|smart|dito|postpaid|netflix|spotify|icloud|youtube|disney|gym|subscription|loan|installment|spaylater|sloan|gcredit|ggives|atome|lazpaylater|maya credit|revi|tala|billease|home credit|mortgage|credit card|cc|tuition|insurance|hmo|sss|pag-?ibig|philhealth|assoc|condo|hulog|utang|bayarin|car loan|motor|due\s+\d{1,2})\b/i;
 const SUBSCRIPTION_HINT_PATTERN = /\b(netflix|spotify|icloud|youtube|disney|apple one|canva|chatgpt|google one|gym|prime|hbo|subscription|adobe|figma)\b/i;
-const LOAN_HINT_PATTERN = /\b(loan|installment|spaylater|sloan|gcredit|billease|home credit|mortgage|credit card|payoff|amortization)\b/i;
+const LOAN_HINT_PATTERN = /\b(loan|installment|spaylater|sloan|gcredit|ggives|atome|lazpaylater|maya credit|revi|tala|billease|home credit|mortgage|credit card|cc|car loan|hulog|utang|payoff|amortization)\b/i;
 const INFLOW_HINT_PATTERN = /\b(salary|payday|sweldo|sahod|income|allowance|freelance|client|invoice|shoot|retainer|receivable|owed|commission|bonus|refund|reimbursement|payout|gig)\b/i;
+
+export const SAMPLE_COMMITMENTS_NOTE = `- Dorm / Rent ₱6,500 due 5
+- Kuryente ₱3,200 due 18
+- Internet ₱1,699 due 15
+- SPayLater ₱1,450 due 15
+- Netflix ₱549 due 20
+- Gym ₱2,000 due 1
+- Mom ₱5,000 due 30`;
+
+export const SAMPLE_EXPENSES_NOTE = `Dec 15
+- Coffee ₱180
+- Groceries ₱1,450
+- Grab ride ₱265
+
+Dec 16
+- Lunch ₱220
+- Laundry ₱195`;
 
 export const SAMPLE_FINANCE_NOTE = `Wallets:
 - Main Account: ₱12,500
@@ -415,7 +475,8 @@ function extractWalletHint(
 export function parseFinanceNotes(
   rawText: string,
   existingData: Pick<UnifiedFinanceData, "settings" | "wallets">,
-  now: Date = new Date()
+  now: Date = new Date(),
+  mode: NotesImportMode = "auto"
 ): NotesParseResult {
   const existingWallets = existingData.settings?.customWallets ?? [];
   const enabledSavings = new Set(enabledSavingsWalletIds(existingData.settings));
@@ -450,7 +511,7 @@ export function parseFinanceNotes(
     });
   };
 
-  let activeSection: SectionKind = "auto";
+  let activeSection: SectionKind = mode;
   let activeDate: string = todayKey;
   let seq = 0;
   const nextDraftId = (prefix: string) => `${prefix}_${++seq}`;
@@ -763,6 +824,8 @@ export function applyNotesImport(
       dueDay: String(dayNum),
       type: item.type,
       wallet: resolveWallet(item.walletRef),
+      ...(item.startMonth && isBudgetMonth(item.startMonth) ? { startMonth: item.startMonth } : {}),
+      ...(item.endMonth && isBudgetMonth(item.endMonth) ? { endMonth: item.endMonth } : {}),
     });
   }
 
@@ -826,4 +889,268 @@ export function applyNotesImport(
       inflowsAdded: newInflows.length,
     },
   };
+}
+
+export function normalizeAiNoteItems(
+  items: AiParsedNoteItem[],
+  existingData: Pick<UnifiedFinanceData, "settings" | "wallets">,
+  now: Date = new Date()
+): NotesParseResult {
+  const existingWallets = existingData.settings?.customWallets ?? [];
+  const enabledSavings = new Set(enabledSavingsWalletIds(existingData.settings));
+  const defaultWalletId =
+    existingWallets.find(w => w.id === existingData.settings?.defaultWallet)?.id ??
+    existingWallets[0]?.id ??
+    "main";
+  const todayKey = localTodayKey(now);
+
+  const wallets: ParsedNoteWallet[] = [];
+  const expenses: ParsedNoteExpense[] = [];
+  const bills: ParsedNoteBill[] = [];
+  const inflows: ParsedNoteInflow[] = [];
+
+  const walletCandidates: WalletCandidate[] = existingWallets.map(w => ({
+    ref: w.id,
+    label: w.label,
+    normalized: normalizeLabel(w.label),
+  }));
+
+  const matchWalletByName = (hint?: string): string | null => {
+    const norm = normalizeLabel(hint ?? "");
+    if (!norm) return null;
+    const exact = walletCandidates.find(c => c.normalized === norm);
+    if (exact) return exact.ref;
+    const partial = walletCandidates.find(
+      c => norm.length >= 3 && (c.normalized.includes(norm) || norm.includes(c.normalized))
+    );
+    return partial?.ref ?? null;
+  };
+
+  let seq = 0;
+  const nextId = (prefix: string) => `${prefix}_${++seq}`;
+
+  // Pass 1: register wallets first so expenses/bills/inflows can reference new wallets
+  for (const item of items) {
+    if (item.kind !== "wallet") continue;
+    const name = item.name.trim();
+    if (!name) continue;
+    const matchedRef = matchWalletByName(name);
+    const matchedExisting = matchedRef && !matchedRef.startsWith("new:")
+      ? existingWallets.find(w => w.id === matchedRef)
+      : undefined;
+    const draftId = nextId("nw");
+    const label = matchedExisting ? matchedExisting.label : name;
+    wallets.push({
+      id: draftId,
+      selected: true,
+      label,
+      balance: Math.max(0, Math.round(item.amount * 100) / 100),
+      matchedWalletId: matchedExisting?.id ?? null,
+      useForSavings: Boolean(
+        item.useForSavings ||
+        (matchedExisting && enabledSavings.has(matchedExisting.id)) ||
+        SAVINGS_HINT_PATTERN.test(name)
+      ),
+    });
+    const ref = matchedExisting ? matchedExisting.id : `new:${draftId}`;
+    const norm = normalizeLabel(name);
+    if (norm && !walletCandidates.some(c => c.normalized === norm)) {
+      walletCandidates.push({ ref, label, normalized: norm });
+    }
+  }
+
+  // Pass 2: bills, expenses, inflows
+  for (const item of items) {
+    if (item.kind === "wallet") continue;
+    const name = item.name.trim();
+    const amount = Math.round(item.amount * 100) / 100;
+    if (!name || amount <= 0) continue;
+    const walletRef = matchWalletByName(item.walletHint) ?? defaultWalletId;
+
+    if (item.kind === "bill") {
+      bills.push({
+        id: nextId("nb"),
+        selected: true,
+        name,
+        amount,
+        dueDay: item.dueDay && item.dueDay >= 1 && item.dueDay <= 31 ? String(item.dueDay) : "1",
+        type: item.billType ?? detectBillType(name),
+        walletRef,
+        ...(item.startMonth && isBudgetMonth(item.startMonth) ? { startMonth: item.startMonth } : {}),
+        ...(item.endMonth && isBudgetMonth(item.endMonth) ? { endMonth: item.endMonth } : {}),
+      });
+    } else if (item.kind === "expense") {
+      expenses.push({
+        id: nextId("ne"),
+        selected: true,
+        merchant: name,
+        amount,
+        category: item.category && NOTE_EXPENSE_CATEGORIES.includes(item.category)
+          ? item.category
+          : guessExpenseCategory(name),
+        walletRef,
+        date: item.date && isValidDateKey(item.date) ? item.date : todayKey,
+      });
+    } else if (item.kind === "inflow") {
+      const freq = item.frequency ?? "No Specific Date";
+      inflows.push({
+        id: nextId("ni"),
+        selected: true,
+        name,
+        amount,
+        frequency: freq,
+        ...(freq === "By Date" && item.date && isValidDateKey(item.date) ? { date: item.date } : {}),
+        walletRef,
+      });
+    }
+  }
+
+  return { wallets, expenses, bills, inflows, skippedLines: [] };
+}
+
+export function buildReviewQueue(
+  parsed: NotesParseResult,
+  defaultWalletId: string,
+  todayKey: string
+): ReviewQueueItem[] {
+  const queue: ReviewQueueItem[] = [];
+
+  for (const w of parsed.wallets) {
+    queue.push({
+      id: w.id,
+      kind: "wallet",
+      status: w.selected ? "pending" : "removed",
+      name: w.label,
+      amount: w.balance,
+      walletRef: w.matchedWalletId ?? defaultWalletId,
+      matchedWalletId: w.matchedWalletId,
+      useForSavings: w.useForSavings,
+      dueDay: "1",
+      billType: "Bill",
+      startMonth: "",
+      endMonth: "",
+      category: "Other",
+      date: todayKey,
+      frequency: "No Specific Date",
+    });
+  }
+
+  for (const b of parsed.bills) {
+    queue.push({
+      id: b.id,
+      kind: "bill",
+      status: b.selected ? "pending" : "removed",
+      name: b.name,
+      amount: b.amount,
+      walletRef: b.walletRef || defaultWalletId,
+      matchedWalletId: null,
+      useForSavings: false,
+      dueDay: b.dueDay || "1",
+      billType: b.type,
+      startMonth: b.startMonth ?? "",
+      endMonth: b.endMonth ?? "",
+      category: "Other",
+      date: todayKey,
+      frequency: "No Specific Date",
+    });
+  }
+
+  for (const e of parsed.expenses) {
+    queue.push({
+      id: e.id,
+      kind: "expense",
+      status: e.selected ? "pending" : "removed",
+      name: e.merchant,
+      amount: e.amount,
+      walletRef: e.walletRef || defaultWalletId,
+      matchedWalletId: null,
+      useForSavings: false,
+      dueDay: "1",
+      billType: "Bill",
+      startMonth: "",
+      endMonth: "",
+      category: e.category,
+      date: e.date || todayKey,
+      frequency: "No Specific Date",
+    });
+  }
+
+  for (const i of parsed.inflows) {
+    queue.push({
+      id: i.id,
+      kind: "inflow",
+      status: i.selected ? "pending" : "removed",
+      name: i.name,
+      amount: i.amount,
+      walletRef: i.walletRef || defaultWalletId,
+      matchedWalletId: null,
+      useForSavings: false,
+      dueDay: "1",
+      billType: "Bill",
+      startMonth: "",
+      endMonth: "",
+      category: "Other",
+      date: i.date || todayKey,
+      frequency: i.frequency,
+    });
+  }
+
+  return queue;
+}
+
+export function queueToDraft(
+  queue: ReviewQueueItem[]
+): Pick<NotesParseResult, "wallets" | "expenses" | "bills" | "inflows"> {
+  const wallets: ParsedNoteWallet[] = [];
+  const expenses: ParsedNoteExpense[] = [];
+  const bills: ParsedNoteBill[] = [];
+  const inflows: ParsedNoteInflow[] = [];
+
+  for (const item of queue) {
+    const selected = item.status !== "removed";
+    if (item.kind === "wallet") {
+      wallets.push({
+        id: item.id,
+        selected,
+        label: item.name,
+        balance: item.amount,
+        matchedWalletId: item.matchedWalletId,
+        useForSavings: item.useForSavings,
+      });
+    } else if (item.kind === "bill") {
+      bills.push({
+        id: item.id,
+        selected,
+        name: item.name,
+        amount: item.amount,
+        dueDay: item.dueDay,
+        type: item.billType,
+        walletRef: item.walletRef,
+        ...(item.startMonth ? { startMonth: item.startMonth } : {}),
+        ...(item.endMonth ? { endMonth: item.endMonth } : {}),
+      });
+    } else if (item.kind === "expense") {
+      expenses.push({
+        id: item.id,
+        selected,
+        merchant: item.name,
+        amount: item.amount,
+        category: item.category,
+        walletRef: item.walletRef,
+        date: item.date,
+      });
+    } else {
+      inflows.push({
+        id: item.id,
+        selected,
+        name: item.name,
+        amount: item.amount,
+        frequency: item.frequency,
+        ...(item.frequency === "By Date" && item.date ? { date: item.date } : {}),
+        walletRef: item.walletRef,
+      });
+    }
+  }
+
+  return { wallets, expenses, bills, inflows };
 }

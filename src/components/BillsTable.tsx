@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Check, Circle, Edit2, Save, Trash2, Plus, Calendar, CalendarPlus, Filter, ChevronDown, RotateCcw, X, Eye, EyeOff } from "lucide-react";
+import { Check, Circle, Edit2, Save, Trash2, Plus, Calendar, CalendarPlus, Filter, ChevronDown, RotateCcw, X, Eye, EyeOff, FileText } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { LoanProgressBadge } from "./LoanProgressBadge";
 import { BillMobileRow } from "./BillMobileRow";
@@ -37,12 +37,13 @@ interface BillsTableProps {
   defaultWallet?: string;
   highlightOverdue?: boolean;
   onExportMonthCalendar?: (bills: BillViewModel[], monthKey: string) => void;
+  onImportNotes?: () => void;
 }
 
 export const BillsTable: React.FC<BillsTableProps> = React.memo(({
   activeBills, selectedMonth, onPayAhead, jumpToBillId, onToggleStatus, onAddBill, onDeleteBill, onSaveEdit, onResetMonthOverride,
   editingId, setEditingId, editForm, setEditForm, customWallets, defaultWallet = "main", highlightOverdue = false,
-  onExportMonthCalendar, onConfirmPriorBillPayments
+  onExportMonthCalendar, onConfirmPriorBillPayments, onImportNotes
 }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [newBill, setNewBill] = useState({ name: "", amount: "", dueDay: "1", type: "Bill" as BillType, startMonth: selectedMonth, endMonth: selectedMonth, wallet: defaultWallet });
@@ -247,9 +248,16 @@ export const BillsTable: React.FC<BillsTableProps> = React.memo(({
        hideSettled={hideSettled}
      />}
 
-      <button data-guide-interactive="open" data-guide-target="add" onClick={() => setIsAdding(true)} className="w-full mt-3.5 py-3.5 border border-dashed border-inverse/[0.15] hover:border-blue-500/50 hover:bg-blue-500/10 text-muted hover:text-blue-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
-        <Plus size={15} /> Add New Commitment
-      </button>
+      <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
+        <button data-guide-interactive="open" data-guide-target="add" onClick={() => setIsAdding(true)} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-blue-500/50 hover:bg-blue-500/10 text-muted hover:text-blue-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
+          <Plus size={15} /> Add New Commitment
+        </button>
+        {onImportNotes && (
+          <button type="button" onClick={onImportNotes} className="min-h-11 px-4 py-3 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
+            <FileText size={14} aria-hidden="true" /> Import from Notes
+          </button>
+        )}
+      </div>
 
       {/* EDIT MODAL */}
      {editingId && activeBills.some(b => b.id === editingId) && (
