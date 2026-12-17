@@ -1,7 +1,7 @@
 import { GuideButton } from "./ContextGuideControls";
 import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
-import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft } from 'lucide-react';
+import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank } from 'lucide-react';
 import { UnifiedFinanceData, CustomWallet, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
 import { formatPHP } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
@@ -50,6 +50,9 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
   const [editingId, setEditingId] = useState<string | null>(null);
   const [walletName, setWalletName] = useState("");
   const [walletColor, setWalletColor] = useState(COLORS[2]);
+  const [walletUseForSavings, setWalletUseForSavings] = useState(false);
+
+  const editingReservedSavings = editingId ? (readWalletSavings(globalData, editingId).savings ?? 0) : 0;
 
   const handleAddOrEdit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +62,8 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
     setGlobalData(prev => {
       let updatedWallets = [...(prev.settings?.customWallets || [])];
       const nextWallets = { ...prev.wallets };
-      
+      let targetWalletId = editingId;
+
       if (editingId) {
         updatedWallets = updatedWallets.map(w => w.id === editingId ? { ...w, label: name, color: walletColor } : w);
       } else {
@@ -73,16 +77,44 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
         }
         updatedWallets.push({ id: newId, label: name, color: walletColor });
         nextWallets[newId] = 0;
+        targetWalletId = newId;
       }
 
-      return { ...prev, settings: { ...(prev.settings || {}), customWallets: updatedWallets }, wallets: nextWallets, updatedAt: Date.now() } as any;
+      const prevEnabled = enabledSavingsWalletIds(prev.settings);
+      const reservedIds = Object.entries(prev.settings?.walletSavings ?? {})
+        .filter(([, amount]) => typeof amount === "number" && amount > 0)
+        .map(([id]) => id);
+      let nextSavingsWalletIds = prev.settings?.savingsWalletIds;
+      if (targetWalletId) {
+        const hasReserved = reservedIds.includes(targetWalletId);
+        if (walletUseForSavings || hasReserved) {
+          nextSavingsWalletIds = [...new Set([...prevEnabled, targetWalletId, ...reservedIds])];
+        } else if (prev.settings?.savingsWalletIds !== undefined || prevEnabled.includes(targetWalletId)) {
+          nextSavingsWalletIds = [...new Set([...prevEnabled.filter(id => id !== targetWalletId), ...reservedIds])];
+        }
+      }
+
+      return {
+        ...prev,
+        settings: {
+          ...(prev.settings || {}),
+          customWallets: updatedWallets,
+          ...(nextSavingsWalletIds !== undefined ? { savingsWalletIds: nextSavingsWalletIds } : {}),
+        },
+        wallets: nextWallets,
+        updatedAt: Date.now(),
+      } as any;
     });
-    setWalletName(""); setEditingId(null); setShowAdd(false);
+    setWalletName(""); setEditingId(null); setWalletUseForSavings(false); setShowAdd(false);
   };
 
   const openEdit = (id: string, currentLabel: string, currentColor: string) => {
     returnFocusId.current = `${formId}-edit-${id}`; setNameError('');
-    setEditingId(id); setWalletName(currentLabel); setWalletColor(currentColor || COLORS[2]); setShowAdd(true);
+    setEditingId(id);
+    setWalletName(currentLabel);
+    setWalletColor(currentColor || COLORS[2]);
+    setWalletUseForSavings(enabledSavingsWalletIds(globalData.settings).includes(id));
+    setShowAdd(true);
   };
 
   const archiveBlock = (data: UnifiedFinanceData, id: string) => {
@@ -158,6 +190,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
 
   const reconciled = reconcileWalletBalances(globalData);
   const customWallets = globalData.settings?.customWallets || [];
+  const savingsEnabledIds = enabledSavingsWalletIds(globalData.settings);
   const totalWalletBalance = reconciled.totalLiquid;
   const savingsTotals = walletSavingsTotals(globalData);
   const hasFundedWallet = reconciled.activeWallets.some(wallet => wallet.balance > 0 &&
@@ -256,7 +289,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
           </div>
         </details>
       )}
-      <WalletGrid enabledSavingsIds={enabledSavingsWalletIds(globalData.settings)} savings={globalData.settings?.walletSavings} onSaveSavings={onSaveSavings} firstBalanceButtonRef={firstBalanceButtonRef} wallets={globalData.wallets} milestoneWallet={globalData.settings?.milestoneWallet} savingsWallet={globalData.settings?.savingsWallet} customWallets={customWallets} onCommit={onCommit} onIncrement={onIncrement} />
+      <WalletGrid enabledSavingsIds={savingsEnabledIds} savings={globalData.settings?.walletSavings} onSaveSavings={onSaveSavings} firstBalanceButtonRef={firstBalanceButtonRef} wallets={globalData.wallets} milestoneWallet={globalData.settings?.milestoneWallet} savingsWallet={globalData.settings?.savingsWallet} customWallets={customWallets} onCommit={onCommit} onIncrement={onIncrement} />
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-subtle bg-surface-elevated px-4 py-2.5 shadow-sm"><p className="min-w-0 flex-1 text-xs leading-snug text-muted">Enable Savings only for the wallets you use to set money aside.</p>{onOpenSettings && <button type="button" onClick={onOpenSettings} className="min-h-11 shrink-0 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong">Savings settings</button>}</div>
       <div className="rounded-2xl bg-surface p-3 sm:p-4">
         <div className="flex items-center justify-between mb-4"><h2 data-guide-target="accounts" className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"><CreditCard size={14} className="text-emerald-400" /> Account Management</h2></div>
@@ -265,7 +298,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
           <div className="mb-4 overflow-hidden rounded-xl bg-surface-low divide-y divide-subtle">
             {customWallets.map(w => (
               <div key={w.id} className="flex min-h-12 items-center justify-between px-3 py-2">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5"><div className={`h-2.5 w-2.5 shrink-0 rounded-full bg-current ${w.color || 'text-emerald-400'} shadow-[0_0_8px_currentColor]`} /><div className="min-w-0"><span className="privacy-blur block break-words text-xs font-semibold text-primary">{w.label}</span><span className="privacy-blur mt-1 block break-all font-mono text-xs text-muted">{parseWalletBalance(globalData.wallets[w.id]).isValid ? formatPHP(getSafeWalletBalance(globalData.wallets[w.id])) : "Balance needs review"}</span></div></div>
+                <div className="flex min-w-0 flex-1 items-center gap-2.5"><div className={`h-2.5 w-2.5 shrink-0 rounded-full bg-current ${w.color || 'text-emerald-400'} shadow-[0_0_8px_currentColor]`} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><span className="privacy-blur block break-words text-xs font-semibold text-primary">{w.label}</span>{savingsEnabledIds.includes(w.id) && <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500"><PiggyBank size={10} aria-hidden="true" /> Savings</span>}</div><span className="privacy-blur mt-1 block break-all font-mono text-xs text-muted">{parseWalletBalance(globalData.wallets[w.id]).isValid ? formatPHP(getSafeWalletBalance(globalData.wallets[w.id])) : "Balance needs review"}</span></div></div>
                 <div className="flex items-center gap-1">
                   <button id={`${formId}-edit-${w.id}`} type="button" onClick={() => openEdit(w.id, w.label, w.color || COLORS[2])} aria-label={`Edit ${w.label} account`} className="grid min-h-11 min-w-11 place-items-center text-faint hover:text-amber-400 p-1.5 transition rounded-lg hover:bg-amber-500/10"><Edit2 size={14} /></button>
                   <button onClick={() => handleArchive(w.id, w.label)} aria-label={`Archive ${w.label} account`} className="grid min-h-11 min-w-11 place-items-center text-faint hover:text-rose-400 p-1.5 transition rounded-lg hover:bg-rose-500/10"><Archive size={14} /></button>
@@ -296,13 +329,33 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
             <div><p id={`${formId}-colors`} className="text-[10px] text-faint uppercase font-semibold mb-2 block">Accent Color</p>
               <div role="group" aria-labelledby={`${formId}-colors`} className="flex items-center flex-wrap gap-1">{COLORS.map((c, index) => <button type="button" key={c} aria-label={`${COLOR_NAMES[index]} accent`} aria-pressed={walletColor === c} onClick={() => setWalletColor(c)} className="grid size-11 place-items-center rounded-xl hover:bg-fill"><span aria-hidden="true" className={`size-6 rounded-full bg-current ${c} border-2 transition-all duration-300 ${walletColor === c ? 'border-strong scale-110 shadow-[0_0_12px_currentColor]' : 'border-transparent opacity-40'}`} /></button>)}</div>
             </div>
+            <label className={`flex items-start gap-3 rounded-xl border border-subtle bg-surface-sunken p-3 ${editingReservedSavings > 0 ? "opacity-80 cursor-not-allowed" : "cursor-pointer"}`}>
+              <input
+                type="checkbox"
+                checked={walletUseForSavings || editingReservedSavings > 0}
+                disabled={editingReservedSavings > 0}
+                onChange={event => setWalletUseForSavings(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                  <PiggyBank size={13} className="text-emerald-400 shrink-0" aria-hidden="true" />
+                  Use this wallet for Savings
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                  {editingReservedSavings > 0
+                    ? "Release this wallet’s Savings in Wallets before turning this off."
+                    : "Lets you set aside a Savings reserve inside this wallet without moving money."}
+                </span>
+              </span>
+            </label>
             <div className="flex items-center gap-2 pt-2 border-t border-inverse/[0.04]">
-              <button type="button" onClick={() => { setShowAdd(false); setEditingId(null); setWalletName(""); }} className="min-h-11 flex-1 py-2.5 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold rounded-xl transition">Cancel</button>
+              <button type="button" onClick={() => { setShowAdd(false); setEditingId(null); setWalletName(""); setWalletUseForSavings(false); }} className="min-h-11 flex-1 py-2.5 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold rounded-xl transition">Cancel</button>
               <button type="submit" className="min-h-11 flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-emerald-900/20 transition">{editingId ? "Update" : "Save"} Account</button>
             </div>
           </form>
         ) : (
-          <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); }} className="w-full py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
+          <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="w-full py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
         )}
       </div>
     </div>

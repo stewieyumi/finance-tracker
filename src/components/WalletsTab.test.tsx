@@ -263,3 +263,36 @@ it("keeps the total, savings and Transfer above wallet cards and Account Managem
   expect(total).toHaveTextContent("₱4,500.00");
   expect(total).toHaveTextContent("Available to spend");
 });
+
+it("lets users mark a wallet for Savings when adding or editing and locks disabling while savings are reserved", () => {
+  const data = makeData();
+  data.settings = {
+    ...data.settings,
+    savingsWalletIds: ["w_fallback"],
+    walletSavings: { w_fallback: 500 },
+  };
+  const setGlobalData = vi.fn();
+  render(<WalletsTab globalData={data} setGlobalData={setGlobalData} onCommit={vi.fn()} onIncrement={vi.fn()} />);
+
+  // Add a new account with Use this wallet for Savings checked
+  fireEvent.click(screen.getByRole("button", { name: /add new account/i }));
+  fireEvent.change(screen.getByLabelText("Account Name"), { target: { value: "GoTyme Stash" } });
+  const addSavingsCheckbox = screen.getByRole("checkbox", { name: /use this wallet for savings/i });
+  expect(addSavingsCheckbox).not.toBeChecked();
+  fireEvent.click(addSavingsCheckbox);
+  fireEvent.click(screen.getByRole("button", { name: /save account/i }));
+
+  const addUpdater = setGlobalData.mock.calls[0][0];
+  const afterAdd = addUpdater(data) as UnifiedFinanceData;
+  const created = afterAdd.settings?.customWallets?.find(w => w.label === "GoTyme Stash");
+  expect(created).toBeDefined();
+  expect(afterAdd.settings?.savingsWalletIds).toContain(created!.id);
+  expect(afterAdd.settings?.savingsWalletIds).toContain("w_fallback");
+
+  // Edit a wallet that currently holds reserved Savings -> checkbox is checked and locked
+  fireEvent.click(screen.getByRole("button", { name: "Edit Fallback Wallet account" }));
+  const editSavingsCheckbox = screen.getByRole("checkbox", { name: /use this wallet for savings/i });
+  expect(editSavingsCheckbox).toBeChecked();
+  expect(editSavingsCheckbox).toBeDisabled();
+  expect(screen.getByText(/release this wallet’s savings in wallets before turning this off/i)).toBeInTheDocument();
+});

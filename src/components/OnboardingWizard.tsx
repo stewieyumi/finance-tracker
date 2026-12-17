@@ -14,6 +14,8 @@ import {
   Moon,
   Monitor,
   Sparkles,
+  FileText,
+  PiggyBank,
 } from "lucide-react";
 import {
   UnifiedFinanceData,
@@ -29,6 +31,7 @@ interface OnboardingWizardProps {
   onComplete: (completedData: UnifiedFinanceData) => void;
   onSkip: () => void;
   onStartTracking?: () => void;
+  onImportNotes?: () => void;
   userName?: string;
 }
 
@@ -43,6 +46,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onComplete,
   onSkip,
   onStartTracking,
+  onImportNotes,
   userName,
 }) => {
   const [step, setStep] = useState<number>(1);
@@ -86,12 +90,25 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const customPaydayDays = normalizePaydayDays(paydayParts.map(Number));
 
   // Step 3: Wallets
-  const [wallets, setWallets] = useState<CustomWallet[]>(
-    globalData.settings?.customWallets?.length
-      ? globalData.settings.customWallets.map(w => ({ ...w }))
-      : DEFAULT_WALLETS.map(w => ({ ...w }))
-  );
+  const initialWallets = globalData.settings?.customWallets?.length
+    ? globalData.settings.customWallets.map(w => ({ ...w }))
+    : DEFAULT_WALLETS.map(w => ({ ...w }));
+  const reservedSavingsIds = Object.entries(globalData.settings?.walletSavings ?? {})
+    .filter(([, amount]) => typeof amount === "number" && amount > 0)
+    .map(([id]) => id);
+  const [wallets, setWallets] = useState<CustomWallet[]>(initialWallets);
+  const [savingsWalletIds, setSavingsWalletIds] = useState<string[]>(() => {
+    const explicit = globalData.settings?.savingsWalletIds;
+    if (Array.isArray(explicit)) {
+      return [...new Set([...explicit, ...reservedSavingsIds])].filter(
+        id => initialWallets.some(w => w.id === id) || reservedSavingsIds.includes(id)
+      );
+    }
+    const fallback = initialWallets.find(w => w.id === "savings")?.id ?? initialWallets[0]?.id;
+    return [...new Set([...(fallback ? [fallback] : []), ...reservedSavingsIds])];
+  });
   const [newWalletLabel, setNewWalletLabel] = useState("");
+  const [newWalletSavings, setNewWalletSavings] = useState(false);
 
   // Step 4: Milestone Goal
   const [goalName, setGoalName] = useState<string>(
@@ -103,6 +120,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [milestoneWallet, setMilestoneWallet] = useState<string>(
     globalData.settings?.milestoneWallet || "main"
   );
+  const [touchedMilestoneWallet, setTouchedMilestoneWallet] = useState(false);
 
   // Step 5: Theme
   const [theme, setTheme] = useState<"dark" | "light" | "system">(
@@ -129,6 +147,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     );
   };
 
+  const handleToggleSavingsWallet = (id: string) => {
+    if (reservedSavingsIds.includes(id)) return;
+    setSavingsWalletIds(prev =>
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
+  };
+
   const handleAddWallet = () => {
     const trimmed = newWalletLabel.trim();
     if (!trimmed) return;
@@ -137,11 +162,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       ...prev,
       { id: newId, label: trimmed, color: "text-purple-400" },
     ]);
+    if (newWalletSavings) {
+      setSavingsWalletIds(prev => (prev.includes(newId) ? prev : [...prev, newId]));
+    }
     setNewWalletLabel("");
+    setNewWalletSavings(false);
   };
 
   const handleRemoveWallet = (id: string) => {
     if (wallets.length <= 1) return; // Keep at least one wallet
+    if (reservedSavingsIds.includes(id)) return; // Do not delete wallet with reserved savings
     const existingBal = globalData.wallets?.[id];
     if (existingBal !== undefined) {
       const parsed = parseWalletBalance(existingBal);
@@ -150,6 +180,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
     }
     setWallets(prev => prev.filter(w => w.id !== id));
+    setSavingsWalletIds(prev => prev.filter(item => item !== id));
     if (milestoneWallet === id) {
       const remaining = wallets.filter(w => w.id !== id);
       if (remaining[0]) setMilestoneWallet(remaining[0].id);
@@ -170,6 +201,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     const defaultActive = wallets[0]?.id || "main";
     const alignRoute = (currentRoute?: string) =>
       wallets.some(w => w.id === currentRoute) ? currentRoute! : defaultActive;
+
+    const validSavingsWalletIds = [...new Set([
+      ...savingsWalletIds.filter(id => wallets.some(w => w.id === id)),
+      ...reservedSavingsIds,
+    ])];
+    const alignedSavingsWallet =
+      validSavingsWalletIds.find(id => id === globalData.settings?.savingsWallet && wallets.some(w => w.id === id)) ??
+      validSavingsWalletIds.find(id => wallets.some(w => w.id === id)) ??
+      alignRoute(globalData.settings?.savingsWallet);
 
     const preset = workPreset === "custom" ? undefined : WORK_PRESETS[workPreset];
     const incomeSettings = hasRegularIncome ? {
@@ -193,7 +233,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         defaultWallet: alignRoute(globalData.settings?.defaultWallet),
         milestoneWallet: alignRoute(milestoneWallet),
         livingWallet: alignRoute(globalData.settings?.livingWallet),
-        savingsWallet: alignRoute(globalData.settings?.savingsWallet),
+        savingsWallet: alignedSavingsWallet,
+        savingsWalletIds: validSavingsWalletIds,
         transitWallet: alignRoute(globalData.settings?.transitWallet),
         theme,
         customWallets: wallets,
@@ -269,9 +310,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             {onStartTracking && <section aria-label="Start tracking today" className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
               <h2 className="text-sm font-semibold text-primary">Start with what you have today</h2>
               <p className="mt-1 text-xs leading-relaxed text-muted">Set one wallet’s current balance, then record your first expense. Income schedules, goals, and other tools can wait.</p>
-              <button type="button" onClick={onStartTracking} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-500">
-                Start with a wallet <ArrowRight size={14} aria-hidden="true" />
-              </button>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <button type="button" onClick={onStartTracking} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-500">
+                  Start with a wallet <ArrowRight size={14} aria-hidden="true" />
+                </button>
+                {onImportNotes && (
+                  <button type="button" onClick={onImportNotes} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-strong bg-surface-elevated px-3.5 text-sm font-semibold text-primary transition hover:bg-fill">
+                    <FileText size={14} aria-hidden="true" /> Import from Notes
+                  </button>
+                )}
+              </div>
             </section>}
 
             <fieldset>
@@ -516,68 +564,102 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <Wallet size={16} className="text-amber-400" /> Accounts & Wallets
               </h2>
               <p className="text-xs text-muted mt-1">
-                Customize your cash buckets. You can track liquid bank accounts, e-wallets, or cash.
+                Customize your cash buckets and check which wallet(s) you use for Savings.
               </p>
             </div>
 
             <div className="space-y-3">
-              <div className="space-y-2 max-h-48 overflow-y-auto">
-                {wallets.map((w, index) => (
-                  <div
-                    key={w.id}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-surface-sunken border border-inverse/[0.05]"
-                  >
-                    <span className={`w-2.5 h-2.5 rounded-full ${w.color || "text-blue-400"} bg-current shrink-0`} />
-                    <input
-                      type="text"
-                      aria-label={`Wallet ${index + 1} name`}
-                      value={w.label}
-                      onChange={e => {
-                        const val = e.target.value;
-                        setWallets(prev =>
-                          prev.map(item => (item.id === w.id ? { ...item, label: val } : item))
-                        );
-                      }}
-                      className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-lg px-2.5 py-1.5 text-xs text-strong"
-                    />
-                    {wallets.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove wallet ${index + 1}`}
-                        onClick={() => handleRemoveWallet(w.id)}
-                        className="grid size-11 shrink-0 place-items-center text-faint hover:text-rose-400 rounded-lg"
-                        title="Delete wallet"
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {wallets.map((w, index) => {
+                  const isSavings = savingsWalletIds.includes(w.id);
+                  const isLockedSavings = reservedSavingsIds.includes(w.id);
+                  return (
+                    <div
+                      key={w.id}
+                      className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-surface-sunken border border-inverse/[0.05] sm:flex-nowrap"
+                    >
+                      <span className={`w-2.5 h-2.5 rounded-full ${w.color || "text-blue-400"} bg-current shrink-0`} />
+                      <input
+                        type="text"
+                        aria-label={`Wallet ${index + 1} name`}
+                        value={w.label}
+                        onChange={e => {
+                          const val = e.target.value;
+                          setWallets(prev =>
+                            prev.map(item => (item.id === w.id ? { ...item, label: val } : item))
+                          );
+                        }}
+                        className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-lg px-2.5 py-1.5 text-xs text-strong"
+                      />
+                      <label
+                        className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                          isSavings
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+                            : "border-subtle bg-surface-input text-muted hover:text-primary"
+                        } ${isLockedSavings ? "opacity-80 cursor-not-allowed" : ""}`}
+                        title={isLockedSavings ? "Release this wallet's Savings in Wallets before turning this off." : "Enable Savings reserve in this wallet"}
                       >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                        <input
+                          type="checkbox"
+                          aria-label={`Use ${w.label || `Wallet ${index + 1}`} for Savings`}
+                          checked={isSavings}
+                          disabled={isLockedSavings}
+                          onChange={() => handleToggleSavingsWallet(w.id)}
+                          className="h-3.5 w-3.5 accent-emerald-500"
+                        />
+                        <PiggyBank size={13} aria-hidden="true" />
+                        <span>Savings</span>
+                      </label>
+                      {wallets.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove wallet ${index + 1}`}
+                          onClick={() => handleRemoveWallet(w.id)}
+                          className="grid size-11 shrink-0 place-items-center text-faint hover:text-rose-400 rounded-lg"
+                          title="Delete wallet"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Add New Wallet */}
-              <div className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  aria-label="New wallet name"
-                  placeholder="New wallet name (e.g. Maya, GCash)..."
-                  value={newWalletLabel}
-                  onChange={e => setNewWalletLabel(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddWallet();
-                    }
-                  }}
-                  className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong focus:border-amber-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddWallet}
-                  className="px-3 py-2 bg-inverse/[0.05] hover:bg-inverse/[0.1] border border-inverse/[0.08] text-secondary rounded-xl text-xs font-semibold flex items-center gap-1 transition"
-                >
-                  <Plus size={14} /> Add
-                </button>
+              <div className="space-y-2 pt-1">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    aria-label="New wallet name"
+                    placeholder="New wallet name (e.g. Maya, GCash)..."
+                    value={newWalletLabel}
+                    onChange={e => setNewWalletLabel(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddWallet();
+                      }
+                    }}
+                    className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddWallet}
+                    className="px-3 py-2 bg-inverse/[0.05] hover:bg-inverse/[0.1] border border-inverse/[0.08] text-secondary rounded-xl text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    <Plus size={14} /> Add
+                  </button>
+                </div>
+                <label className="flex items-center gap-2 px-1 text-xs text-muted cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={newWalletSavings}
+                    onChange={e => setNewWalletSavings(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-emerald-500"
+                  />
+                  <span>Use new wallet for Savings</span>
+                </label>
               </div>
             </div>
 
@@ -591,7 +673,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setStep(4)}
+                onClick={() => {
+                  if (!touchedMilestoneWallet) {
+                    const preferredSavings = savingsWalletIds.find(id => wallets.some(w => w.id === id));
+                    if (preferredSavings) setMilestoneWallet(preferredSavings);
+                  }
+                  setStep(4);
+                }}
                 className="w-2/3 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-lg shadow-blue-900/20"
               >
                 Next: Milestone Goal <ArrowRight size={14} />
@@ -649,7 +737,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <select
                   aria-label="Linked Wallet"
                   value={milestoneWallet}
-                  onChange={e => setMilestoneWallet(e.target.value)}
+                  onChange={e => { setMilestoneWallet(e.target.value); setTouchedMilestoneWallet(true); }}
                   className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong focus:border-blue-500 cursor-pointer"
                 >
                   {wallets.map(w => (
@@ -757,6 +845,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <span>Wallets:</span>
                   <span className="font-semibold text-strong">
                     {wallets.map(w => w.label).join(", ")}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-muted">
+                  <span>Savings Wallets:</span>
+                  <span className="font-semibold text-strong">
+                    {wallets.filter(w => savingsWalletIds.includes(w.id)).map(w => w.label).join(", ") || "None"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted">

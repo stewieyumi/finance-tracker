@@ -11,6 +11,7 @@ export const INITIAL_UNIFIED_DATA: UnifiedFinanceData = {
     milestoneWallet: "main",
     livingWallet: "main",
     savingsWallet: "savings",
+    savingsWalletIds: ["savings"],
     transitWallet: "main",
     defaultWallet: "main",
     customWallets: [

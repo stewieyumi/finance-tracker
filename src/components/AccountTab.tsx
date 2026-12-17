@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 
 interface AccountTabProps {
@@ -11,6 +11,7 @@ interface AccountTabProps {
   onGoogleSuccess: (credentialResponse: any) => void;
   onGoogleError: () => void;
   onOpenSettings: () => void;
+  onImportNotes?: () => void;
   onOpenInstallGuide?: () => void;
   isAppMode?: boolean;
   importInputRef: React.RefObject<HTMLInputElement | null>;
@@ -28,6 +29,7 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   onGoogleSuccess,
   onGoogleError,
   onOpenSettings,
+  onImportNotes,
   onOpenInstallGuide,
   isAppMode = false,
   importInputRef,
@@ -59,6 +61,11 @@ export const AccountTab: React.FC<AccountTabProps> = ({
         <div className="flex flex-col gap-3 mx-auto w-full">
           <button data-guide-interactive="open" data-guide-target="settings" onClick={onOpenSettings} className="w-full px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm rounded-xl transition shadow-lg shadow-blue-900/20 flex items-center justify-center gap-2"><Settings size={16} /> Open Settings</button>
         </div>
+        {onImportNotes && (
+          <button type="button" onClick={onImportNotes} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
+            <FileText size={15} aria-hidden="true" /> Import from Notes
+          </button>
+        )}
         {onOpenInstallGuide && <button data-guide-interactive="open" data-guide-target="installation" type="button" onClick={onOpenInstallGuide} className="mt-3 min-h-11 w-full rounded-xl bg-fill px-4 text-sm font-semibold text-primary hover:bg-fill-strong">{isAppMode ? "Installation help" : "Install app"}</button>}
         <input ref={importInputRef} type="file" accept="application/json" onChange={onImportFile} className="hidden" />
       </div>

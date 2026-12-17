@@ -72,6 +72,8 @@ const QuickActionModals = lazy(() => import("./components/QuickActionModals")
   .then(module => ({ default: module.QuickActionModals })));
 const QuickBudgetModal = lazy(() => import("./components/PaydayModal")
   .then(module => ({ default: module.PaydayModal })));
+const NotesImportModal = lazy(() => import("./components/NotesImportModal")
+  .then(module => ({ default: module.NotesImportModal })));
 
 const AppleCalendarSync = lazy(() => import("./components/AppleCalendarSync"));
 
@@ -272,9 +274,11 @@ const {
   const [showYearlyModal, setShowYearlyModal] = useState(false);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState<false | "overview" | "debt">(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showNotesImportModal, setShowNotesImportModal] = useState(false);
+  const [notesImportFromOnboarding, setNotesImportFromOnboarding] = useState(false);
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
   const [highlightQuickExpense, setHighlightQuickExpense] = useState(false);
-  React.useEffect(() => { setTourOwnerSub(null); setHighlightQuickExpense(false); setIncomeReminderToast(null); setDistributionDraft(null); }, [dataOwnerSub]);
+  React.useEffect(() => { setTourOwnerSub(null); setHighlightQuickExpense(false); setIncomeReminderToast(null); setDistributionDraft(null); setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }, [dataOwnerSub]);
   const [showAppleCalendar, setShowAppleCalendar] = useState(false);
   const [showGoalSetupModal, setShowGoalSetupModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalEditorTarget>(null);
@@ -757,7 +761,8 @@ const { saveShootEdit } = useShootSaveActions({
     showLedgerModal ||
     showGlobalQuickAdd ||
     quickActionModal !== null ||
-    showQuickBudgetModal;
+    showQuickBudgetModal ||
+    showNotesImportModal;
 
   const handleGlobalQuickAdd = (action: QuickAddAction) => {
     switch (action) {
@@ -1089,29 +1094,65 @@ const copySummaryToClipboard = async () => {
     );
   }
 
+  const handleNotesImportSuccess = (
+    summary: { walletsUpdated: number; walletsCreated: number; expensesAdded: number; billsAdded: number; inflowsAdded: number }
+  ) => {
+    const parts: string[] = [];
+    const totalWallets = summary.walletsUpdated + summary.walletsCreated;
+    if (totalWallets > 0) parts.push(`${totalWallets} ${totalWallets === 1 ? "wallet" : "wallets"}`);
+    if (summary.expensesAdded > 0) parts.push(`${summary.expensesAdded} ${summary.expensesAdded === 1 ? "expense" : "expenses"}`);
+    if (summary.billsAdded > 0) parts.push(`${summary.billsAdded} ${summary.billsAdded === 1 ? "bill" : "bills"}`);
+    if (summary.inflowsAdded > 0) parts.push(`${summary.inflowsAdded} ${summary.inflowsAdded === 1 ? "inflow" : "inflows"}`);
+    if (notesImportFromOnboarding) {
+      setActiveTab("home");
+    }
+    setNotesImportFromOnboarding(false);
+    showToast(`Imported ${parts.join(", ")} from notes.`);
+  };
+
   if (
     !hasValidatedActiveConflict &&
     shouldShowOnboarding({ globalData, isAuth, hasInitialSyncCompleted })
   ) {
     return (
-      <OnboardingWizard
-        globalData={globalData}
-        userName={googleUser?.name}
-        onStartTracking={() => {
-          syncedSetGlobalData(previous => ({ ...previous, settings: { ...previous.settings, hasCompletedOnboarding: true } }));
-          setActiveTab("wallets");
-        }}
-        onSkip={() => syncedSetGlobalData(previous => ({
-          ...previous,
-          settings: { ...previous.settings, hasCompletedOnboarding: true },
-        }))}
-        onComplete={(completedData) => {
-          syncedSetGlobalData(completedData);
-          setActiveTab("home");
-          setTourOwnerSub(dataOwnerSub);
-          showToast("✨ Setup complete! Welcome to Finance Tracker.");
-        }}
-      />
+      <>
+        <OnboardingWizard
+          globalData={globalData}
+          userName={googleUser?.name}
+          onStartTracking={() => {
+            syncedSetGlobalData(previous => ({ ...previous, settings: { ...previous.settings, hasCompletedOnboarding: true } }));
+            setActiveTab("wallets");
+          }}
+          onImportNotes={() => {
+            setNotesImportFromOnboarding(true);
+            setShowNotesImportModal(true);
+          }}
+          onSkip={() => syncedSetGlobalData(previous => ({
+            ...previous,
+            settings: { ...previous.settings, hasCompletedOnboarding: true },
+          }))}
+          onComplete={(completedData) => {
+            syncedSetGlobalData(completedData);
+            setActiveTab("home");
+            setTourOwnerSub(dataOwnerSub);
+            showToast("✨ Setup complete! Welcome to Finance Tracker.");
+          }}
+        />
+        {showNotesImportModal && (
+          <ErrorBoundary onRetry={() => setShowNotesImportModal(false)}>
+            <Suspense fallback={deferredModalFallback}>
+              <NotesImportModal
+                isOpen={showNotesImportModal}
+                onClose={() => { setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }}
+                globalData={globalData}
+                commitImportTransition={syncedCommitTransition}
+                onImportSuccess={handleNotesImportSuccess}
+                markOnboardingComplete
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+      </>
     );
   }
 
@@ -1251,7 +1292,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
+              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); setNotesImportFromOnboarding(false); setShowNotesImportModal(true); }} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1477,6 +1518,7 @@ const copySummaryToClipboard = async () => {
             onGoogleSuccess={handleGoogleSuccess}
             onGoogleError={() => showToast("Google Sign-In Failed")}
             onOpenSettings={() => setShowSettingsModal(true)}
+            onImportNotes={() => { setNotesImportFromOnboarding(false); setShowNotesImportModal(true); }}
             onOpenInstallGuide={() => setShowInstallGuide(true)}
             isAppMode={appInstall.added}
             importInputRef={importInputRef}
@@ -1547,6 +1589,19 @@ const copySummaryToClipboard = async () => {
               }}
               latestExecution={latestExecution}
               onUndoSplit={handleUndoPaydaySplit}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {showNotesImportModal && (
+        <ErrorBoundary onRetry={() => setShowNotesImportModal(false)}>
+          <Suspense fallback={deferredModalFallback}>
+            <NotesImportModal
+              isOpen={showNotesImportModal}
+              onClose={() => { setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }}
+              globalData={globalData}
+              commitImportTransition={syncedCommitTransition}
+              onImportSuccess={handleNotesImportSuccess}
             />
           </Suspense>
         </ErrorBoundary>

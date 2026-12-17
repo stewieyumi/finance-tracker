@@ -264,4 +264,48 @@ describe("inclusive first setup", () => {
     expect(complete.mock.calls[0][0].settings).toMatchObject({ perPayoutSalary: 0, grossPerPayoutSalary: 0, paydayDays: [], salaryDeductions: [] });
     expect(complete.mock.calls[0][0].wallets).toEqual(data.wallets);
   });
+
+  it("defaults Savings wallet enabled during setup, allows toggling or adding Savings wallets, and exposes Import from Notes", () => {
+    const onComplete = vi.fn();
+    const onImportNotes = vi.fn();
+    render(
+      <OnboardingWizard
+        globalData={INITIAL_UNIFIED_DATA}
+        onComplete={onComplete}
+        onSkip={vi.fn()}
+        onStartTracking={vi.fn()}
+        onImportNotes={onImportNotes}
+      />
+    );
+
+    // Step 1 shows Import from Notes alongside Start with a wallet
+    fireEvent.click(screen.getByRole("button", { name: /import from notes/i }));
+    expect(onImportNotes).toHaveBeenCalledOnce();
+
+    // Advance to Step 3: Wallets
+    fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
+
+    // Savings is checked by default; Main Account is unchecked
+    expect(screen.getByRole("checkbox", { name: "Use Savings for Savings" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Use Main Account for Savings" })).not.toBeChecked();
+
+    // Add a new wallet marked for Savings
+    fireEvent.change(screen.getByLabelText("New wallet name"), { target: { value: "MariBank Vault" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /use new wallet for savings/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
+    expect(screen.getByRole("checkbox", { name: "Use MariBank Vault for Savings" })).toBeChecked();
+
+    // Finish setup
+    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
+
+    expect(onComplete).toHaveBeenCalledOnce();
+    const saved: UnifiedFinanceData = onComplete.mock.calls[0][0];
+    const vault = saved.settings?.customWallets?.find(w => w.label === "MariBank Vault");
+    expect(vault).toBeDefined();
+    expect(saved.settings?.savingsWalletIds).toEqual(["savings", vault!.id]);
+    expect(saved.settings?.savingsWallet).toBe("savings");
+  });
 });
