@@ -7,7 +7,7 @@ import {
   UnifiedFinanceData
 } from "../types/finance";
 import { parseDateKey } from "./dateHelpers";
-import { readGoalProgress } from "./goalProgress";
+import { readGoalProgress, readSavingsGoalProgress } from "./goalProgress";
 import { reconcileWalletBalances } from "./financeHelpers";
 import { budgetMonthRange, effectiveBudget } from "./budgeting";
 import { reconcileDebt } from "./debtReconciliation";
@@ -139,9 +139,16 @@ export function buildFinancialSummary({
   const gigs = globalData.library.shoots ?? [];
   const gigLines = gigs.map(gig => `  • ${gig.title}: ${gig.date || "Date not set"} · ${gig.completed ? "Done" : gig.status}${gig.category ? ` · ${gig.category}` : ""}`).join("\n") || "  • No gigs/tasks saved";
   const goal = readGoalProgress(globalData, targetMilestoneFund);
-  const goalLine = targetMilestoneFund > 0
+  const additionalGoalLines = (globalData.settings?.additionalGoals ?? []).map(extra => {
+    const p = readSavingsGoalProgress(globalData, extra);
+    return `  • ${extra.name}: ₱${fmt(p.amount)} / ₱${fmt(extra.targetAmount)} (${p.percent}%) · ${p.walletLabel} · ${p.source === "savings" ? "Savings only" : "Wallet balance"}${p.needsReview ? " — linked wallet or Savings needs review" : ""}`;
+  });
+  const primaryGoalLine = targetMilestoneFund > 0
     ? `${globalData.settings?.goalName?.trim() || "Savings goal"}: ₱${fmt(goal.amount)} / ₱${fmt(targetMilestoneFund)} (${goal.percent}%) · ${goal.walletLabel} · ${goal.source === "savings" ? "Savings only" : "Wallet balance"}${goal.needsReview ? " — linked wallet or Savings needs review" : ""}; observes existing money, no extra reserve or transfer`
     : "No savings goal set";
+  const goalLine = additionalGoalLines.length > 0
+    ? `${primaryGoalLine}\n${additionalGoalLines.join("\n")}`
+    : primaryGoalLine;
 
   const billLines =
     unpaid

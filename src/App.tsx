@@ -49,6 +49,7 @@ import { BottomNav, TabType } from "./components/BottomNav";
 import { AssistiveQuickActionButton } from "./components/AssistiveQuickActionButton";
 import { QuickAddModal, QuickAddAction } from "./components/QuickAddModal";
 import type { DirectQuickActionModal } from "./components/QuickActionModals";
+import type { GoalEditorTarget } from "./components/GoalSetupModal";
 import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useTheme } from "./hooks/useTheme";
@@ -276,6 +277,7 @@ const {
   React.useEffect(() => { setTourOwnerSub(null); setHighlightQuickExpense(false); setIncomeReminderToast(null); setDistributionDraft(null); }, [dataOwnerSub]);
   const [showAppleCalendar, setShowAppleCalendar] = useState(false);
   const [showGoalSetupModal, setShowGoalSetupModal] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<GoalEditorTarget>(null);
   const [activeTab, setActiveTab] = useState<TabType>(() =>
     window.location.hash === QUICK_EXPENSE_HASH ? "expenses" : "home"
   );
@@ -1263,7 +1265,13 @@ const copySummaryToClipboard = async () => {
         {showGoalSetupModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <GoalSetupModal isOpen={showGoalSetupModal} onClose={() => setShowGoalSetupModal(false)} globalData={globalData} setGlobalData={syncedSetGlobalData} />
+              <GoalSetupModal
+                isOpen={showGoalSetupModal}
+                editingGoal={editingGoal}
+                onClose={() => { setShowGoalSetupModal(false); setEditingGoal(null); }}
+                globalData={globalData}
+                setGlobalData={syncedSetGlobalData}
+              />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1311,7 +1319,19 @@ const copySummaryToClipboard = async () => {
                     updatedAt: Date.now(),
                   }));
                 }}
-                onEditGoal={() => { setShowAnalyticsModal(false); setShowGoalSetupModal(true); }}
+                onAdditionalGoalMonthsChange={(goalId, months) => {
+                  syncedSetGlobalData(prev => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      additionalGoals: (prev.settings?.additionalGoals ?? []).map(g =>
+                        g.id === goalId ? { ...g, months } : g
+                      ),
+                    },
+                    updatedAt: Date.now(),
+                  }));
+                }}
+                onEditGoal={(goal) => { setShowAnalyticsModal(false); setEditingGoal(goal ?? null); setShowGoalSetupModal(true); }}
                 globalData={globalData}
                 selectedMonth={selectedMonth}
                 totalLiquid={totalLiquid}
@@ -1369,7 +1389,9 @@ const copySummaryToClipboard = async () => {
             recentTransactions={recentTransactions}
             onOpenSettings={(tab) => { setSettingsInitialTab(tab); setShowSettingsModal(true); }}
             onStartTour={() => setTourOwnerSub(dataOwnerSub)}
-            onConfigureGoal={() => setShowGoalSetupModal(true)}
+            onConfigureGoal={() => { setEditingGoal(null); setShowGoalSetupModal(true); }}
+            onAddGoal={() => { setEditingGoal("new"); setShowGoalSetupModal(true); }}
+            onEditGoal={(goal) => { setEditingGoal(goal); setShowGoalSetupModal(true); }}
             onUndoPaydaySplit={handleUndoPaydaySplit}
             onJumpToOverdue={handleJumpToOverdue}
             onCommitWallet={commitWallet}

@@ -2,6 +2,7 @@ import { isEmergencyFundGoal } from "./financialCheckup";
 import { isSavingsWalletIds, isWalletSavingsMap } from "./walletSavings";
 import { isMonthlyBudgetMap } from "./budgeting";
 import { isInflowMonth } from "./noDateInflows";
+import { expenseCents } from "./expenseChanges";
 import { UnifiedFinanceData } from "../types/finance";
 
 /**
@@ -58,6 +59,26 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
   const isIdentifiedRecord = (value: unknown) =>
     isRecord(value) && typeof value.id === "string" && value.id.trim() !== "";
   const isMoney = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+  const isGoalMonths = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 120;
+  const isGoalSubItem = (value: unknown) =>
+    isRecord(value) &&
+    isIdentifiedRecord(value) &&
+    typeof value.name === "string" &&
+    value.name.trim() !== "" &&
+    (value.amount === undefined || expenseCents(value.amount) !== null) &&
+    (value.completed === undefined || typeof value.completed === "boolean");
+  const isSavingsGoal = (value: unknown) =>
+    isRecord(value) &&
+    isIdentifiedRecord(value) &&
+    typeof value.name === "string" &&
+    value.name.trim() !== "" &&
+    expenseCents(value.targetAmount) !== null &&
+    typeof value.walletId === "string" &&
+    value.walletId.trim() !== "" &&
+    (value.source === undefined || value.source === "balance" || value.source === "savings") &&
+    (value.months === undefined || isGoalMonths(value.months)) &&
+    (value.subItems === undefined || (Array.isArray(value.subItems) && value.subItems.every(isGoalSubItem)));
 
   if (!isRecord(data) || !isValidFinanceData(data) ||
     !isRecord(data.wallets) || !isRecord(data.library) ||
@@ -66,7 +87,9 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
   return (data.expenseRevisions === undefined || (isRecord(data.expenseRevisions)
       && Object.entries(data.expenseRevisions).every(([id, revision]) => id.trim() !== '' && typeof revision === 'string' && revision.trim() !== ''))) &&
     (data.settings.milestoneSource === undefined || data.settings.milestoneSource === "balance" || data.settings.milestoneSource === "savings") &&
-    (data.settings.goalMonths === undefined || (typeof data.settings.goalMonths === "number" && Number.isSafeInteger(data.settings.goalMonths) && data.settings.goalMonths >= 1 && data.settings.goalMonths <= 120)) &&
+    (data.settings.goalMonths === undefined || isGoalMonths(data.settings.goalMonths)) &&
+    (data.settings.goalSubItems === undefined || (Array.isArray(data.settings.goalSubItems) && data.settings.goalSubItems.every(isGoalSubItem))) &&
+    (data.settings.additionalGoals === undefined || (Array.isArray(data.settings.additionalGoals) && data.settings.additionalGoals.every(isSavingsGoal))) &&
     (data.settings.savingsWalletIds === undefined || isSavingsWalletIds(data.settings.savingsWalletIds)) &&
     (data.settings.emergencyFundGoal == null || isEmergencyFundGoal(data.settings.emergencyFundGoal)) &&
     (data.settings.walletSavings === undefined || isWalletSavingsMap(data.settings.walletSavings)) &&

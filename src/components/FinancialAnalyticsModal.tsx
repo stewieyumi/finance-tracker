@@ -3,14 +3,14 @@ import { GuideButton } from "./ContextGuideControls";
 import React, { useState, useMemo, useEffect } from "react";
 import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target } from "lucide-react";
 import { parseMonthKey } from "../utils/dateHelpers";
-import { UnifiedFinanceData } from "../types/finance";
+import { SavingsGoal, UnifiedFinanceData } from "../types/finance";
 import {
   calculateCashflowMomentum,
   calculateSafeToSpend,
   calculateMonthlyDepositNeeded
 } from "../utils/financialAnalytics";
 import { reconcileDebt } from "../utils/debtReconciliation";
-import { readGoalProgress } from "../utils/goalProgress";
+import { normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { formatPHP } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 
@@ -24,15 +24,13 @@ interface FinancialAnalyticsModalProps {
   onClose: () => void;
   onOpenTransactionHistory?: () => void;
   onGoalMonthsChange?: (months: number) => void;
-  onEditGoal?: () => void;
+  onAdditionalGoalMonthsChange?: (goalId: string, months: number) => void;
+  onEditGoal?: (goal?: SavingsGoal) => void;
   globalData: UnifiedFinanceData;
   selectedMonth: string;
   totalLiquid: number;
   totalUnpaidCommitments: number;
 }
-
-const normalizeGoalMonths = (months?: number) =>
-  typeof months === "number" && Number.isSafeInteger(months) && months >= 1 && months <= 120 ? months : 1;
 
 export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = ({
   isOpen,
@@ -40,6 +38,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   onClose,
   onOpenTransactionHistory,
   onGoalMonthsChange,
+  onAdditionalGoalMonthsChange,
   onEditGoal,
   globalData,
   selectedMonth,
@@ -312,78 +311,161 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
           </div>
         )}
 
-        {activeTab === "goals" && targetFund <= 0 && (
+        {activeTab === "goals" && targetFund <= 0 && !(globalData.settings?.additionalGoals?.length) && (
           <p className="rounded-xl bg-surface-sunken p-4 text-sm text-muted">
             Set a savings goal to see your monthly deposit pace.
           </p>
         )}
 
-        {activeTab === "goals" && targetFund > 0 && (
+        {activeTab === "goals" && (targetFund > 0 || (globalData.settings?.additionalGoals?.length ?? 0) > 0) && (
           <div className="space-y-4">
-            <p className="text-xs text-muted">Tracking {goal.source === "savings" ? "Savings only" : "wallet balance"} in {walletLabel}. Linking a goal does not move or set aside money.</p>
-            {goal.needsReview && <p role="status" className="text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
-            <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400">
-                  <Target size={13} />
-                  <span>{globalData?.settings?.goalName || "Milestone Goal"}</span>
+            {targetFund > 0 && (
+              <>
+                <p className="text-xs text-muted">Tracking {goal.source === "savings" ? "Savings only" : "wallet balance"} in {walletLabel}. Linking a goal does not move or set aside money.</p>
+                {goal.needsReview && <p role="status" className="text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
+                <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400">
+                      <Target size={13} />
+                      <span>{globalData?.settings?.goalName || "Milestone Goal"}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
+                        {walletLabel}
+                      </span>
+                      {onEditGoal && (
+                        <button
+                          type="button"
+                          onClick={() => onEditGoal()}
+                          className="rounded-lg bg-fill px-2.5 py-1 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
+                        >
+                          Edit goal
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="flex flex-wrap items-center gap-2 text-xs text-secondary">
+                    Save over
+                    <select value={goalMonths} onChange={event => {
+                      const next = Number(event.target.value);
+                      setGoalMonths(next);
+                      onGoalMonthsChange?.(next);
+                    }}
+                      className="rounded-lg border border-strong bg-surface-input px-2 py-1 text-xs text-strong cursor-pointer">
+                      {[1, 3, 6, 12, 24].map(months => (
+                        <option key={months} value={months}>{months} {months === 1 ? "month" : "months"}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                    <div className="bg-surface border border-subtle rounded-xl p-3">
+                      <div className="text-[10px] text-faint uppercase font-semibold">
+                        {walletLabel} {goal.source === "savings" ? "Savings" : "Balance"}
+                      </div>
+                      <div className="text-base font-bold font-mono text-strong mt-0.5">
+                        ₱{goalBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        <span className="text-[11px] text-faint font-normal block sm:inline sm:ml-1">
+                          / ₱{targetFund.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-surface border border-subtle rounded-xl p-3">
+                      <div className="text-[10px] text-faint uppercase font-semibold">
+                        Monthly Deposit Needed
+                      </div>
+                      <div className="text-base font-bold font-mono text-blue-400 mt-0.5">
+                        ₱{monthlyDepositNeeded.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[10px] text-faint mt-1 font-mono">
+                        Estimated monthly deposit to reach your target.
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
-                    {walletLabel}
-                  </span>
-                  {onEditGoal && (
-                    <button
-                      type="button"
-                      onClick={onEditGoal}
-                      className="rounded-lg bg-fill px-2.5 py-1 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
-                    >
-                      Edit goal
-                    </button>
+              </>
+            )}
+
+            {(globalData.settings?.additionalGoals ?? []).map(extra => {
+              const extraProgress = readSavingsGoalProgress(globalData, extra);
+              const extraMonths = normalizeGoalMonths(extra.months);
+              const extraDeposit = calculateMonthlyDepositNeeded(extra.targetAmount, extraProgress.amount, extraMonths);
+              const subCount = extra.subItems?.length ?? 0;
+              const subDone = extra.subItems?.filter(item => item.completed).length ?? 0;
+              return (
+                <div key={extra.id} className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                      <Target size={13} />
+                      <span>{extra.name}</span>
+                      {subCount > 0 && (
+                        <span className="text-[10px] font-normal text-muted">
+                          ({subDone}/{subCount} sub-goals)
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
+                        {extraProgress.walletLabel}
+                      </span>
+                      {onEditGoal && (
+                        <button
+                          type="button"
+                          onClick={() => onEditGoal(extra)}
+                          className="rounded-lg bg-fill px-2.5 py-1 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
+                        >
+                          Edit goal
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {onAdditionalGoalMonthsChange && (
+                    <label className="flex flex-wrap items-center gap-2 text-xs text-secondary">
+                      Save over
+                      <select
+                        aria-label={`Save over for ${extra.name}`}
+                        value={extraMonths}
+                        onChange={event => onAdditionalGoalMonthsChange(extra.id, Number(event.target.value))}
+                        className="rounded-lg border border-strong bg-surface-input px-2 py-1 text-xs text-strong cursor-pointer"
+                      >
+                        {[1, 3, 6, 12, 24].map(months => (
+                          <option key={months} value={months}>{months} {months === 1 ? "month" : "months"}</option>
+                        ))}
+                      </select>
+                    </label>
                   )}
-                </div>
-              </div>
 
-              <label className="flex flex-wrap items-center gap-2 text-xs text-secondary">
-                Save over
-                <select value={goalMonths} onChange={event => {
-                  const next = Number(event.target.value);
-                  setGoalMonths(next);
-                  onGoalMonthsChange?.(next);
-                }}
-                  className="rounded-lg border border-strong bg-surface-input px-2 py-1 text-xs text-strong cursor-pointer">
-                  {[1, 3, 6, 12, 24].map(months => (
-                    <option key={months} value={months}>{months} {months === 1 ? "month" : "months"}</option>
-                  ))}
-                </select>
-              </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                    <div className="bg-surface border border-subtle rounded-xl p-3">
+                      <div className="text-[10px] text-faint uppercase font-semibold">
+                        {extraProgress.walletLabel} {extraProgress.source === "savings" ? "Savings" : "Balance"}
+                      </div>
+                      <div className="text-base font-bold font-mono text-strong mt-0.5">
+                        {formatPHP(extraProgress.amount)}
+                        <span className="text-[11px] text-faint font-normal block sm:inline sm:ml-1">
+                          / {formatPHP(extra.targetAmount)}
+                        </span>
+                      </div>
+                    </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
-                <div className="bg-surface border border-subtle rounded-xl p-3">
-                  <div className="text-[10px] text-faint uppercase font-semibold">
-                    {walletLabel} {goal.source === "savings" ? "Savings" : "Balance"}
-                  </div>
-                  <div className="text-base font-bold font-mono text-strong mt-0.5">
-                    ₱{goalBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                    <span className="text-[11px] text-faint font-normal block sm:inline sm:ml-1">
-                      / ₱{targetFund.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                    </span>
+                    <div className="bg-surface border border-subtle rounded-xl p-3">
+                      <div className="text-[10px] text-faint uppercase font-semibold">
+                        Monthly Deposit Needed
+                      </div>
+                      <div className="text-base font-bold font-mono text-blue-400 mt-0.5">
+                        {formatPHP(extraDeposit)}
+                      </div>
+                      <div className="text-[10px] text-faint mt-1 font-mono">
+                        Over {extraMonths} {extraMonths === 1 ? "month" : "months"} to reach your target.
+                      </div>
+                    </div>
                   </div>
                 </div>
-
-                <div className="bg-surface border border-subtle rounded-xl p-3">
-                  <div className="text-[10px] text-faint uppercase font-semibold">
-                    Monthly Deposit Needed
-                  </div>
-                  <div className="text-base font-bold font-mono text-blue-400 mt-0.5">
-                    ₱{monthlyDepositNeeded.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                  </div>
-                  <div className="text-[10px] text-faint mt-1 font-mono">
-                    Estimated monthly deposit to reach your target.
-                  </div>
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
         )}
 
