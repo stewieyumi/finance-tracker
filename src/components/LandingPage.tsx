@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
 import { ShieldCheck, Cloud, Sparkles, UserMinus } from 'lucide-react';
+import { LegalDocsModal, type LegalDocTab } from './LegalDocsModal';
 
 interface LandingPageProps {
   onGoogleSuccess: (res: { credential?: string }) => void;
@@ -9,12 +10,15 @@ interface LandingPageProps {
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signInError }) => {
   const [lastProfile, setLastProfile] = useState<any>(null);
+  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
 
   // Load the last logged-in user profile to create the Meta-style Welcome Back screen
   useEffect(() => {
-    const saved = localStorage.getItem('ft_last_profile');
-    if (saved) {
-      try { setLastProfile(JSON.parse(saved)); } catch (e) {}
+    try {
+      const saved = window.localStorage?.getItem('ft_last_profile');
+      if (saved) setLastProfile(JSON.parse(saved));
+    } catch {
+      // Ignore unavailable or malformed local profile cache.
     }
   }, []);
 
@@ -80,7 +84,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signI
           </div>
         )}
         {signInError && <p role="alert" className="warning-material mt-4 w-full rounded-xl p-3 text-sm">{signInError}</p>}
+        <div className="mt-6 flex items-center justify-center gap-3 text-xs text-muted">
+          <button
+            type="button"
+            onClick={() => setLegalTab("privacy")}
+            className="min-h-9 rounded-lg px-2 underline-offset-4 transition hover:text-strong hover:underline"
+          >
+            Privacy Policy
+          </button>
+          <span aria-hidden="true" className="text-faint">·</span>
+          <button
+            type="button"
+            onClick={() => setLegalTab("terms")}
+            className="min-h-9 rounded-lg px-2 underline-offset-4 transition hover:text-strong hover:underline"
+          >
+            Terms of Service
+          </button>
+        </div>
       </div>
+      <LegalDocsModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab ?? "privacy"}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
   );
 };

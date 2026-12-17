@@ -101,4 +101,16 @@ describe("persistent Finance Tracker sessions", () => {
     expect(del).toHaveBeenCalledTimes(1);
     expect((await call(syncHandler, { method: "GET", headers })).status).toBe(401);
   });
+
+  it("exposes canSyncNotion only for the configured owner account", async () => {
+    vi.stubEnv("ALLOWED_GOOGLE_EMAIL", "owner@example.test");
+    vi.stubEnv("NOTION_API_SECRET", "secret_test");
+    vi.stubEnv("NOTION_DATABASE_ID", "db_test");
+
+    const ownerSession = await login("owner");
+    expect(ownerSession.body.canSyncNotion).toBe(true);
+
+    const otherSession = await login("guest");
+    expect(otherSession.body.canSyncNotion).toBeUndefined();
+  });
 });

@@ -1582,6 +1582,7 @@ const copySummaryToClipboard = async () => {
             onDeleteReceivable={deleteReceivable}
             onSaveReceivableEdit={saveReceivableEdit}
             calendarSync={<button type="button" onClick={() => setShowAppleCalendar(true)} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-medium text-primary hover:bg-fill-strong"><Calendar size={13} /> iCloud sync</button>}
+            canSyncNotion={Boolean(readAppSession()?.canSyncNotion)}
             onChangeShootStatus={changeShootStatus}
             onToggleShootCompletion={toggleShootCompletion}
             onAddShoot={handleAddShoot}

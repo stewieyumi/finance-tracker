@@ -166,9 +166,31 @@ describe("ShootsTable - Notion Sync Interactions", () => {
     vi.clearAllMocks();
   });
 
+  it("hides the Notion sync button for non-owner accounts by default", () => {
+    render(
+      <ShootsTable
+        activeShoots={mockShoots}
+        selectedMonth="October 2026"
+        calendarSync={<button type="button">iCloud sync</button>}
+        onToggleCompletion={vi.fn()}
+        onAddShoot={vi.fn()}
+        onDeleteShoot={vi.fn()}
+        onSaveEdit={vi.fn()}
+        editingId={null}
+        setEditingId={vi.fn()}
+        editForm={{}}
+        setEditForm={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText("Advanced integrations"));
+    expect(screen.queryByRole("button", { name: "Sync to Notion" })).not.toBeInTheDocument();
+  });
+
   it("keeps the Notion sync button under the collapsed Advanced integrations", () => {
     render(
       <ShootsTable
+        canSyncNotion
         activeShoots={mockShoots}
         selectedMonth="October 2026"
         onToggleCompletion={vi.fn()}
@@ -200,6 +222,7 @@ describe("ShootsTable - Notion Sync Interactions", () => {
 
     render(
       <ShootsTable
+        canSyncNotion
         activeShoots={mockShoots}
         selectedMonth="October 2026"
         onToggleCompletion={vi.fn()}
@@ -233,6 +256,7 @@ describe("ShootsTable - Notion Sync Interactions", () => {
 
     render(
       <ShootsTable
+        canSyncNotion
         activeShoots={mockShoots}
         selectedMonth="October 2026"
         onToggleCompletion={vi.fn()}
@@ -284,6 +308,7 @@ describe("ShootsTable - Notion Sync Interactions", () => {
 
     render(
       <ShootsTable
+        canSyncNotion
         activeShoots={mockShoots}
         selectedMonth="October 2026"
         onToggleCompletion={vi.fn()}
@@ -317,6 +342,7 @@ describe("ShootsTable - Notion Sync Interactions", () => {
 
     render(
       <ShootsTable
+        canSyncNotion
         activeShoots={mockShoots}
         selectedMonth="October 2026"
         onToggleCompletion={vi.fn()}

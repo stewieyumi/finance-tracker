@@ -51,10 +51,24 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     picture: payload.picture,
   };
 
+  const allowedNotionEmail = process.env.ALLOWED_GOOGLE_EMAIL?.trim().toLowerCase();
+  const canSyncNotion = Boolean(
+    allowedNotionEmail &&
+    process.env.NOTION_API_SECRET &&
+    process.env.NOTION_DATABASE_ID &&
+    profile.email &&
+    profile.email.trim().toLowerCase() === allowedNotionEmail
+  );
+
   try {
     const { binding, cookie, accountEpoch } = await createFinanceSession(profile);
     res.setHeader("Set-Cookie", cookie);
-    return res.status(200).json({ profile, binding, ...(accountEpoch ? { accountEpoch } : {}) });
+    return res.status(200).json({
+      profile,
+      binding,
+      ...(accountEpoch ? { accountEpoch } : {}),
+      ...(canSyncNotion ? { canSyncNotion: true } : {}),
+    });
   } catch {
     return res.status(503).json({ error: "Unable to start a session. Please try again." });
   }

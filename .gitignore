@@ -32,6 +32,7 @@ codebase*.xml
 
 *.json
 !tsconfig.api.json
+!vercel.json
 finance_backup.json
 
 # Browser test artifacts
