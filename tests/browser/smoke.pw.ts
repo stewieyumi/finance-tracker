@@ -6,6 +6,7 @@ test('new-user setup, wallet creation, and expense deduction survive reopening',
   await page.getByRole('button', { name: /^Regular income/ }).click();
   await page.getByRole('spinbutton', { name: 'Gross Salary' }).fill('24000');
   await page.getByRole('button', { name: 'Next: Wallets' }).click();
+  await page.getByRole('button', { name: 'Next: Commitments' }).click();
   await page.getByRole('button', { name: 'Next: Milestone Goal' }).click();
   await page.getByRole('textbox', { name: 'Goal Name' }).fill('Browser Goal');
   await page.getByRole('spinbutton', { name: 'Target Amount' }).fill('10000');

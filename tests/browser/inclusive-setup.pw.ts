@@ -14,6 +14,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('spinbutton', { name: 'Gross Salary' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`irregular-income-${theme}.png`), fullPage: true });
     await page.getByRole('button', { name: 'Next: Wallets' }).click();
+    await page.getByRole('button', { name: 'Next: Commitments' }).click();
     await page.getByRole('button', { name: 'Next: Milestone Goal' }).click();
     await page.getByRole('button', { name: 'Next: Appearance' }).click();
     await expect(page.getByText('No fixed pay', { exact: true })).toBeVisible();

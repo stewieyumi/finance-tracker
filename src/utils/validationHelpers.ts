@@ -68,15 +68,24 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     value.name.trim() !== "" &&
     (value.amount === undefined || expenseCents(value.amount) !== null) &&
     (value.completed === undefined || typeof value.completed === "boolean");
+  const isGoalSource = (value: unknown) =>
+    value === "balance" || value === "savings" || value === "sinking_fund" || value === "manual";
+  const isBillIdList = (value: unknown) =>
+    Array.isArray(value) &&
+    value.every(id => typeof id === "string" && id.trim() !== "") &&
+    new Set(value).size === value.length;
   const isSavingsGoal = (value: unknown) =>
     isRecord(value) &&
     isIdentifiedRecord(value) &&
     typeof value.name === "string" &&
     value.name.trim() !== "" &&
     expenseCents(value.targetAmount) !== null &&
-    typeof value.walletId === "string" &&
-    value.walletId.trim() !== "" &&
-    (value.source === undefined || value.source === "balance" || value.source === "savings") &&
+    (value.source === "sinking_fund" || value.source === "manual"
+      ? typeof value.walletId === "string"
+      : typeof value.walletId === "string" && value.walletId.trim() !== "") &&
+    (value.source === undefined || isGoalSource(value.source)) &&
+    (value.linkedBillIds === undefined || isBillIdList(value.linkedBillIds)) &&
+    (value.startingAmount === undefined || expenseCents(value.startingAmount) !== null) &&
     (value.months === undefined || isGoalMonths(value.months)) &&
     (value.subItems === undefined || (Array.isArray(value.subItems) && value.subItems.every(isGoalSubItem)));
 
@@ -86,7 +95,9 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
 
   return (data.expenseRevisions === undefined || (isRecord(data.expenseRevisions)
       && Object.entries(data.expenseRevisions).every(([id, revision]) => id.trim() !== '' && typeof revision === 'string' && revision.trim() !== ''))) &&
-    (data.settings.milestoneSource === undefined || data.settings.milestoneSource === "balance" || data.settings.milestoneSource === "savings") &&
+    (data.settings.milestoneSource === undefined || isGoalSource(data.settings.milestoneSource)) &&
+    (data.settings.milestoneBillIds === undefined || isBillIdList(data.settings.milestoneBillIds)) &&
+    (data.settings.milestoneStartingAmount === undefined || expenseCents(data.settings.milestoneStartingAmount) !== null) &&
     (data.settings.goalMonths === undefined || isGoalMonths(data.settings.goalMonths)) &&
     (data.settings.goalSubItems === undefined || (Array.isArray(data.settings.goalSubItems) && data.settings.goalSubItems.every(isGoalSubItem))) &&
     (data.settings.additionalGoals === undefined || (Array.isArray(data.settings.additionalGoals) && data.settings.additionalGoals.every(isSavingsGoal))) &&

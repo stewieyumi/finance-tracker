@@ -1,13 +1,13 @@
 import { GuideButton } from "./ContextGuideControls";
 import React, { useState, useEffect, useRef } from "react";
 import { X, Target, ChevronDown, Plus, Trash2 } from "lucide-react";
-import { GoalSubItem, SavingsGoal, UnifiedFinanceData } from "../types/finance";
+import { GoalProgressSource, GoalSubItem, SavingsGoal, UnifiedFinanceData } from "../types/finance";
 import {
   createSettingsForm,
   applySettingsForm,
   SettingsForm,
 } from "../utils/settingsForm";
-import { normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
+import { normalizeGoalMonths, readCommitmentPaidTotals, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { calculateMonthlyDepositNeeded } from "../utils/financialAnalytics";
 import { formatPHP, roundMoney } from "../utils/currency";
 import { expenseCents } from "../utils/expenseChanges";
@@ -53,7 +53,9 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
           targetFund: 0,
           milestoneWallet: defaultWallet,
         },
-        source: "balance" as "balance" | "savings",
+        source: "balance" as GoalProgressSource,
+        linkedBillIds: [] as string[],
+        startingAmount: 0,
         goalMonths: 6,
         subItems: [] as GoalSubItem[],
         showEditSettings: true,
@@ -65,18 +67,30 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
           ...createSettingsForm(globalData?.settings, globalData?.wallets),
           goalName: editingGoal.name,
           targetFund: editingGoal.targetAmount,
-          milestoneWallet: editingGoal.walletId,
+          milestoneWallet: editingGoal.walletId || resolveActiveWalletDefault(globalData?.settings, globalData?.wallets),
         },
-        source: (editingGoal.source === "savings" ? "savings" : "balance") as "balance" | "savings",
+        source: (editingGoal.source === "savings" || editingGoal.source === "sinking_fund" || editingGoal.source === "manual"
+          ? editingGoal.source
+          : "balance") as GoalProgressSource,
+        linkedBillIds: [...(editingGoal.linkedBillIds ?? [])],
+        startingAmount: editingGoal.startingAmount ?? 0,
         goalMonths: normalizeGoalMonths(editingGoal.months),
         subItems: (editingGoal.subItems ?? []).map(item => ({ ...item })),
         showEditSettings: !(editingGoal.name.trim() && editingGoal.targetAmount > 0),
       };
     }
     const settingsForm = createSettingsForm(globalData?.settings, globalData?.wallets);
+    const primarySource: GoalProgressSource =
+      globalData.settings?.milestoneSource === "savings" ||
+      globalData.settings?.milestoneSource === "sinking_fund" ||
+      globalData.settings?.milestoneSource === "manual"
+        ? globalData.settings.milestoneSource
+        : "balance";
     return {
       form: settingsForm,
-      source: (globalData.settings?.milestoneSource === "savings" ? "savings" : "balance") as "balance" | "savings",
+      source: primarySource,
+      linkedBillIds: [...(globalData.settings?.milestoneBillIds ?? [])],
+      startingAmount: globalData.settings?.milestoneStartingAmount ?? 0,
       goalMonths: normalizeGoalMonths(globalData.settings?.goalMonths),
       subItems: (globalData.settings?.goalSubItems ?? []).map(item => ({ ...item })),
       showEditSettings: !(settingsForm.goalName.trim() && settingsForm.targetFund > 0),
@@ -84,7 +98,10 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
   };
 
   const initial = buildInitialState();
-  const [source, setSource] = useState<"balance" | "savings">(initial.source);
+  const [source, setSource] = useState<GoalProgressSource>(initial.source);
+  const [linkedBillIds, setLinkedBillIds] = useState<string[]>(initial.linkedBillIds);
+  const [startingAmount, setStartingAmount] = useState<number>(initial.startingAmount);
+  const [quickDeposit, setQuickDeposit] = useState("");
   const [goalMonths, setGoalMonths] = useState<number>(initial.goalMonths);
   const [subItems, setSubItems] = useState<GoalSubItem[]>(initial.subItems);
   const [newSubName, setNewSubName] = useState("");
@@ -102,11 +119,14 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       const fresh = buildInitialState();
       setForm(fresh.form);
       setSource(fresh.source);
+      setLinkedBillIds(fresh.linkedBillIds);
+      setStartingAmount(fresh.startingAmount);
       setGoalMonths(fresh.goalMonths);
       setSubItems(fresh.subItems);
       setShowEditSettings(fresh.showEditSettings);
       setNewSubName("");
       setNewSubAmount("");
+      setQuickDeposit("");
       setError("");
     }
     prevIsOpenRef.current = isOpen;
@@ -118,6 +138,8 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       const fresh = buildInitialState();
       setForm(fresh.form);
       setSource(fresh.source);
+      setLinkedBillIds(fresh.linkedBillIds);
+      setStartingAmount(fresh.startingAmount);
       setGoalMonths(fresh.goalMonths);
       setSubItems(fresh.subItems);
     }
@@ -126,6 +148,8 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
 
   if (!isOpen) return null;
 
+  const availableCommitments = globalData?.library?.bills ?? [];
+
   const preview = isAdditionalGoal
     ? readSavingsGoalProgress(globalData, {
         id: targetKey,
@@ -133,10 +157,21 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
         targetAmount: form.targetFund,
         walletId: form.milestoneWallet,
         source,
+        linkedBillIds,
+        startingAmount,
         months: goalMonths,
       })
     : readGoalProgress(
-        { ...globalData, settings: { ...globalData.settings, milestoneWallet: form.milestoneWallet, milestoneSource: source } },
+        {
+          ...globalData,
+          settings: {
+            ...globalData.settings,
+            milestoneWallet: form.milestoneWallet,
+            milestoneSource: source,
+            milestoneBillIds: linkedBillIds,
+            milestoneStartingAmount: startingAmount,
+          },
+        },
         form.targetFund,
       );
 
@@ -182,10 +217,28 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       setError("Enter a name for this goal.");
       return;
     }
-    const wallet = validateActiveWalletAssignment(form.milestoneWallet, globalData.settings, globalData.wallets);
-    if (!wallet.ok) {
+    const cleanBillIds = [...new Set(linkedBillIds.filter(Boolean))];
+    const cleanStarting = roundMoney(Math.max(0, startingAmount || 0));
+
+    // Preserve wallet tracking when selected; when "No wallet" is chosen, store "sinking_fund" if commitments are linked else "manual".
+    const usesWallet = source === "balance" || source === "savings";
+    const resolvedSource: GoalProgressSource = usesWallet
+      ? source
+      : cleanBillIds.length > 0
+        ? "sinking_fund"
+        : "manual";
+
+    if (usesWallet) {
+      const wallet = validateActiveWalletAssignment(form.milestoneWallet, globalData.settings, globalData.wallets);
+      if (!wallet.ok) {
+        setShowEditSettings(true);
+        setError(wallet.message);
+        return;
+      }
+    }
+    if (expenseCents(startingAmount) === null) {
       setShowEditSettings(true);
-      setError(wallet.message);
+      setError("Enter a valid nonnegative manual amount with at most two decimal places.");
       return;
     }
     if (expenseCents(form.targetFund) === null || (isAdditionalGoal && form.targetFund <= 0)) {
@@ -212,8 +265,10 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
         id: isNewAdditional ? generateId("goal") : (editingGoal as SavingsGoal).id,
         name: trimmedName,
         targetAmount: roundMoney(form.targetFund),
-        walletId: form.milestoneWallet,
-        source,
+        walletId: usesWallet ? form.milestoneWallet : "",
+        source: resolvedSource,
+        ...(cleanBillIds.length > 0 ? { linkedBillIds: cleanBillIds } : {}),
+        ...(resolvedSource === "manual" || cleanStarting > 0 ? { startingAmount: cleanStarting } : {}),
         months: goalMonths,
         ...(sanitizedSubItems.length > 0 ? { subItems: sanitizedSubItems } : {}),
       };
@@ -247,7 +302,9 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
         ...prev,
         settings: {
           ...applySettingsForm(prev.settings, mergedForm),
-          milestoneSource: source,
+          milestoneSource: resolvedSource,
+          milestoneBillIds: cleanBillIds.length > 0 ? cleanBillIds : undefined,
+          milestoneStartingAmount: resolvedSource === "manual" || cleanStarting > 0 ? cleanStarting : undefined,
           goalMonths,
           goalSubItems: sanitizedSubItems.length > 0 ? sanitizedSubItems : undefined,
         },
@@ -323,7 +380,13 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
               <div className="rounded-2xl border border-subtle bg-surface p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-faint">
-                    {preview.walletLabel} {source === "savings" ? "Savings" : "Balance"}
+                    {preview.isMixed
+                      ? "Combined Progress"
+                      : source === "manual"
+                        ? "Saved Progress (Manual)"
+                        : source === "sinking_fund"
+                          ? `${preview.walletLabel} (Sinking Fund)`
+                          : `${preview.walletLabel} ${source === "savings" ? "Savings" : "Balance"}`}
                   </span>
                   {form.targetFund > 0 && (
                     <span className="chip-blue shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold">
@@ -360,6 +423,26 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                   className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500 transition-all duration-500 ease-out"
                   style={{ width: `${pct}%` }}
                 />
+              </div>
+            )}
+
+            {preview.isMixed && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                {(source === "balance" || source === "savings") && (
+                  <span className="rounded-lg border border-subtle bg-surface px-2 py-0.5 font-mono">
+                    Wallet {formatPHP(preview.walletAmount)}
+                  </span>
+                )}
+                {linkedBillIds.length > 0 && (
+                  <span className="rounded-lg border border-subtle bg-surface px-2 py-0.5 font-mono">
+                    Commitments {formatPHP(preview.commitmentsAmount)}
+                  </span>
+                )}
+                {startingAmount > 0 && (
+                  <span className="rounded-lg border border-subtle bg-surface px-2 py-0.5 font-mono">
+                    Manual {formatPHP(preview.startingAmount)}
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -433,39 +516,166 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                   </div>
 
                   <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
-                    <label htmlFor="goal-setup-wallet" className="text-sm font-medium text-primary">
-                      Linked Wallet (Tracks Progress)
-                    </label>
-                    <select
-                      id="goal-setup-wallet"
-                      value={form.milestoneWallet}
-                      onChange={e => setForm(prev => ({ ...prev, milestoneWallet: e.target.value }))}
-                      className="min-w-0 w-full rounded-lg border border-strong bg-surface-input px-3 py-2 text-sm text-primary focus-visible:outline focus-visible:outline-blue-500 cursor-pointer"
-                    >
-                      {globalData?.settings?.customWallets?.map(cw => (
-                        <option key={cw.id} value={cw.id}>
-                          {cw.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
                     <label htmlFor="goal-setup-source" className="text-sm font-medium text-primary">
                       Track progress from
                     </label>
                     <select
                       id="goal-setup-source"
-                      value={source}
+                      value={source === "balance" || source === "savings" ? source : "manual"}
                       onChange={event => {
-                        setSource(event.target.value as "balance" | "savings");
+                        const val = event.target.value as GoalProgressSource;
+                        setSource(val === "manual" && linkedBillIds.length > 0 ? "sinking_fund" : val);
                         setError("");
                       }}
                       className="min-h-11 min-w-0 rounded-lg border border-strong bg-surface-input px-3 py-2 text-sm text-primary"
                     >
                       <option value="balance">Whole wallet balance</option>
                       <option value="savings">Savings in this wallet</option>
+                      <option value="manual">No wallet (Commitments / Manual only)</option>
                     </select>
+                  </div>
+
+                  {(source === "balance" || source === "savings") && (
+                    <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
+                      <label htmlFor="goal-setup-wallet" className="text-sm font-medium text-primary">
+                        Linked Wallet (Tracks Progress)
+                      </label>
+                      <select
+                        id="goal-setup-wallet"
+                        value={form.milestoneWallet}
+                        onChange={e => setForm(prev => ({ ...prev, milestoneWallet: e.target.value }))}
+                        className="min-w-0 w-full rounded-lg border border-strong bg-surface-input px-3 py-2 text-sm text-primary focus-visible:outline focus-visible:outline-blue-500 cursor-pointer"
+                      >
+                        {globalData?.settings?.customWallets?.map(cw => (
+                          <option key={cw.id} value={cw.id}>
+                            {cw.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Composable Sinking Fund Commitments (can be combined with Wallet and/or Manual amount) */}
+                  <div className="px-4 py-3 space-y-2">
+                    <div>
+                      <p className="text-sm font-medium text-primary">Linked Commitments / Sinking Fund (Optional)</p>
+                      <p className="text-[11px] text-muted">
+                        Check 1 or more commitments (e.g. bi-monthly trip payments). Their recorded paid totals add to this goal automatically.
+                      </p>
+                    </div>
+                    {availableCommitments.length === 0 ? (
+                      <p className="rounded-xl border border-subtle bg-surface-sunken px-3 py-2.5 text-xs text-muted">
+                        No commitments saved yet. Add commitments in Operations → Commitments to link them here.
+                      </p>
+                    ) : (
+                      <div className="max-h-36 space-y-1.5 overflow-y-auto pr-0.5">
+                        {availableCommitments.map(bill => {
+                          const checked = linkedBillIds.includes(bill.id);
+                          const paid = readCommitmentPaidTotals(globalData, bill.id);
+                          return (
+                            <label
+                              key={bill.id}
+                              className={`flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+                                checked
+                                  ? "border-blue-500/40 bg-blue-500/10 text-primary"
+                                  : "border-subtle bg-surface-sunken text-muted hover:text-primary"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={event => {
+                                    setError("");
+                                    setLinkedBillIds(prev => {
+                                      const next = event.target.checked
+                                        ? [...prev, bill.id]
+                                        : prev.filter(id => id !== bill.id);
+                                      if (source === "manual" && next.length > 0) setSource("sinking_fund");
+                                      if (source === "sinking_fund" && next.length === 0) setSource("manual");
+                                      return next;
+                                    });
+                                  }}
+                                  className="h-4 w-4 shrink-0 accent-blue-500"
+                                />
+                                <span className="privacy-blur truncate font-medium text-primary">{bill.name}</span>
+                              </span>
+                              <span className="privacy-blur shrink-0 font-mono text-[11px] text-muted">
+                                {formatPHP(paid.paidCents / 100)} ({paid.paidCount} paid)
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Composable Manual / Extra Saved Amount (can be used alone or combined with Wallet / Commitments) */}
+                  <div className="px-4 py-3 space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
+                      <div>
+                        <label htmlFor="goal-setup-manual-saved" className="text-sm font-medium text-primary">
+                          {source === "balance" || source === "savings" || linkedBillIds.length > 0
+                            ? "Extra / manual saved (₱)"
+                            : "Current saved (₱)"}
+                        </label>
+                        <p className="text-[11px] text-muted">
+                          {source === "balance" || source === "savings" || linkedBillIds.length > 0
+                            ? "Optional extra amount (e.g. cash held elsewhere or prior payments) added on top."
+                            : "Enter your own saved total anytime."}
+                        </p>
+                      </div>
+                      <input
+                        id="goal-setup-manual-saved"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={startingAmount}
+                        onChange={e => setStartingAmount(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0))}
+                        className="min-w-0 w-full rounded-lg border border-strong bg-surface-input px-3 py-2 text-sm text-primary tabular-nums focus-visible:outline focus-visible:outline-blue-500"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        aria-label="Add deposit to saved amount"
+                        placeholder="Quick add deposit (e.g. 2500)"
+                        value={quickDeposit}
+                        onChange={e => setQuickDeposit(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const add = Number(quickDeposit);
+                            if (expenseCents(add) !== null && add > 0) {
+                              setStartingAmount(prev => roundMoney((prev || 0) + add));
+                              setQuickDeposit("");
+                              setError("");
+                            }
+                          }
+                        }}
+                        className="min-h-10 min-w-0 flex-1 rounded-lg border border-strong bg-surface-input px-3 py-1.5 font-mono text-xs text-primary"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Add deposit"
+                        disabled={!quickDeposit.trim() || Number(quickDeposit) <= 0}
+                        onClick={() => {
+                          const add = Number(quickDeposit);
+                          if (expenseCents(add) === null || add <= 0) {
+                            setError("Enter a positive deposit amount with at most two decimal places.");
+                            return;
+                          }
+                          setStartingAmount(prev => roundMoney((prev || 0) + add));
+                          setQuickDeposit("");
+                          setError("");
+                        }}
+                        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-fill px-3 text-xs font-semibold text-blue-400 transition hover:bg-fill-strong disabled:opacity-40"
+                      >
+                        <Plus size={13} aria-hidden="true" /> Deposit
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
@@ -599,8 +809,24 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
               Uses only the Savings amount set aside in this wallet. Set or update it in Wallets; other wallets and spending money are excluded.
             </p>
           )}
+          {source === "sinking_fund" && (
+            <p className="text-xs text-muted">
+              Sums all active paid payments for the linked Commitment(s) across months, plus any prior amount paid. Marking a commitment paid updates this goal automatically.
+            </p>
+          )}
+          {source === "manual" && (
+            <p className="text-xs text-muted">
+              Tracks the number you enter directly — useful for shared funds, cash envelopes, or savings kept outside your tracked wallets.
+            </p>
+          )}
           {preview.needsReview && (
-            <p className="text-xs text-warning">Review the selected wallet and its Savings amount.</p>
+            <p className="text-xs text-warning">
+              {source === "sinking_fund"
+                ? "Select at least one Commitment to track this sinking fund."
+                : source === "manual"
+                  ? "Enter a valid nonnegative saved amount."
+                  : "Review the selected wallet and its Savings amount."}
+            </p>
           )}
           {error && (
             <p role="alert" className="text-sm text-negative">
@@ -608,7 +834,11 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
             </p>
           )}
           <p className="px-1 text-xs leading-relaxed text-muted">
-            The linked wallet shows your progress toward the target. Saving a goal does not move money.
+            {source === "manual"
+              ? "Manual goal amounts are for tracking only. Saving a goal does not change your wallet balances."
+              : source === "sinking_fund"
+                ? "Linked commitment payments show your progress toward the target. Saving a goal does not move money."
+                : "The linked wallet shows your progress toward the target. Saving a goal does not move money."}
           </p>
         </div>
 

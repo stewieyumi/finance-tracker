@@ -184,6 +184,7 @@ for (const [width, height] of [[320, 568], [568, 320], [1280, 720]] as const) fo
     await fit();
     await page.screenshot({ path: testInfo.outputPath('setup-income.png') });
     await page.getByRole('button', { name: 'Next: Wallets' }).click(); await fit();
+    await page.getByRole('button', { name: 'Next: Commitments' }).click(); await fit();
     await page.getByRole('button', { name: 'Next: Milestone Goal' }).click(); await fit();
     await page.getByRole('textbox', { name: 'Goal Name' }).fill('Savings for a long term career and family milestone');
     await page.getByRole('button', { name: 'Next: Appearance' }).click(); await fit();
