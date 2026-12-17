@@ -362,7 +362,13 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
                     <div className="bg-surface border border-subtle rounded-xl p-3">
                       <div className="text-[10px] text-faint uppercase font-semibold">
-                        {walletLabel} {goal.source === "savings" ? "Savings" : "Balance"}
+                        {goal.isMixed
+                          ? "Combined Progress"
+                          : goal.source === "manual"
+                            ? "Saved Progress (Manual)"
+                            : goal.source === "sinking_fund"
+                              ? `${walletLabel} Sinking Fund`
+                              : `${walletLabel} ${goal.source === "savings" ? "Savings" : "Balance"}`}
                       </div>
                       <div className="text-base font-bold font-mono text-strong mt-0.5">
                         ₱{goalBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
@@ -441,7 +447,13 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
                     <div className="bg-surface border border-subtle rounded-xl p-3">
                       <div className="text-[10px] text-faint uppercase font-semibold">
-                        {extraProgress.walletLabel} {extraProgress.source === "savings" ? "Savings" : "Balance"}
+                        {extraProgress.isMixed
+                          ? "Combined Progress"
+                          : extraProgress.source === "manual"
+                            ? "Saved Progress (Manual)"
+                            : extraProgress.source === "sinking_fund"
+                              ? `${extraProgress.walletLabel} Sinking Fund`
+                              : `${extraProgress.walletLabel} ${extraProgress.source === "savings" ? "Savings" : "Balance"}`}
                       </div>
                       <div className="text-base font-bold font-mono text-strong mt-0.5">
                         {formatPHP(extraProgress.amount)}

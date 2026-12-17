@@ -214,12 +214,18 @@ export interface GoalSubItem {
   completed?: boolean;
 }
 
+export type GoalProgressSource = "balance" | "savings" | "sinking_fund" | "manual";
+
 export interface SavingsGoal {
   id: string;
   name: string;
   targetAmount: number;
   walletId: string;
-  source?: "balance" | "savings";
+  source?: GoalProgressSource;
+  /** Commitment ID(s) whose recorded payments build this goal when source === "sinking_fund". */
+  linkedBillIds?: string[];
+  /** Optional prior contributed amount before tracking in Finance Tracker (sinking fund). */
+  startingAmount?: number;
   months?: number;
   subItems?: GoalSubItem[];
 }
@@ -238,8 +244,12 @@ export interface AppSettings {
   /** Number of months to spread the remaining goal balance across for monthly deposit pace. */
   goalMonths?: number;
   milestoneWallet?: string;
-  /** Track the selected wallet balance by default, or only its existing Savings reserve. */
-  milestoneSource?: "balance" | "savings";
+  /** Track the selected wallet balance by default, its Savings reserve, or linked Sinking Fund commitments. */
+  milestoneSource?: GoalProgressSource;
+  /** Commitment ID(s) linked to the primary milestone goal when milestoneSource === "sinking_fund". */
+  milestoneBillIds?: string[];
+  /** Optional prior contributed amount for the primary milestone sinking fund. */
+  milestoneStartingAmount?: number;
   /** Optional breakdown sub-items for the primary milestone goal. */
   goalSubItems?: GoalSubItem[];
   /** Optional extra savings goals, each observing an existing wallet or its Savings reserve. */

@@ -50,6 +50,10 @@ describe("OnboardingWizard", () => {
 
     // Step 3: Wallets
     expect(screen.getByText(/Accounts & Wallets/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
+
+    // Step 4: Monthly Commitments (optional)
+    expect(screen.getByText(/Monthly Commitments/i)).toBeInTheDocument();
     const nextToGoalBtn = screen.getByRole("button", { name: /next: milestone goal/i });
     fireEvent.click(nextToGoalBtn);
 
@@ -143,6 +147,7 @@ describe("OnboardingWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /back/i }));
     expect(screen.getByLabelText("Custom Payday Days")).toHaveValue("5, 20");
     fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
     expect(onComplete).not.toHaveBeenCalled();
@@ -183,6 +188,7 @@ describe("OnboardingWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
     expect(screen.getByRole("textbox", { name: "New wallet name" })).toBeInTheDocument();
     expect(screen.getAllByRole("textbox", { name: /^Wallet \d+ name$/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
     fireEvent.click(screen.getByRole("button", { name: "Light" }));
@@ -194,6 +200,7 @@ describe("OnboardingWizard", () => {
 describe("inclusive first setup", () => {
   const finishFromIncome = () => {
     fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
     fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
@@ -297,6 +304,14 @@ describe("inclusive first setup", () => {
     expect(screen.getByRole("checkbox", { name: "Use MariBank Vault for Savings" })).toBeChecked();
 
     // Finish setup
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
+    // Add a commitment during Step 4
+    fireEvent.change(screen.getByLabelText("Commitment name"), { target: { value: "Shared trip Japan" } });
+    fireEvent.change(screen.getByLabelText("Commitment amount"), { target: { value: "3000" } });
+    fireEvent.change(screen.getByLabelText("Commitment due day"), { target: { value: "15" } });
+    fireEvent.click(screen.getByRole("button", { name: /add commitment/i }));
+    expect(screen.getByText("Shared trip Japan")).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
     fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
     fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
@@ -307,5 +322,8 @@ describe("inclusive first setup", () => {
     expect(vault).toBeDefined();
     expect(saved.settings?.savingsWalletIds).toEqual(["savings", vault!.id]);
     expect(saved.settings?.savingsWallet).toBe("savings");
+    expect(saved.library.bills).toEqual([
+      expect.objectContaining({ name: "Shared trip Japan", amount: 3000, dueDay: "15", type: "Bill" }),
+    ]);
   });
 });

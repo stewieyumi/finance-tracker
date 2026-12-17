@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal } from "./ui/Modal";
 import { AppNotification } from "../types/finance";
+import type { ReleaseUpdate } from "../constants/releaseUpdates";
 import {
   Bell,
   X,
@@ -11,6 +12,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Trash2,
+  Sparkles,
 } from "lucide-react";
 
 interface NotificationModalProps {
@@ -20,6 +22,12 @@ interface NotificationModalProps {
   onDismiss: (id: string) => void;
   onClearAll: () => void;
   onNavigate: (route: NonNullable<AppNotification["actionRoute"]>, receipt?: AppNotification["incomeReceipt"]) => void;
+  latestRelease?: {
+    release: ReleaseUpdate;
+    unseen: boolean;
+    onExplore: () => void;
+    onDismiss: () => void;
+  };
 }
 
 export const NotificationModal: React.FC<NotificationModalProps> = ({
@@ -29,6 +37,7 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   onDismiss,
   onClearAll,
   onNavigate,
+  latestRelease,
 }) => {
   if (!isOpen) return null;
 
@@ -142,6 +151,45 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+          {latestRelease && latestRelease.unseen && (
+            <div className="rounded-2xl border border-blue-500/35 bg-blue-500/10 p-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-600/20 text-blue-400">
+                    <Sparkles size={15} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                        What’s New
+                      </span>
+                      <span className="text-[11px] text-muted">{latestRelease.release.date}</span>
+                    </div>
+                    <h3 className="mt-1 text-xs font-bold text-strong">{latestRelease.release.title}</h3>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{latestRelease.release.subtitle}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Dismiss What's New update"
+                  onClick={latestRelease.onDismiss}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-faint transition hover:bg-fill hover:text-primary"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={latestRelease.onExplore}
+                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                Explore {latestRelease.release.features.length} updates (Spotlight)
+                <ChevronRight size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           {notifications.length === 0 ? (
             <div className="py-12 flex flex-col items-center justify-center text-center px-4">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-3 shadow-inner">

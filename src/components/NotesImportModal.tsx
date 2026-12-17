@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import type {
+  Bill,
   BillType,
   ExpenseCategory,
   FinanceTransitionCommitter,
@@ -52,6 +53,8 @@ interface NotesImportModalProps {
   commitImportTransition?: FinanceTransitionCommitter;
   onCommitImport?: (nextData: UnifiedFinanceData, summary: NotesImportSummary) => void;
   onImportSuccess?: (summary: NotesImportSummary) => void;
+  /** Draft-only mode (e.g. inside Onboarding Step 4): extracts bills without mutating globalData yet. */
+  onExtractCommitments?: (bills: Bill[]) => void;
   markOnboardingComplete?: boolean;
 }
 
@@ -145,6 +148,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
   commitImportTransition,
   onCommitImport,
   onImportSuccess,
+  onExtractCommitments,
   markOnboardingComplete = false,
 }) => {
   const formId = useId();
@@ -326,6 +330,28 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
     }
     setError("");
     const draft = queueToDraft(queue);
+    if (onExtractCommitments) {
+      const existingCount = globalData.library?.bills?.length ?? 0;
+      const previewResult = applyNotesImport(
+        globalData,
+        { wallets: [], expenses: [], inflows: [], bills: draft.bills },
+        { alreadyInWalletBalances: true }
+      );
+      if (!previewResult.ok) {
+        setError(previewResult.error);
+        return;
+      }
+      const extracted = previewResult.data.library.bills.slice(existingCount);
+      onExtractCommitments(extracted);
+      setNoteText("");
+      setQueue([]);
+      setSkippedLines([]);
+      setCurrentIndex(0);
+      setStep("paste");
+      setError("");
+      onClose();
+      return;
+    }
     const options = {
       alreadyInWalletBalances,
       markOnboardingComplete,

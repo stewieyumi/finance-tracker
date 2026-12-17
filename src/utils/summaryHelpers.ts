@@ -7,7 +7,7 @@ import {
   UnifiedFinanceData
 } from "../types/finance";
 import { parseDateKey } from "./dateHelpers";
-import { readGoalProgress, readSavingsGoalProgress } from "./goalProgress";
+import { goalSourceLabel, readGoalProgress, readSavingsGoalProgress } from "./goalProgress";
 import { reconcileWalletBalances } from "./financeHelpers";
 import { budgetMonthRange, effectiveBudget } from "./budgeting";
 import { reconcileDebt } from "./debtReconciliation";
@@ -141,10 +141,10 @@ export function buildFinancialSummary({
   const goal = readGoalProgress(globalData, targetMilestoneFund);
   const additionalGoalLines = (globalData.settings?.additionalGoals ?? []).map(extra => {
     const p = readSavingsGoalProgress(globalData, extra);
-    return `  • ${extra.name}: ₱${fmt(p.amount)} / ₱${fmt(extra.targetAmount)} (${p.percent}%) · ${p.walletLabel} · ${p.source === "savings" ? "Savings only" : "Wallet balance"}${p.needsReview ? " — linked wallet or Savings needs review" : ""}`;
+    return `  • ${extra.name}: ₱${fmt(p.amount)} / ₱${fmt(extra.targetAmount)} (${p.percent}%) · ${p.walletLabel} · ${goalSourceLabel(p.source, p.isMixed)}${p.needsReview ? " — linked source needs review" : ""}`;
   });
   const primaryGoalLine = targetMilestoneFund > 0
-    ? `${globalData.settings?.goalName?.trim() || "Savings goal"}: ₱${fmt(goal.amount)} / ₱${fmt(targetMilestoneFund)} (${goal.percent}%) · ${goal.walletLabel} · ${goal.source === "savings" ? "Savings only" : "Wallet balance"}${goal.needsReview ? " — linked wallet or Savings needs review" : ""}; observes existing money, no extra reserve or transfer`
+    ? `${globalData.settings?.goalName?.trim() || "Savings goal"}: ₱${fmt(goal.amount)} / ₱${fmt(targetMilestoneFund)} (${goal.percent}%) · ${goal.walletLabel} · ${goalSourceLabel(goal.source, goal.isMixed)}${goal.needsReview ? " — linked source needs review" : ""}; observes existing money, no extra reserve or transfer`
     : "No savings goal set";
   const goalLine = additionalGoalLines.length > 0
     ? `${primaryGoalLine}\n${additionalGoalLines.join("\n")}`

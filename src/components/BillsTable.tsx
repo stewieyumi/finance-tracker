@@ -253,7 +253,7 @@ export const BillsTable: React.FC<BillsTableProps> = React.memo(({
           <Plus size={15} /> Add New Commitment
         </button>
         {onImportNotes && (
-          <button type="button" onClick={onImportNotes} className="min-h-11 px-4 py-3 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
+          <button type="button" data-update-target="notes-import" onClick={onImportNotes} className="min-h-11 px-4 py-3 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2">
             <FileText size={14} aria-hidden="true" /> Import from Notes
           </button>
         )}

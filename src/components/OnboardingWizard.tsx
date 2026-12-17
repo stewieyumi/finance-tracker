@@ -1,5 +1,5 @@
 import { WORK_PRESETS, type WorkPreset } from "../constants/workPresets";
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
   CheckCircle2,
   ArrowRight,
@@ -16,15 +16,24 @@ import {
   Sparkles,
   FileText,
   PiggyBank,
+  Calendar,
 } from "lucide-react";
 import {
   UnifiedFinanceData,
+  Bill,
+  BillType,
   CustomWallet,
   Deduction,
   DeductionType,
 } from "../types/finance";
 import { calculateNetSalary, parseWalletBalance } from "../utils/financeHelpers";
 import { normalizePaydayDays } from "../utils/dateHelpers";
+import { generateId } from "../utils/idHelpers";
+import { expenseCents } from "../utils/expenseChanges";
+
+const NotesImportModal = lazy(() =>
+  import("./NotesImportModal").then(module => ({ default: module.NotesImportModal }))
+);
 
 interface OnboardingWizardProps {
   globalData: UnifiedFinanceData;
@@ -110,7 +119,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [newWalletLabel, setNewWalletLabel] = useState("");
   const [newWalletSavings, setNewWalletSavings] = useState(false);
 
-  // Step 4: Milestone Goal
+  // Step 4: Optional Commitments
+  const [draftCommitments, setDraftCommitments] = useState<Bill[]>([]);
+  const [newBillName, setNewBillName] = useState("");
+  const [newBillAmount, setNewBillAmount] = useState("");
+  const [newBillDueDay, setNewBillDueDay] = useState("15");
+  const [newBillType, setNewBillType] = useState<BillType>("Bill");
+  const [newBillWallet, setNewBillWallet] = useState<string>(initialWallets[0]?.id || "main");
+  const [billError, setBillError] = useState("");
+  const [showStepNotesImport, setShowStepNotesImport] = useState(false);
+
+  // Step 5: Milestone Goal
   const [goalName, setGoalName] = useState<string>(
     globalData.settings?.goalName || "Emergency Fund"
   );
@@ -187,6 +206,44 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     }
   };
 
+  const handleAddDraftCommitment = () => {
+    const trimmed = newBillName.trim();
+    const numeric = Number(newBillAmount);
+    const dueNum = Number(newBillDueDay);
+    if (!trimmed) {
+      setBillError("Enter a commitment name, such as Rent, Internet, or Shared trip.");
+      return;
+    }
+    if (expenseCents(numeric) === null || numeric <= 0) {
+      setBillError("Enter an amount greater than ₱0.");
+      return;
+    }
+    if (!Number.isInteger(dueNum) || dueNum < 1 || dueNum > 31) {
+      setBillError("Enter a due day between 1 and 31.");
+      return;
+    }
+    const walletId = wallets.some(w => w.id === newBillWallet) ? newBillWallet : wallets[0]?.id || "main";
+    setDraftCommitments(prev => [
+      ...prev,
+      {
+        id: generateId("bill"),
+        name: trimmed,
+        amount: Math.round(numeric * 100) / 100,
+        dueDay: String(dueNum),
+        type: newBillType,
+        wallet: walletId,
+      },
+    ]);
+    setNewBillName("");
+    setNewBillAmount("");
+    setNewBillDueDay("15");
+    setBillError("");
+  };
+
+  const handleRemoveDraftCommitment = (id: string) => {
+    setDraftCommitments(prev => prev.filter(bill => bill.id !== id));
+  };
+
   const handleFinish = () => {
     const finalPaydays = paydayPreset === "15_30" ? [15, 30] : customPaydayDays;
 
@@ -219,6 +276,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       grossPerPayoutSalary: 0, salaryDeductions: [], perPayoutSalary: 0, paydayDays: [],
     } : {}; // Setting up later leaves existing configuration untouched.
 
+    const alignedDraftCommitments = draftCommitments.map(bill => ({
+      ...bill,
+      wallet: alignRoute(bill.wallet),
+    }));
+
     const completedData: UnifiedFinanceData = {
       ...globalData,
       settings: {
@@ -241,6 +303,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         hasCompletedOnboarding: true,
         hasMigratedBaseWallets: true,
       },
+      ...(alignedDraftCommitments.length > 0
+        ? {
+            library: {
+              ...globalData.library,
+              bills: [...(globalData.library?.bills ?? []), ...alignedDraftCommitments],
+            },
+          }
+        : {}),
       targetFund,
       wallets: nextWallets,
       updatedAt: Date.now(),
@@ -259,11 +329,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               {step}
             </div>
             <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Step {step} of 5
+              Step {step} of 6
             </span>
           </div>
           <div className="flex gap-1.5">
-            {[1, 2, 3, 4, 5].map(s => (
+            {[1, 2, 3, 4, 5, 6].map(s => (
               <div
                 key={s}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -678,8 +748,140 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     const preferredSavings = savingsWalletIds.find(id => wallets.some(w => w.id === id));
                     if (preferredSavings) setMilestoneWallet(preferredSavings);
                   }
+                  if (!wallets.some(w => w.id === newBillWallet) && wallets[0]) {
+                    setNewBillWallet(wallets[0].id);
+                  }
                   setStep(4);
                 }}
+                className="w-2/3 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-lg shadow-blue-900/20"
+              >
+                Next: Commitments <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 4: Monthly Commitments (Optional) */}
+        {step === 4 && (
+          <div className="space-y-5 animate-fade-in">
+            <div>
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
+                <Calendar size={16} className="text-blue-400" /> Monthly Commitments
+              </h2>
+              <p className="text-xs text-muted mt-1">
+                Add regular bills, subscriptions, loans, or sinking funds — paste a list from Notes or add your own. Optional; you can skip for now.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowStepNotesImport(true)}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-blue-500/35 bg-blue-500/10 px-4 text-xs font-semibold text-blue-400 transition hover:bg-blue-500/20"
+            >
+              <FileText size={14} aria-hidden="true" /> Paste Commitments from Notes
+            </button>
+
+            <div className="rounded-2xl border border-subtle bg-surface-sunken p-3.5 space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Or add your own</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  aria-label="Commitment name"
+                  placeholder="e.g. Rent, Internet, Japan Fund"
+                  value={newBillName}
+                  onChange={e => { setNewBillName(e.target.value); if (billError) setBillError(""); }}
+                  className="min-h-10 min-w-0 rounded-xl border border-strong bg-surface-input px-3 py-1.5 text-base text-strong sm:text-xs"
+                />
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  aria-label="Commitment amount"
+                  placeholder="Amount (₱)"
+                  value={newBillAmount}
+                  onChange={e => { setNewBillAmount(e.target.value); if (billError) setBillError(""); }}
+                  className="min-h-10 min-w-0 rounded-xl border border-strong bg-surface-input px-3 py-1.5 font-mono text-base text-strong sm:text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  aria-label="Commitment due day"
+                  placeholder="Due day"
+                  value={newBillDueDay}
+                  onChange={e => { setNewBillDueDay(e.target.value); if (billError) setBillError(""); }}
+                  className="min-h-10 min-w-0 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 font-mono text-base text-strong sm:text-xs"
+                />
+                <select
+                  aria-label="Commitment type"
+                  value={newBillType}
+                  onChange={e => setNewBillType(e.target.value as BillType)}
+                  className="min-h-10 min-w-0 rounded-xl border border-strong bg-surface-input px-2 py-1.5 text-base text-strong sm:text-xs"
+                >
+                  <option value="Bill">Bill</option>
+                  <option value="Subscription">Subscription</option>
+                  <option value="Loan / Installment">Loan / Installment</option>
+                </select>
+                <select
+                  aria-label="Commitment wallet"
+                  value={wallets.some(w => w.id === newBillWallet) ? newBillWallet : wallets[0]?.id || "main"}
+                  onChange={e => setNewBillWallet(e.target.value)}
+                  className="min-h-10 min-w-0 rounded-xl border border-strong bg-surface-input px-2 py-1.5 text-base text-strong sm:text-xs"
+                >
+                  {wallets.map(w => (
+                    <option key={w.id} value={w.id}>{w.label}</option>
+                  ))}
+                </select>
+              </div>
+              {billError && <p role="alert" className="text-xs text-negative">{billError}</p>}
+              <button
+                type="button"
+                onClick={handleAddDraftCommitment}
+                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+              >
+                <Plus size={14} aria-hidden="true" /> Add Commitment
+              </button>
+            </div>
+
+            {draftCommitments.length > 0 && (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {draftCommitments.map(bill => (
+                  <div
+                    key={bill.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-subtle bg-surface-sunken px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold text-strong">{bill.name}</span>
+                      <span className="text-[11px] text-muted">
+                        {bill.type} · Due {bill.dueDay} · ₱{bill.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove commitment ${bill.name}`}
+                      onClick={() => handleRemoveDraftCommitment(bill.id)}
+                      className="grid size-9 shrink-0 place-items-center rounded-lg text-faint hover:bg-rose-500/10 hover:text-rose-400"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="w-1/3 bg-surface-high hover:bg-inverse/[0.06] border border-inverse/[0.06] text-secondary font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition"
+              >
+                <ArrowLeft size={14} /> Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(5)}
                 className="w-2/3 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-lg shadow-blue-900/20"
               >
                 Next: Milestone Goal <ArrowRight size={14} />
@@ -688,8 +890,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           </div>
         )}
 
-        {/* STEP 4: Milestone Goal */}
-        {step === 4 && (
+        {/* STEP 5: Milestone Goal */}
+        {step === 5 && (
           <div className="space-y-5 animate-fade-in">
             <div>
               <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
@@ -752,14 +954,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => setStep(4)}
                 className="w-1/3 bg-surface-high hover:bg-inverse/[0.06] border border-inverse/[0.06] text-secondary font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition"
               >
                 <ArrowLeft size={14} /> Back
               </button>
               <button
                 type="button"
-                onClick={() => setStep(5)}
+                onClick={() => setStep(6)}
                 className="w-2/3 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-lg shadow-blue-900/20"
               >
                 Next: Appearance <ArrowRight size={14} />
@@ -768,8 +970,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           </div>
         )}
 
-        {/* STEP 5: Theme & Launch */}
-        {step === 5 && (
+        {/* STEP 6: Theme & Launch */}
+        {step === 6 && (
           <div className="space-y-5 animate-fade-in">
             <div>
               <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
@@ -854,6 +1056,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted">
+                  <span>Commitments:</span>
+                  <span className="font-semibold text-strong">
+                    {draftCommitments.length > 0
+                      ? `${draftCommitments.length} added`
+                      : "None yet"}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-muted">
                   <span>Milestone Goal:</span>
                   <span className="font-semibold text-strong">
                     {goalName} (₱{targetFund.toLocaleString()})
@@ -865,7 +1075,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setStep(4)}
+                onClick={() => setStep(5)}
                 className="w-1/3 bg-surface-high hover:bg-inverse/[0.06] border border-inverse/[0.06] text-secondary font-semibold py-3.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition"
               >
                 <ArrowLeft size={14} /> Back
@@ -888,6 +1098,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           Skip setup for now
         </button>
       </div>
+      {showStepNotesImport && (
+        <Suspense fallback={null}>
+          <NotesImportModal
+            isOpen={showStepNotesImport}
+            onClose={() => setShowStepNotesImport(false)}
+            globalData={{
+              ...globalData,
+              settings: { ...globalData.settings, customWallets: wallets },
+            }}
+            initialMode="bills"
+            onExtractCommitments={bills => {
+              setDraftCommitments(prev => [...prev, ...bills]);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

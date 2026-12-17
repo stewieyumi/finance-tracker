@@ -38,7 +38,7 @@ import {
   PaydayExecution, FinanceTransitionCommitter, ReceivedIncomeDraft, SavingsGoal
 } from "../types/finance";
 import { calculateMonthlyDepositNeeded, calculateSafeToSpend } from "../utils/financialAnalytics";
-import { normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
+import { goalSourceLabel, normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { reconcileWalletBalances, validateActiveWalletAssignment } from "../utils/financeHelpers";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
@@ -632,7 +632,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             onConfigureGoal={onConfigureGoal}
           />
           <p className="mt-2 px-1 text-xs text-muted">
-            {goal.source === "savings" ? "Savings only" : "Wallet balance"} · {goal.walletLabel}
+            {goalSourceLabel(goal.source, goal.isMixed)} · {goal.walletLabel}
+            {goal.paidCount > 0 && ` (${goal.paidCount} ${goal.paidCount === 1 ? "payment" : "payments"})`}
             {(globalData?.settings?.goalSubItems?.length ?? 0) > 0 && (
               <>
                 {" · "}
@@ -641,7 +642,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </>
             )}
           </p>
-          {goal.needsReview && <p className="mt-1 px-1 text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
+          {goal.needsReview && (
+            <p className="mt-1 px-1 text-xs text-warning">
+              {goal.source === "sinking_fund"
+                ? "Link at least one Commitment to track this sinking fund."
+                : "Review the linked wallet and Savings before relying on this progress."}
+            </p>
+          )}
 
           {(globalData?.settings?.additionalGoals?.length ?? 0) > 0 && (
             <div className="mt-3 space-y-2.5">
@@ -684,7 +691,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">
                       <span>
-                        {progress.source === "savings" ? "Savings only" : "Wallet balance"} · {progress.walletLabel}
+                        {goalSourceLabel(progress.source, progress.isMixed)} · {progress.walletLabel}
+                        {progress.paidCount > 0 ? ` (${progress.paidCount} ${progress.paidCount === 1 ? "payment" : "payments"})` : ""}
                         {subCount > 0 ? ` · ${subDone}/${subCount} sub-goals` : ""}
                       </span>
                       <span className="privacy-blur font-mono text-faint">

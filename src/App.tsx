@@ -55,6 +55,8 @@ import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useTheme } from "./hooks/useTheme";
 import { LandingPage } from "./components/LandingPage";
+import { FeatureSpotlightTour } from "./components/FeatureSpotlightTour";
+import { hasUnseenReleaseUpdate, LATEST_RELEASE, markReleaseSeen } from "./constants/releaseUpdates";
 import { isReturningUser, shouldShowOnboarding } from "./utils/onboardingHelpers";
 import { isValidFinanceBackup, isValidFinanceData } from "./utils/validationHelpers";
 
@@ -278,9 +280,20 @@ const {
   const [showNotesImportModal, setShowNotesImportModal] = useState(false);
   const [notesImportFromOnboarding, setNotesImportFromOnboarding] = useState(false);
   const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
+  const [showReleaseSpotlight, setShowReleaseSpotlight] = useState(false);
+  const [unseenRelease, setUnseenRelease] = useState(() => hasUnseenReleaseUpdate(dataOwnerSub));
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
   const [highlightQuickExpense, setHighlightQuickExpense] = useState(false);
-  React.useEffect(() => { setTourOwnerSub(null); setHighlightQuickExpense(false); setIncomeReminderToast(null); setDistributionDraft(null); setShowNotesImportModal(false); setNotesImportFromOnboarding(false); }, [dataOwnerSub]);
+  React.useEffect(() => {
+    setTourOwnerSub(null);
+    setHighlightQuickExpense(false);
+    setIncomeReminderToast(null);
+    setDistributionDraft(null);
+    setShowNotesImportModal(false);
+    setNotesImportFromOnboarding(false);
+    setShowReleaseSpotlight(false);
+    setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
+  }, [dataOwnerSub]);
   const [showAppleCalendar, setShowAppleCalendar] = useState(false);
   const [showGoalSetupModal, setShowGoalSetupModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalEditorTarget>(null);
@@ -764,7 +777,8 @@ const { saveShootEdit } = useShootSaveActions({
     showGlobalQuickAdd ||
     quickActionModal !== null ||
     showQuickBudgetModal ||
-    showNotesImportModal;
+    showNotesImportModal ||
+    showReleaseSpotlight;
 
   const handleGlobalQuickAdd = (action: QuickAddAction) => {
     switch (action) {
@@ -1096,6 +1110,18 @@ const copySummaryToClipboard = async () => {
     );
   }
 
+  const dismissLatestRelease = () => {
+    markReleaseSeen(LATEST_RELEASE.id, dataOwnerSub);
+    setUnseenRelease(false);
+  };
+
+  const openReleaseSpotlight = () => {
+    markReleaseSeen(LATEST_RELEASE.id, dataOwnerSub);
+    setUnseenRelease(false);
+    setShowNotificationModal(false);
+    setShowReleaseSpotlight(true);
+  };
+
   const openNotesImport = (mode: NotesImportMode = "bills", fromOnboarding = false) => {
     setNotesImportMode(mode);
     setNotesImportFromOnboarding(fromOnboarding);
@@ -1128,15 +1154,23 @@ const copySummaryToClipboard = async () => {
           globalData={globalData}
           userName={googleUser?.name}
           onStartTracking={() => {
+            markReleaseSeen(LATEST_RELEASE.id, dataOwnerSub);
+            setUnseenRelease(false);
             syncedSetGlobalData(previous => ({ ...previous, settings: { ...previous.settings, hasCompletedOnboarding: true } }));
             setActiveTab("wallets");
           }}
           onImportNotes={() => openNotesImport("bills", true)}
-          onSkip={() => syncedSetGlobalData(previous => ({
-            ...previous,
-            settings: { ...previous.settings, hasCompletedOnboarding: true },
-          }))}
+          onSkip={() => {
+            markReleaseSeen(LATEST_RELEASE.id, dataOwnerSub);
+            setUnseenRelease(false);
+            syncedSetGlobalData(previous => ({
+              ...previous,
+              settings: { ...previous.settings, hasCompletedOnboarding: true },
+            }));
+          }}
           onComplete={(completedData) => {
+            markReleaseSeen(LATEST_RELEASE.id, dataOwnerSub);
+            setUnseenRelease(false);
             syncedSetGlobalData(completedData);
             setActiveTab("home");
             setTourOwnerSub(dataOwnerSub);
@@ -1249,9 +1283,9 @@ const copySummaryToClipboard = async () => {
                 title="Notifications"
               >
                 <Bell size={14} />
-                {notifications.length > 0 && (
+                {(notifications.length > 0 || unseenRelease) && (
                   <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white shadow-sm">
-                    {notifications.length > 9 ? "9+" : notifications.length}
+                    {notifications.length + (unseenRelease ? 1 : 0) > 9 ? "9+" : notifications.length + (unseenRelease ? 1 : 0)}
                   </span>
                 )}
               </button>
@@ -1397,6 +1431,12 @@ const copySummaryToClipboard = async () => {
             if (route === "budget/distribute") { if (receipt) openIncomeDistribution(receipt); }
             else handleNotificationNavigate(route);
           }}
+          latestRelease={{
+            release: LATEST_RELEASE,
+            unseen: unseenRelease,
+            onExplore: openReleaseSpotlight,
+            onDismiss: dismissLatestRelease,
+          }}
         />
 
         {activeTab === "home" && (!isModalOpen || showInstallGuide) && ((!appInstall.added && !appInstall.dismissed) || showInstallGuide) && !isEditing && !hasValidatedActiveConflict && (
@@ -1527,6 +1567,8 @@ const copySummaryToClipboard = async () => {
             onGoogleError={() => showToast("Google Sign-In Failed")}
             onOpenSettings={() => setShowSettingsModal(true)}
             onImportNotes={() => openNotesImport("bills")}
+            onOpenWhatsNew={openReleaseSpotlight}
+            hasUnseenRelease={unseenRelease}
             onOpenInstallGuide={() => setShowInstallGuide(true)}
             isAppMode={appInstall.added}
             importInputRef={importInputRef}
@@ -1622,6 +1664,16 @@ const copySummaryToClipboard = async () => {
         </section>
       )}
 
+      {showReleaseSpotlight && (
+        <FeatureSpotlightTour
+          release={LATEST_RELEASE}
+          onNavigate={(tab, nextOpsTab) => {
+            setActiveTab(tab);
+            if (nextOpsTab) setOpsTab(nextOpsTab);
+          }}
+          onClose={() => setShowReleaseSpotlight(false)}
+        />
+      )}
       {dataOwnerSub && isDataOwnedByActiveSub && <ErrorBoundary message="Guidance is unavailable. Your records are still accessible."><Suspense fallback={null}>
         <ContextualGuides key={dataOwnerSub} subject={dataOwnerSub} onActiveChange={setContextGuideOpen}
           automaticPaused={highlightQuickExpense} paused={isTourOpen || hasValidatedActiveConflict || isEditing || showInstallGuide} />

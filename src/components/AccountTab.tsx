@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 
 interface AccountTabProps {
@@ -12,6 +12,8 @@ interface AccountTabProps {
   onGoogleError: () => void;
   onOpenSettings: () => void;
   onImportNotes?: () => void;
+  onOpenWhatsNew?: () => void;
+  hasUnseenRelease?: boolean;
   onOpenInstallGuide?: () => void;
   isAppMode?: boolean;
   importInputRef: React.RefObject<HTMLInputElement | null>;
@@ -30,6 +32,8 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   onGoogleError,
   onOpenSettings,
   onImportNotes,
+  onOpenWhatsNew,
+  hasUnseenRelease = false,
   onOpenInstallGuide,
   isAppMode = false,
   importInputRef,
@@ -64,6 +68,13 @@ export const AccountTab: React.FC<AccountTabProps> = ({
         {onImportNotes && (
           <button type="button" onClick={onImportNotes} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
             <FileText size={15} aria-hidden="true" /> Import from Notes
+          </button>
+        )}
+        {onOpenWhatsNew && (
+          <button type="button" onClick={onOpenWhatsNew} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
+            <Sparkles size={15} className="text-blue-400" aria-hidden="true" />
+            <span>What’s New</span>
+            {hasUnseenRelease && <span className="h-2 w-2 rounded-full bg-blue-500" aria-label="New updates available" />}
           </button>
         )}
         {onOpenInstallGuide && <button data-guide-interactive="open" data-guide-target="installation" type="button" onClick={onOpenInstallGuide} className="mt-3 min-h-11 w-full rounded-xl bg-fill px-4 text-sm font-semibold text-primary hover:bg-fill-strong">{isAppMode ? "Installation help" : "Install app"}</button>}
