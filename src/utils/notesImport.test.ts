@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
+import { readBudgetSpending } from "./budgeting";
+import { isValidFinanceData } from "./validationHelpers";
+import {
+  applyNotesImport,
+  parseFinanceNotes,
+  SAMPLE_FINANCE_NOTE,
+} from "./notesImport";
+
+describe("parseFinanceNotes", () => {
+  const fixedNow = new Date(2026, 11, 17, 10, 0, 0); // Dec 17, 2026
+
+  it("parses structured notes with wallets, bills, expenses, and inflows", () => {
+    const parsed = parseFinanceNotes(SAMPLE_FINANCE_NOTE, INITIAL_UNIFIED_DATA, fixedNow);
+
+    expect(parsed.wallets).toHaveLength(4);
+    expect(parsed.wallets[0]).toMatchObject({
+      label: "Main Account",
+      balance: 12500,
+      matchedWalletId: "main",
+      useForSavings: false,
+    });
+    expect(parsed.wallets[1]).toMatchObject({
+      label: "Savings",
+      balance: 25000,
+      matchedWalletId: "savings",
+      useForSavings: true,
+    });
+    expect(parsed.wallets[2]).toMatchObject({
+      label: "GCash",
+      balance: 3450,
+      matchedWalletId: null,
+      useForSavings: false,
+    });
+
+    expect(parsed.bills).toHaveLength(3);
+    expect(parsed.bills[0]).toMatchObject({ name: "Rent", amount: 8500, dueDay: "5", type: "Bill" });
+    expect(parsed.bills[2]).toMatchObject({ name: "Spotify", amount: 149, dueDay: "20", type: "Subscription" });
+
+    expect(parsed.expenses).toHaveLength(3);
+    expect(parsed.expenses[0]).toMatchObject({
+      merchant: "Coffee",
+      amount: 180,
+      category: "Food & Dining",
+      walletRef: `new:${parsed.wallets[2].id}`,
+      date: "2026-12-17",
+    });
+    expect(parsed.expenses[2]).toMatchObject({
+      merchant: "Grab ride",
+      amount: 265,
+      category: "Transport",
+      walletRef: `new:${parsed.wallets[2].id}`,
+    });
+
+    expect(parsed.inflows).toHaveLength(2);
+    expect(parsed.inflows[0]).toMatchObject({ name: "Salary", amount: 25000, frequency: "Monthly" });
+    expect(parsed.inflows[1]).toMatchObject({ name: "Client shoot", amount: 8000, frequency: "No Specific Date" });
+    expect(parsed.skippedLines).toEqual([]);
+  });
+
+  it("auto-classifies unstructured Apple Notes with date headers, k-shorthand, and skipped lines", () => {
+    const note = `
+      My December money notes
+      MariBank 15.5k
+      Meralco 3,200 due 18
+      +5,000 Client invoice
+      Dec 15
+      - Jollibee 245 (Main Account)
+      - Shopee order ₱699.50 via MariBank
+      Remember to check receipt later
+    `;
+    const parsed = parseFinanceNotes(note, INITIAL_UNIFIED_DATA, fixedNow);
+
+    expect(parsed.wallets).toHaveLength(1);
+    expect(parsed.wallets[0]).toMatchObject({ label: "MariBank", balance: 15500, matchedWalletId: null });
+
+    expect(parsed.bills).toHaveLength(1);
+    expect(parsed.bills[0]).toMatchObject({ name: "Meralco", amount: 3200, dueDay: "18" });
+
+    expect(parsed.inflows).toHaveLength(1);
+    expect(parsed.inflows[0]).toMatchObject({ name: "Client invoice", amount: 5000 });
+
+    expect(parsed.expenses).toHaveLength(2);
+    expect(parsed.expenses[0]).toMatchObject({
+      merchant: "Jollibee",
+      amount: 245,
+      category: "Food & Dining",
+      walletRef: "main",
+      date: "2026-12-15",
+    });
+    expect(parsed.expenses[1]).toMatchObject({
+      merchant: "Shopee order",
+      amount: 699.5,
+      category: "Shopping",
+      walletRef: `new:${parsed.wallets[0].id}`,
+      date: "2026-12-15",
+    });
+
+    expect(parsed.skippedLines).toEqual([
+      "My December money notes",
+      "Remember to check receipt later",
+    ]);
+  });
+});
+
+describe("applyNotesImport", () => {
+  const fixedNow = new Date(2026, 11, 17, 10, 0, 0);
+
+  it("imports wallets, expenses, bills, and inflows atomically without double-deducting when alreadyInWalletBalances is true", () => {
+    const seed = structuredClone(INITIAL_UNIFIED_DATA);
+    const parsed = parseFinanceNotes(SAMPLE_FINANCE_NOTE, seed, fixedNow);
+
+    const result = applyNotesImport(
+      seed,
+      parsed,
+      { alreadyInWalletBalances: true, markOnboardingComplete: true },
+      fixedNow.getTime()
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.summary).toEqual({
+      walletsUpdated: 3,
+      walletsCreated: 1,
+      expensesAdded: 3,
+      billsAdded: 3,
+      inflowsAdded: 2,
+    });
+    expect(isValidFinanceData(result.data)).toBe(true);
+    expect(result.data.settings?.hasCompletedOnboarding).toBe(true);
+
+    // Wallet balances match exactly (expenses NOT double-deducted)
+    expect(result.data.wallets.main).toBe(12500);
+    expect(result.data.wallets.savings).toBe(25000);
+    expect(result.data.wallets.cash).toBe(1200);
+    const gcash = result.data.settings?.customWallets?.find(w => w.label === "GCash");
+    expect(gcash).toBeDefined();
+    expect(result.data.wallets[gcash!.id]).toBe(3450);
+
+    // Expenses reference real active wallets, carry deductedAmount: 0 and revisions, and pass budget reading cleanly
+    expect(result.data.library.expenses).toHaveLength(3);
+    for (const exp of result.data.library.expenses!) {
+      expect(exp.deductedAmount).toBe(0);
+      expect(result.data.expenseRevisions?.[exp.id]).toBeTruthy();
+    }
+    const coffee = result.data.library.expenses!.find(e => e.merchant === "Coffee");
+    expect(coffee?.wallet).toBe(gcash!.id);
+
+    const spending = readBudgetSpending(result.data, "December 2026");
+    expect(spending.excluded).toBe(0);
+    expect(spending.spent).toBeCloseTo(180 + 1450 + 265, 2);
+  });
+
+  it("deducts wallet balances when alreadyInWalletBalances is false and rejects atomically on insufficient funds", () => {
+    const seed = structuredClone(INITIAL_UNIFIED_DATA);
+    seed.wallets.main = 500;
+    const parsed = parseFinanceNotes("Expenses:\n- Lunch ₱200 (Main Account)\n- Taxi ₱150 (Main Account)", seed, fixedNow);
+
+    const okResult = applyNotesImport(seed, parsed, { alreadyInWalletBalances: false }, fixedNow.getTime());
+    expect(okResult.ok).toBe(true);
+    if (!okResult.ok) return;
+    expect(okResult.data.wallets.main).toBe(150);
+    expect(okResult.data.library.expenses?.every(e => e.deductedAmount === e.amount)).toBe(true);
+
+    // Now test atomic rejection when balance is insufficient
+    const tooMuch = parseFinanceNotes("Expenses:\n- Laptop ₱60,000 (Main Account)", seed, fixedNow);
+    const failResult = applyNotesImport(seed, tooMuch, { alreadyInWalletBalances: false }, fixedNow.getTime());
+    expect(failResult.ok).toBe(false);
+    expect(failResult.data).toBe(seed);
+    expect(seed.wallets.main).toBe(500);
+  });
+});
