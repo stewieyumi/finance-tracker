@@ -322,6 +322,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       settings: {
         ...prev.settings,
         additionalGoals: (prev.settings?.additionalGoals ?? []).filter(g => g.id !== editingGoal.id),
+        ...(prev.settings?.pinnedGoalId === editingGoal.id ? { pinnedGoalId: undefined } : {}),
       },
       updatedAt: Date.now(),
     }));

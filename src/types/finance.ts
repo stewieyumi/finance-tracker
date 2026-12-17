@@ -254,6 +254,8 @@ export interface AppSettings {
   goalSubItems?: GoalSubItem[];
   /** Optional extra savings goals, each observing an existing wallet or its Savings reserve. */
   additionalGoals?: SavingsGoal[];
+  /** Optional goal ID ("primary" or an additional goal ID) pinned to display on the Dashboard. */
+  pinnedGoalId?: string;
   inflowsLabel?: string;
   gigsLabel?: string;
   inflowCategories?: string[];

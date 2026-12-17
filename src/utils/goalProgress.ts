@@ -222,3 +222,100 @@ export function readSavingsGoalProgress(data: UnifiedFinanceData, goal: SavingsG
     target: goal.targetAmount,
   });
 }
+
+export interface UnifiedGoalEntry {
+  id: string;
+  isPrimary: boolean;
+  name: string;
+  targetAmount: number;
+  months: number;
+  subItemsCount: number;
+  subItemsDone: number;
+  rawGoal: SavingsGoal | null;
+  progress: ReturnType<typeof readGoalProgress>;
+  pct: number;
+}
+
+/** Returns all main goals (primary milestone goal + every additional goal) with computed progress. */
+export function readAllGoals(
+  data: UnifiedFinanceData,
+  primaryTarget = data.settings?.targetFund ?? data.targetFund ?? DEFAULT_TARGET_FUND
+): UnifiedGoalEntry[] {
+  const entries: UnifiedGoalEntry[] = [];
+  const primaryName = data.settings?.goalName?.trim() || "";
+  const primaryProgress = readGoalProgress(data, primaryTarget);
+  const primarySubItems = data.settings?.goalSubItems ?? [];
+  const additional = data.settings?.additionalGoals ?? [];
+
+  if (primaryName !== "" || primaryTarget > 0 || additional.length === 0) {
+    const pct = primaryTarget > 0 ? Math.max(0, (primaryProgress.amount / primaryTarget) * 100) : 0;
+    entries.push({
+      id: "primary",
+      isPrimary: true,
+      name: primaryName,
+      targetAmount: primaryTarget,
+      months: normalizeGoalMonths(data.settings?.goalMonths),
+      subItemsCount: primarySubItems.length,
+      subItemsDone: primarySubItems.filter(item => item.completed).length,
+      rawGoal: null,
+      progress: primaryProgress,
+      pct,
+    });
+  }
+
+  for (const extra of additional) {
+    const progress = readSavingsGoalProgress(data, extra);
+    const subItems = extra.subItems ?? [];
+    const pct = extra.targetAmount > 0 ? Math.max(0, (progress.amount / extra.targetAmount) * 100) : 0;
+    entries.push({
+      id: extra.id,
+      isPrimary: false,
+      name: extra.name,
+      targetAmount: extra.targetAmount,
+      months: normalizeGoalMonths(extra.months),
+      subItemsCount: subItems.length,
+      subItemsDone: subItems.filter(item => item.completed).length,
+      rawGoal: extra,
+      progress,
+      pct,
+    });
+  }
+
+  return entries;
+}
+
+export type FeaturedGoalReason = "pinned" | "closest" | "latest" | "primary";
+
+/**
+ * Picks the single main goal to highlight on the Dashboard:
+ * 1. Pinned goal (if pinnedGoalId matches an active goal)
+ * 2. Closest to complete (highest % strictly below 100%, tie-breaking to newest)
+ * 3. Latest goal (if all goals are already 100%+ reached)
+ */
+export function selectDashboardFeaturedGoal(
+  data: UnifiedFinanceData,
+  primaryTarget = data.settings?.targetFund ?? data.targetFund ?? DEFAULT_TARGET_FUND
+): { goal: UnifiedGoalEntry; allGoals: UnifiedGoalEntry[]; reason: FeaturedGoalReason } {
+  const allGoals = readAllGoals(data, primaryTarget);
+  const pinnedId = data.settings?.pinnedGoalId?.trim();
+  if (pinnedId) {
+    const pinned = allGoals.find(entry => entry.id === pinnedId);
+    if (pinned) return { goal: pinned, allGoals, reason: "pinned" };
+  }
+
+  if (allGoals.length <= 1) {
+    return { goal: allGoals[0], allGoals, reason: "primary" };
+  }
+
+  const inProgress = allGoals.filter(entry => entry.targetAmount > 0 && entry.pct < 100);
+  if (inProgress.length > 0) {
+    let best = inProgress[0];
+    for (let i = 1; i < inProgress.length; i++) {
+      // >= so ties favor the most recently added goal
+      if (inProgress[i].pct >= best.pct) best = inProgress[i];
+    }
+    return { goal: best, allGoals, reason: "closest" };
+  }
+
+  return { goal: allGoals[allGoals.length - 1], allGoals, reason: "latest" };
+}

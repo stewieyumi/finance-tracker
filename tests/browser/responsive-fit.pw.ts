@@ -97,7 +97,8 @@ for (const [width, height] of profiles) for (const theme of ['light', 'dark'] as
     await openCheck(page.getByRole('button', { name: 'Getting Started', exact: true }), 'Getting Started');
     await page.screenshot({ path: testInfo.outputPath('getting-started.png') });
     await dialog('Getting Started').getByRole('button', { name: 'Done', exact: true }).click();
-    await openCheck(page.getByRole('button', { name: 'Configure savings goal' }), 'Goal Configuration Modal');
+    await openCheck(page.getByRole('button', { name: 'Configure savings goal' }), 'All Goals Modal');
+    await openCheck(dialog('All Goals Modal').getByRole('button', { name: /^Edit goal / }).first(), 'Goal Configuration Modal');
     await page.getByRole('button', { name: 'Close goal setup modal' }).click();
     await openCheck(page.getByRole('button', { name: 'Runway', exact: true }), 'Financial Intelligence Modal');
     for (const tab of ['Cashflow', 'Debt', 'Goals']) { await dialog('Financial Intelligence Modal').getByRole('button', { name: tab, exact: true }).click(); await check(`Runway ${tab}`, dialog('Financial Intelligence Modal')); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readGoalProgress, readSavingsGoalProgress } from "./goalProgress";
+import { readGoalProgress, readSavingsGoalProgress, selectDashboardFeaturedGoal } from "./goalProgress";
 import { isValidFinanceBackup } from "./validationHelpers";
 import { applySettingsForm, createSettingsForm } from "./settingsForm";
 import { applyWalletSavings } from "./walletSavings";
@@ -154,6 +154,28 @@ describe("linked goal progress", () => {
       walletLabel: "Cash Savings + Shared trip Japan + Manual",
     });
     data.settings!.additionalGoals = [combinedGoal];
+    expect(isValidFinanceBackup(data)).toBe(true);
+  });
+
+  it("selects pinned goal first, else closest-to-complete active goal, else latest goal for Dashboard", () => {
+    const data = seed();
+    data.settings!.goalName = "Emergency Fund"; // main balance 1000 / 2000 = 50%
+    data.settings!.additionalGoals = [
+      { id: "g_trip", name: "Japan Trip", targetAmount: 10000, walletId: "", source: "manual", startingAmount: 8500, months: 6 }, // 85%
+      { id: "g_car", name: "Car Fund", targetAmount: 100000, walletId: "", source: "manual", startingAmount: 10000, months: 24 }, // 10%
+    ];
+
+    // No pin -> automatically highlights Japan Trip (closest to complete at 85%)
+    const auto = selectDashboardFeaturedGoal(data);
+    expect(auto.reason).toBe("closest");
+    expect(auto.goal.id).toBe("g_trip");
+    expect(auto.allGoals).toHaveLength(3);
+
+    // Pin Car Fund -> overrides auto selection
+    data.settings!.pinnedGoalId = "g_car";
+    const pinned = selectDashboardFeaturedGoal(data);
+    expect(pinned.reason).toBe("pinned");
+    expect(pinned.goal.id).toBe("g_car");
     expect(isValidFinanceBackup(data)).toBe(true);
   });
 });

@@ -23,7 +23,8 @@ import {
   CircleHelp,
   CheckCircle2,
   FileText,
-  Plus
+  Plus,
+  Pin
 } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { MilestoneProgressBar } from "./MilestoneProgressBar";
@@ -38,7 +39,7 @@ import {
   PaydayExecution, FinanceTransitionCommitter, ReceivedIncomeDraft, SavingsGoal
 } from "../types/finance";
 import { calculateMonthlyDepositNeeded, calculateSafeToSpend } from "../utils/financialAnalytics";
-import { goalSourceLabel, normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
+import { goalSourceLabel, selectDashboardFeaturedGoal } from "../utils/goalProgress";
 import { reconcileWalletBalances, validateActiveWalletAssignment } from "../utils/financeHelpers";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
@@ -77,6 +78,7 @@ interface DashboardTabProps {
   // Actions
   onOpenSettings: (tab: "general" | "baselines" | "sync" | "wallets") => void;
   onConfigureGoal?: () => void;
+  onOpenAllGoals?: () => void;
   onAddGoal?: () => void;
   onEditGoal?: (goal: SavingsGoal) => void;
   onStartTour?: () => void;
@@ -123,8 +125,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   onOpenSettings,
   onConfigureGoal,
+  onOpenAllGoals,
   onAddGoal,
-  onEditGoal,
   onStartTour,
   onImportNotes,
   onUndoPaydaySplit,
@@ -153,7 +155,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const savingsTotals = useMemo(() => walletSavingsTotals(globalData), [globalData]);
   const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
   const reconciled = useMemo(() => reconcileWalletBalances(globalData), [globalData]);
-  const goal = readGoalProgress(globalData, targetMilestoneFund);
+  const { goal: featuredGoal, allGoals, reason: featuredReason } = useMemo(
+    () => selectDashboardFeaturedGoal(globalData, targetMilestoneFund),
+    [globalData, targetMilestoneFund]
+  );
+  const goal = featuredGoal.progress;
   const milestoneBalance = goal.amount;
 
   const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
@@ -599,10 +605,20 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </button>
 
       <section aria-labelledby="dashboard-goals">
-        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
           <h2 id="dashboard-goals" className="text-sm font-semibold text-primary">Goals</h2>
-          <div className="flex items-center gap-1">
-            {onAddGoal && (
+          <div className="flex flex-wrap items-center gap-1">
+            {onOpenAllGoals && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={onOpenAllGoals}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-fill px-2.5 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
+              >
+                All goals{allGoals.length > 1 ? ` (${allGoals.length})` : ""}
+              </button>
+            )}
+            {!onOpenAllGoals && onAddGoal && (
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -627,83 +643,43 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <ErrorBoundary>
           <MilestoneProgressBar
             currentBalance={milestoneBalance}
-            targetFund={targetMilestoneFund}
-            goalName={globalData?.settings?.goalName}
-            onConfigureGoal={onConfigureGoal}
+            targetFund={featuredGoal.targetAmount}
+            goalName={featuredGoal.name}
+            onConfigureGoal={
+              onOpenAllGoals && (featuredGoal.name !== "" || allGoals.length > 1)
+                ? onOpenAllGoals
+                : onConfigureGoal
+            }
           />
-          <p className="mt-2 px-1 text-xs text-muted">
-            {goalSourceLabel(goal.source, goal.isMixed)} · {goal.walletLabel}
-            {goal.paidCount > 0 && ` (${goal.paidCount} ${goal.paidCount === 1 ? "payment" : "payments"})`}
-            {(globalData?.settings?.goalSubItems?.length ?? 0) > 0 && (
-              <>
-                {" · "}
-                {globalData.settings!.goalSubItems!.filter(item => item.completed).length}/
-                {globalData.settings!.goalSubItems!.length} sub-goals
-              </>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 text-xs text-muted">
+            <span>
+              {goalSourceLabel(goal.source, goal.isMixed)} · {goal.walletLabel}
+              {goal.paidCount > 0 && ` (${goal.paidCount} ${goal.paidCount === 1 ? "payment" : "payments"})`}
+              {featuredGoal.subItemsCount > 0 && (
+                <>
+                  {" · "}
+                  {featuredGoal.subItemsDone}/{featuredGoal.subItemsCount} sub-goals
+                </>
+              )}
+            </span>
+            {(featuredReason === "pinned" || allGoals.length > 1) && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-faint">
+                {featuredReason === "pinned" && <Pin size={10} className="text-blue-400" aria-hidden="true" />}
+                {featuredReason === "pinned"
+                  ? "Pinned"
+                  : featuredReason === "closest"
+                    ? "Closest to complete"
+                    : "Latest"}
+                {allGoals.length > 1 ? ` · ${allGoals.length} goals` : ""}
+              </span>
             )}
-          </p>
+          </div>
           {goal.needsReview && (
             <p className="mt-1 px-1 text-xs text-warning">
               {goal.source === "sinking_fund"
                 ? "Link at least one Commitment to track this sinking fund."
                 : "Review the linked wallet and Savings before relying on this progress."}
             </p>
-          )}
-
-          {(globalData?.settings?.additionalGoals?.length ?? 0) > 0 && (
-            <div className="mt-3 space-y-2.5">
-              {globalData.settings!.additionalGoals!.map(extra => {
-                const progress = readSavingsGoalProgress(globalData, extra);
-                const pct = extra.targetAmount > 0 ? Math.min(100, Math.max(0, (progress.amount / extra.targetAmount) * 100)) : 0;
-                const months = normalizeGoalMonths(extra.months);
-                const monthlyPace = calculateMonthlyDepositNeeded(extra.targetAmount, progress.amount, months);
-                const subCount = extra.subItems?.length ?? 0;
-                const subDone = extra.subItems?.filter(item => item.completed).length ?? 0;
-                return (
-                  <button
-                    key={extra.id}
-                    type="button"
-                    aria-label={`Edit savings goal ${extra.name}`}
-                    onClick={() => onEditGoal?.(extra)}
-                    className="block w-full rounded-2xl border border-subtle bg-surface-elevated/90 p-4 text-left shadow-sm transition hover:border-blue-500/30"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                        <span className="privacy-blur truncate text-xs font-semibold uppercase tracking-wider text-primary">
-                          {extra.name}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-baseline gap-1.5">
-                        <span className="privacy-blur font-mono text-xs font-bold text-strong">
-                          {formatPHP(progress.amount)}
-                        </span>
-                        <span className="chip-blue rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold">
-                          {pct.toFixed(1)}%
-                        </span>
-                      </span>
-                    </div>
-                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full border border-inverse/[0.04] bg-surface-lowest p-0.5">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500 ease-out"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">
-                      <span>
-                        {goalSourceLabel(progress.source, progress.isMixed)} · {progress.walletLabel}
-                        {progress.paidCount > 0 ? ` (${progress.paidCount} ${progress.paidCount === 1 ? "payment" : "payments"})` : ""}
-                        {subCount > 0 ? ` · ${subDone}/${subCount} sub-goals` : ""}
-                      </span>
-                      <span className="privacy-blur font-mono text-faint">
-                        Target {formatPHP(extra.targetAmount)}
-                        {monthlyPace > 0 ? ` · ${formatPHP(monthlyPace)}/mo` : " · Reached"}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
           )}
         </ErrorBoundary>
       </section>

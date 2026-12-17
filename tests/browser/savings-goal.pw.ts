@@ -6,6 +6,9 @@ for (const theme of ['light', 'dark'] as const) test(`a goal links to one wallet
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { (window as typeof window & { goalSummary?: string }).goalSummary = value; } } }));
   const app = await isolatedApp(data); const before = await storedData(page);
   await page.getByRole('button', { name: 'Configure savings goal', exact: true }).click();
+  const hub = page.getByRole('dialog', { name: 'All Goals Modal', exact: true });
+  await expect(hub).toBeVisible();
+  await hub.getByRole('button', { name: 'Edit goal Safety fund', exact: true }).click();
   const setup = page.getByRole('dialog', { name: 'Goal Configuration Modal', exact: true });
   await setup.locator('summary').filter({ hasText: 'Edit goal settings' }).click();
   await setup.getByLabel('Linked Wallet (Tracks Progress)', { exact: true }).selectOption('cash');
