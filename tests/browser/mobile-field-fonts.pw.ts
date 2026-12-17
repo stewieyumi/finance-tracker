@@ -38,6 +38,7 @@ for (const theme of ['light', 'dark'] as const) test(`touch fields use readable 
   expect(await balance.getByRole('spinbutton', { name: 'Balance', exact: true }).evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(30);
   await balance.getByRole('button', { name: 'Close balance editor', exact: true }).click();
   await navigate(page, 'Dashboard'); await page.getByRole('button', { name: 'Configure savings goal', exact: true }).click();
+  await page.getByRole('dialog', { name: 'All Goals Modal', exact: true }).getByRole('button', { name: /^Edit goal / }).first().click();
   const goal = page.getByRole('dialog', { name: 'Goal Configuration Modal', exact: true }); if (touch) await checkFields(goal, width); await goal.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: /^Budget Plan/ }).click();
   const overview = page.getByRole('dialog', { name: 'Budget Plan', exact: true }); await overview.getByRole('button', { name: 'Build my budget', exact: true }).click();

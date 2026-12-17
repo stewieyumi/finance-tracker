@@ -77,6 +77,8 @@ const QuickBudgetModal = lazy(() => import("./components/PaydayModal")
   .then(module => ({ default: module.PaydayModal })));
 const NotesImportModal = lazy(() => import("./components/NotesImportModal")
   .then(module => ({ default: module.NotesImportModal })));
+const GoalsHubModal = lazy(() => import("./components/GoalsHubModal")
+  .then(module => ({ default: module.GoalsHubModal })));
 
 const AppleCalendarSync = lazy(() => import("./components/AppleCalendarSync"));
 
@@ -277,6 +279,7 @@ const {
   const [showYearlyModal, setShowYearlyModal] = useState(false);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState<false | "overview" | "debt">(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showGoalsHubModal, setShowGoalsHubModal] = useState(false);
   const [showNotesImportModal, setShowNotesImportModal] = useState(false);
   const [notesImportFromOnboarding, setNotesImportFromOnboarding] = useState(false);
   const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
@@ -291,6 +294,7 @@ const {
     setDistributionDraft(null);
     setShowNotesImportModal(false);
     setNotesImportFromOnboarding(false);
+    setShowGoalsHubModal(false);
     setShowReleaseSpotlight(false);
     setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
   }, [dataOwnerSub]);
@@ -778,6 +782,7 @@ const { saveShootEdit } = useShootSaveActions({
     quickActionModal !== null ||
     showQuickBudgetModal ||
     showNotesImportModal ||
+    showGoalsHubModal ||
     showReleaseSpotlight;
 
   const handleGlobalQuickAdd = (action: QuickAddAction) => {
@@ -1110,6 +1115,20 @@ const copySummaryToClipboard = async () => {
     );
   }
 
+  const handleTogglePinGoal = (goalId: string) => {
+    syncedSetGlobalData(prev => {
+      const nextPinned = prev.settings?.pinnedGoalId === goalId ? undefined : goalId;
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          pinnedGoalId: nextPinned,
+        },
+        updatedAt: Date.now(),
+      };
+    });
+  };
+
   const dismissLatestRelease = () => {
     markReleaseSeen(LATEST_RELEASE.id, dataOwnerSub);
     setUnseenRelease(false);
@@ -1343,6 +1362,34 @@ const copySummaryToClipboard = async () => {
         {showAppleCalendar && <ErrorBoundary><Suspense fallback={deferredModalFallback}>
           <AppleCalendarSync key={dataOwnerSub} autoOpen onClose={() => setShowAppleCalendar(false)} data={globalData} setData={syncedSetGlobalData} />
         </Suspense></ErrorBoundary>}
+        {showGoalsHubModal && (
+          <ErrorBoundary onRetry={() => setShowGoalsHubModal(false)}>
+            <Suspense fallback={deferredModalFallback}>
+              <GoalsHubModal
+                isOpen={showGoalsHubModal}
+                onClose={() => setShowGoalsHubModal(false)}
+                globalData={globalData}
+                targetMilestoneFund={targetMilestoneFund}
+                onAddGoal={() => {
+                  setShowGoalsHubModal(false);
+                  setEditingGoal("new");
+                  setShowGoalSetupModal(true);
+                }}
+                onEditPrimaryGoal={() => {
+                  setShowGoalsHubModal(false);
+                  setEditingGoal(null);
+                  setShowGoalSetupModal(true);
+                }}
+                onEditAdditionalGoal={(goal) => {
+                  setShowGoalsHubModal(false);
+                  setEditingGoal(goal);
+                  setShowGoalSetupModal(true);
+                }}
+                onTogglePinGoal={handleTogglePinGoal}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         {showGoalSetupModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
@@ -1413,6 +1460,8 @@ const copySummaryToClipboard = async () => {
                   }));
                 }}
                 onEditGoal={(goal) => { setShowAnalyticsModal(false); setEditingGoal(goal ?? null); setShowGoalSetupModal(true); }}
+                onAddGoal={() => { setShowAnalyticsModal(false); setEditingGoal("new"); setShowGoalSetupModal(true); }}
+                onTogglePinGoal={handleTogglePinGoal}
                 globalData={globalData}
                 selectedMonth={selectedMonth}
                 totalLiquid={totalLiquid}
@@ -1477,6 +1526,7 @@ const copySummaryToClipboard = async () => {
             onOpenSettings={(tab) => { setSettingsInitialTab(tab); setShowSettingsModal(true); }}
             onStartTour={() => setTourOwnerSub(dataOwnerSub)}
             onImportNotes={() => openNotesImport("bills")}
+            onOpenAllGoals={() => setShowGoalsHubModal(true)}
             onConfigureGoal={() => { setEditingGoal(null); setShowGoalSetupModal(true); }}
             onAddGoal={() => { setEditingGoal("new"); setShowGoalSetupModal(true); }}
             onEditGoal={(goal) => { setEditingGoal(goal); setShowGoalSetupModal(true); }}

@@ -1,7 +1,7 @@
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { GuideButton } from "./ContextGuideControls";
 import React, { useState, useMemo, useEffect } from "react";
-import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target } from "lucide-react";
+import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target, Plus, Pin } from "lucide-react";
 import { parseMonthKey } from "../utils/dateHelpers";
 import { SavingsGoal, UnifiedFinanceData } from "../types/finance";
 import {
@@ -26,6 +26,8 @@ interface FinancialAnalyticsModalProps {
   onGoalMonthsChange?: (months: number) => void;
   onAdditionalGoalMonthsChange?: (goalId: string, months: number) => void;
   onEditGoal?: (goal?: SavingsGoal) => void;
+  onAddGoal?: () => void;
+  onTogglePinGoal?: (goalId: string) => void;
   globalData: UnifiedFinanceData;
   selectedMonth: string;
   totalLiquid: number;
@@ -40,6 +42,8 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   onGoalMonthsChange,
   onAdditionalGoalMonthsChange,
   onEditGoal,
+  onAddGoal,
+  onTogglePinGoal,
   globalData,
   selectedMonth,
   totalUnpaidCommitments
@@ -312,16 +316,41 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
         )}
 
         {activeTab === "goals" && targetFund <= 0 && !(globalData.settings?.additionalGoals?.length) && (
-          <p className="rounded-xl bg-surface-sunken p-4 text-sm text-muted">
-            Set a savings goal to see your monthly deposit pace.
-          </p>
+          <div className="rounded-xl bg-surface-sunken p-4 space-y-3">
+            <p className="text-sm text-muted">
+              Set a savings goal to see your monthly deposit pace.
+            </p>
+            {onAddGoal && (
+              <button
+                type="button"
+                onClick={onAddGoal}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                <Plus size={14} aria-hidden="true" /> Add goal
+              </button>
+            )}
+          </div>
         )}
 
         {activeTab === "goals" && (targetFund > 0 || (globalData.settings?.additionalGoals?.length ?? 0) > 0) && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                All your savings goals. Pin one to highlight it on Dashboard.
+              </p>
+              {onAddGoal && (
+                <button
+                  type="button"
+                  onClick={onAddGoal}
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition hover:bg-blue-500"
+                >
+                  <Plus size={13} aria-hidden="true" /> Add goal
+                </button>
+              )}
+            </div>
             {targetFund > 0 && (
               <>
-                <p className="text-xs text-muted">Tracking {goal.source === "savings" ? "Savings only" : "wallet balance"} in {walletLabel}. Linking a goal does not move or set aside money.</p>
+                <p className="text-xs text-muted">Tracking {goal.source === "savings" ? "Savings only" : goal.source === "sinking_fund" ? "Sinking fund" : goal.source === "manual" ? "Manual amount" : "wallet balance"} in {walletLabel}. Linking a goal does not move or set aside money.</p>
                 {goal.needsReview && <p role="status" className="text-xs text-warning">Review the linked wallet and Savings before relying on this progress.</p>}
                 <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -329,10 +358,25 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                       <Target size={13} />
                       <span>{globalData?.settings?.goalName || "Milestone Goal"}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
                         {walletLabel}
                       </span>
+                      {onTogglePinGoal && (
+                        <button
+                          type="button"
+                          aria-pressed={globalData.settings?.pinnedGoalId === "primary"}
+                          onClick={() => onTogglePinGoal("primary")}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                            globalData.settings?.pinnedGoalId === "primary"
+                              ? "bg-blue-500/20 text-blue-400"
+                              : "bg-fill text-muted hover:bg-fill-strong hover:text-primary"
+                          }`}
+                        >
+                          <Pin size={11} aria-hidden="true" />
+                          {globalData.settings?.pinnedGoalId === "primary" ? "Pinned" : "Pin"}
+                        </button>
+                      )}
                       {onEditGoal && (
                         <button
                           type="button"
@@ -412,10 +456,25 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[10px] font-mono text-muted bg-inverse/[0.05] px-2 py-0.5 rounded-full border border-subtle">
                         {extraProgress.walletLabel}
                       </span>
+                      {onTogglePinGoal && (
+                        <button
+                          type="button"
+                          aria-pressed={globalData.settings?.pinnedGoalId === extra.id}
+                          onClick={() => onTogglePinGoal(extra.id)}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                            globalData.settings?.pinnedGoalId === extra.id
+                              ? "bg-blue-500/20 text-blue-400"
+                              : "bg-fill text-muted hover:bg-fill-strong hover:text-primary"
+                          }`}
+                        >
+                          <Pin size={11} aria-hidden="true" />
+                          {globalData.settings?.pinnedGoalId === extra.id ? "Pinned" : "Pin"}
+                        </button>
+                      )}
                       {onEditGoal && (
                         <button
                           type="button"
