@@ -12,6 +12,7 @@ interface NotesExportModalProps {
   onClose: () => void;
   globalData: UnifiedFinanceData;
   initialSection?: NotesExportSection;
+  onBackupRecorded?: () => void;
 }
 
 const SECTION_OPTIONS: ReadonlyArray<{ id: NotesExportSection; label: string }> = [
@@ -36,6 +37,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
   onClose,
   globalData,
   initialSection = "all",
+  onBackupRecorded,
 }) => {
   const formId = useId();
   const [section, setSection] = useState<NotesExportSection>(initialSection);
@@ -64,6 +66,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
     if (!exported.text) return;
     try {
       await navigator.clipboard.writeText(exported.text);
+      onBackupRecorded?.();
       setCopied(true);
       setStatusNote("Copied! Paste directly into Apple Notes or any notes app.");
       window.setTimeout(() => setCopied(false), 2500);
@@ -82,6 +85,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
           title: `Finance Tracker — ${sectionLabel}`,
           text: exported.text,
         });
+        onBackupRecorded?.();
         setStatusNote("Opened share sheet.");
         return;
       } catch (err) {
@@ -99,6 +103,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    onBackupRecorded?.();
     setStatusNote("Downloaded as plain text (.txt) note.");
   };
 

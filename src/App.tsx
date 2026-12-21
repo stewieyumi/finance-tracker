@@ -60,6 +60,7 @@ import { FeatureSpotlightTour } from "./components/FeatureSpotlightTour";
 import { hasUnseenReleaseUpdate, LATEST_RELEASE, markReleaseSeen } from "./constants/releaseUpdates";
 import { isReturningUser, shouldShowOnboarding } from "./utils/onboardingHelpers";
 import { isValidFinanceBackup, isValidFinanceData } from "./utils/validationHelpers";
+import { evaluateBackupStatus, recordBackupCompleted, snoozeBackupReminder } from "./utils/backupReminder";
 
 const OperationsTab = deferredScreen(() => import("./components/OperationsTab")
   .then(module => ({ default: module.OperationsTab })), "operations");
@@ -288,6 +289,7 @@ const {
   const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
   const [showNotesExportModal, setShowNotesExportModal] = useState(false);
   const [notesExportSection, setNotesExportSection] = useState<NotesExportSection>("all");
+  const [backupRevision, setBackupRevision] = useState(0);
   const [showReleaseSpotlight, setShowReleaseSpotlight] = useState(false);
   const [unseenRelease, setUnseenRelease] = useState(() => hasUnseenReleaseUpdate(dataOwnerSub));
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
@@ -961,6 +963,8 @@ const copySummaryToClipboard = async () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    recordBackupCompleted(dataOwnerSub);
+    setBackupRevision(n => n + 1);
     showToast("Exported backup file");
   };
 
@@ -1153,6 +1157,15 @@ const copySummaryToClipboard = async () => {
     setNotesImportFromOnboarding(fromOnboarding);
     setShowNotesImportModal(true);
   };
+
+  const hasBackupWorthyRecords =
+    (globalData.library?.bills?.length ?? 0) +
+      (globalData.library?.receivables?.length ?? 0) +
+      (globalData.library?.expenses?.length ?? 0) +
+      (globalData.library?.shoots?.length ?? 0) >
+    0;
+  void backupRevision;
+  const backupStatus = evaluateBackupStatus(dataOwnerSub, hasBackupWorthyRecords);
 
   const openNotesExport = (section: NotesExportSection = "all") => {
     setNotesExportSection(section);
@@ -1362,7 +1375,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
+              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1633,6 +1646,12 @@ const copySummaryToClipboard = async () => {
             onOpenSettings={() => setShowSettingsModal(true)}
             onImportNotes={() => openNotesImport("auto")}
             onExportNotes={() => openNotesExport("all")}
+            onExportBackup={exportBackup}
+            backupStatus={backupStatus}
+            onDismissBackupReminder={() => {
+              snoozeBackupReminder(dataOwnerSub);
+              setBackupRevision(n => n + 1);
+            }}
             onOpenWhatsNew={openReleaseSpotlight}
             hasUnseenRelease={unseenRelease}
             onOpenInstallGuide={() => setShowInstallGuide(true)}
@@ -1731,6 +1750,10 @@ const copySummaryToClipboard = async () => {
               onClose={() => setShowNotesExportModal(false)}
               globalData={globalData}
               initialSection={notesExportSection}
+              onBackupRecorded={() => {
+                recordBackupCompleted(dataOwnerSub);
+                setBackupRevision(n => n + 1);
+              }}
             />
           </Suspense>
         </ErrorBoundary>

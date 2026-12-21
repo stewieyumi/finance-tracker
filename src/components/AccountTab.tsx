@@ -2,8 +2,9 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React, { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2 } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2, Download, ShieldAlert } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
+import type { BackupReminderStatus } from "../utils/backupReminder";
 import { LegalDocsModal, type LegalDocTab } from "./LegalDocsModal";
 
 interface AccountTabProps {
@@ -14,6 +15,9 @@ interface AccountTabProps {
   onOpenSettings: () => void;
   onImportNotes?: () => void;
   onExportNotes?: () => void;
+  onExportBackup?: () => void;
+  backupStatus?: BackupReminderStatus;
+  onDismissBackupReminder?: () => void;
   onOpenWhatsNew?: () => void;
   hasUnseenRelease?: boolean;
   onOpenInstallGuide?: () => void;
@@ -35,6 +39,9 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   onOpenSettings,
   onImportNotes,
   onExportNotes,
+  onExportBackup,
+  backupStatus,
+  onDismissBackupReminder,
   onOpenWhatsNew,
   hasUnseenRelease = false,
   onOpenInstallGuide,
@@ -110,6 +117,55 @@ export const AccountTab: React.FC<AccountTabProps> = ({
         </div>
         <input ref={importInputRef} type="file" accept="application/json" onChange={onImportFile} className="hidden" />
       </div>
+
+      {backupStatus?.shouldRemind && (onExportBackup || onExportNotes) && (
+        <section
+          aria-label="Backup reminder"
+          className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-warning">
+              <ShieldAlert size={17} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold text-strong">Keep a backup copy</h3>
+              <p className="mt-0.5 text-xs text-muted">
+                {backupStatus.summaryLabel}. Save a quick JSON file or plain-text Note copy for peace of mind.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onExportBackup && (
+              <button
+                type="button"
+                onClick={onExportBackup}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                <Download size={13} aria-hidden="true" /> Export JSON
+              </button>
+            )}
+            {onExportNotes && (
+              <button
+                type="button"
+                onClick={onExportNotes}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-subtle bg-surface-elevated px-3.5 text-xs font-semibold text-primary transition hover:bg-fill"
+              >
+                <Share2 size={13} aria-hidden="true" /> Export Notes
+              </button>
+            )}
+            {onDismissBackupReminder && (
+              <button
+                type="button"
+                onClick={onDismissBackupReminder}
+                className="min-h-10 rounded-xl px-3 text-xs font-medium text-muted transition hover:text-primary"
+              >
+                Remind later
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       <LegalDocsModal
         isOpen={legalTab !== null}
         initialTab={legalTab ?? "privacy"}
