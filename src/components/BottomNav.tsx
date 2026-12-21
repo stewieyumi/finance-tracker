@@ -9,6 +9,17 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ activeTab, onChange }: BottomNavProps) {
+  const [compactNav, setCompactNav] = React.useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 420 : false
+  );
+
+  React.useEffect(() => {
+    const syncCompact = () => setCompactNav(window.innerWidth < 420);
+    syncCompact();
+    window.addEventListener("resize", syncCompact);
+    return () => window.removeEventListener("resize", syncCompact);
+  }, []);
+
   const tabs: ReadonlyArray<{
     id: TabType;
     label: string;
@@ -44,14 +55,9 @@ export function BottomNav({ activeTab, onChange }: BottomNavProps) {
                 aria-current={isActive ? "page" : undefined}
               >
                 <Icon aria-hidden="true" size={21} strokeWidth={isActive ? 2.25 : 1.75} />
-                {shortLabel ? (
-                  <>
-                    <span className={`max-w-full truncate text-[10px] min-[420px]:hidden ${isActive ? "font-semibold" : "font-medium"}`}>{shortLabel}</span>
-                    <span className={`hidden max-w-full truncate text-[10px] min-[420px]:inline ${isActive ? "font-semibold" : "font-medium"}`}>{label}</span>
-                  </>
-                ) : (
-                  <span className={`max-w-full truncate text-[10px] ${isActive ? "font-semibold" : "font-medium"}`}>{label}</span>
-                )}
+                <span className={`max-w-full truncate text-[10px] ${isActive ? "font-semibold" : "font-medium"}`}>
+                  {compactNav && shortLabel ? shortLabel : label}
+                </span>
               </button>
             );
           })}
