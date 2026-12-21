@@ -72,6 +72,7 @@ interface SettingsModalProps {
   onImportClick: () => void;
   onImportNotes?: () => void;
   onExportNotes?: () => void;
+  lastBackupLabel?: string;
   onRestoreImportBackup?: () => void;
   onOpenCalendar?: () => void;
   onOpenCalendarExport?: () => void;
@@ -94,7 +95,7 @@ const formatOrdinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onExportNotes, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onExportNotes, lastBackupLabel, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
   const [activeTab, setActiveTab] = useState<SettingsSection>(initialQuickExpense ? "general" : initialTab);
   const [sectionSearch, setSectionSearch] = useState("");
   const [quickExpenseCopyStatus, setQuickExpenseCopyStatus] = useState("");
@@ -252,7 +253,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
 
   if (!isOpen) return null;
 
-  const WalletSelectOptions = () => (
+  const walletSelectOptions = (
     <>
       {globalData.settings?.customWallets?.map(cw => <option key={cw.id} value={cw.id}>{cw.label}</option>)}
     </>
@@ -700,7 +701,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
                     <select value={form.livingWallet} onChange={e => setForm({...form, livingWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      <WalletSelectOptions />
+                      {walletSelectOptions}
                     </select>
                   </div>
                 </div>
@@ -723,7 +724,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
                     <select value={form.savingsWallet} onChange={e => setForm({...form, savingsWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      <WalletSelectOptions />
+                      {walletSelectOptions}
                     </select>
                   </div>
                 </div>
@@ -736,7 +737,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
                     <select value={form.transitWallet} onChange={e => setForm({...form, transitWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      <WalletSelectOptions />
+                      {walletSelectOptions}
                     </select>
                   </div>
                 </div>
@@ -746,7 +747,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Default Wallet for New Bills</label>
                     <div className="text-[10px] text-faint mb-2">Pre-selected when you add a bill. Existing bills are unaffected.</div>
                     <select data-guide-target="wallet-routing" value={form.defaultWallet} onChange={e => setForm({...form, defaultWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      <WalletSelectOptions />
+                      {walletSelectOptions}
                     </select>
                   </div>
                 </div>
@@ -766,7 +767,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                       }}
                       className="min-h-11 w-full sm:w-auto sm:max-w-[60%] rounded-xl border border-strong bg-surface-input px-3 py-2 text-sm text-primary focus:border-blue-500">
                       <option value="">Use default wallet</option>
-                      <WalletSelectOptions />
+                      {walletSelectOptions}
                     </select>
                   </label>
                   <label className={settingsRow}>
@@ -802,7 +803,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           })}
                           className="max-w-full min-w-0 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer"
                         >
-                          <WalletSelectOptions />
+                          {walletSelectOptions}
                         </select>
                       </label>
                     ))}
@@ -861,7 +862,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
               </div>
               
               <section aria-labelledby="settings-backups">
-                <h4 id="settings-backups" className="mb-2 px-1 font-sans text-xs font-semibold text-muted">Backups &amp; recovery</h4>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 font-sans">
+                  <h4 id="settings-backups" className="text-xs font-semibold text-muted">Backups &amp; recovery</h4>
+                  {lastBackupLabel && (
+                    <span className="text-[11px] text-faint">{lastBackupLabel}</span>
+                  )}
+                </div>
                 <div className={`${settingsGroup} font-sans`}>
                   {[
                     { label: "Export JSON Backup", action: onExport, icon: Download },

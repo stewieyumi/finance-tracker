@@ -394,7 +394,7 @@ interface ExtractedAmount {
 
 function extractAmount(text: string): ExtractedAmount | null {
   // Match currency-prefixed or standalone numbers, supporting commas, decimals, and k suffix (e.g., ₱1,250.50, PHP 500, P300, 12.5k, -250, +5,000)
-  const regex = /(?:^|[\s:=(\[-])([+-])?\s*(?:₱|php\.?\s*|p(?=\d))?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(k)?(?=$|[\s,)\].;-])/gi;
+  const regex = /(?:^|[\s:=([-])([+-])?\s*(?:₱|php\.?\s*|p(?=\d))?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(k)?(?=$|[\s,)\].;-])/gi;
   const candidates: Array<{
     full: string;
     index: number;
@@ -416,7 +416,7 @@ function extractAmount(text: string): ExtractedAmount | null {
     if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100_000_000) continue;
     const rounded = Math.round(numeric * 100) / 100;
     const hasCurrencyOrK = /₱|php|p\d|k$/i.test(full);
-    const leadingSep = /^[\s:=(\[-]/.test(full) ? 1 : 0;
+    const leadingSep = /^[\s:=([-]/.test(full) ? 1 : 0;
     candidates.push({
       full,
       index: match.index,
@@ -477,7 +477,7 @@ function detectInflowFrequency(text: string, hasDate: boolean): ReceivableFreque
 
 function isCompletedCheckboxLine(raw: string): boolean {
   const trimmed = raw.trim().replace(/^[-•*▪◦‣➤→]\s*/, "");
-  return /^\[[xX✓✔]\]\s*/.test(trimmed) || /^[☑✅]\s*/.test(trimmed) || /[\[(]\s*done\s*[\])]/i.test(trimmed);
+  return /^\[[xX✓✔]\]\s*/.test(trimmed) || /^[☑✅]\s*/.test(trimmed) || /[[(]\s*done\s*[\])]/i.test(trimmed);
 }
 
 function hasAnyCheckboxPrefix(raw: string): boolean {
@@ -720,7 +720,7 @@ export function parseFinanceNotes(
         !extractAmount(extractInlineDate(stripped, currentYear).rest) &&
         (hasCheckbox || gigStatusProbe.status !== null))
     ) {
-      const withoutDone = stripped.replace(/[\[(]\s*done\s*[\])]/gi, " ").trim();
+      const withoutDone = stripped.replace(/[[(]\s*done\s*[\])]/gi, " ").trim();
       const dateInfo = extractInlineDate(withoutDone, currentYear);
       const statusInfo = extractGigStatus(dateInfo.rest);
       const catInfo = extractGigCategory(statusInfo.rest, knownGigCategories);
@@ -745,7 +745,7 @@ export function parseFinanceNotes(
     const billTypeTag = extractExplicitBillType(stripped);
     const billRangeTag = extractBillMonthRange(billTypeTag.rest);
     const expenseCatTag = extractExplicitExpenseCategory(billRangeTag.rest);
-    const savingsTagMatch = /[\[(]\s*savings\s*[\])]/i.exec(expenseCatTag.rest);
+    const savingsTagMatch = /[[(]\s*savings\s*[\])]/i.exec(expenseCatTag.rest);
     const lineWithoutTags = savingsTagMatch
       ? expenseCatTag.rest.replace(savingsTagMatch[0], " ").trim()
       : expenseCatTag.rest;

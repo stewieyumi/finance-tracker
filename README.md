@@ -35,24 +35,19 @@ Google still validates the client and allowed origins during sign-in.
 
 Run `npm audit` to see the complete build/test dependency report, and
 `npm audit --omit=dev` for production dependencies. CI reports the complete
-result and requires the production audit to pass.
-
-The current development graph still includes Picomatch <=4.0.7, for which
-[GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
-has no published patched version. Its regular-expression denial of service
-requires attacker-controlled glob patterns. Current Tailwind/Vite patterns are
-project configuration, not user transaction input. This limits the observed
-exposure; it does not remove the affected dependency or certify every dev-server
-usage. Keep the advisory visible and refresh the lockfile when an upstream fix
-is available. Production dependencies currently have no reported advisories.
+result and requires the production audit to pass. Both production and
+development dependencies currently report zero vulnerabilities.
 
 ## Server environment
 
 Configure server-only values in the deployment environment. Redis-backed sync,
-sessions and Quick Expense use `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Receipt
-scanning additionally uses `GEMINI_API_KEY`. Optional direct iCloud connections
-use `CALENDAR_ENCRYPTION_KEY` as described below. Google token verification also
-uses the same public `VITE_GOOGLE_CLIENT_ID` on the server.
+sessions, Quick Expense, and per-user daily AI quotas use `KV_REST_API_URL` and
+`KV_REST_API_TOKEN`. Receipt scanning and smart Notes import additionally use
+`GEMINI_API_KEY` (with optional daily per-user cap overrides
+`AI_DAILY_SCAN_LIMIT` and `AI_DAILY_NOTES_LIMIT`, defaulting to `30` each).
+Optional direct iCloud connections use `CALENDAR_ENCRYPTION_KEY` as described
+below. Google token verification also uses the same public
+`VITE_GOOGLE_CLIENT_ID` on the server.
 
 Keep server secrets out of `VITE_` variables and source control. Required provider
 configuration depends on the feature; the static build guard validates only the

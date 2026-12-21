@@ -8,8 +8,6 @@ import { ShootAddModal } from "./ShootAddModal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 import { syncShootsToNotion } from "../utils/notionSync";
 
-const SHOOT_CATEGORIES: (ShootCategory | "All")[] = ["All", "Solo Shoot", "Assistant", "Video Edit", "Event", "Commercial", "Other"];
-
 interface ShootsTableProps {
   calendarSync?: React.ReactNode;
   canSyncNotion?: boolean;
