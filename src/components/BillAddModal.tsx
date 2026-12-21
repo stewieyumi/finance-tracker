@@ -4,6 +4,7 @@ import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { BillType, CustomWallet } from "../types/finance";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
+import { getCurrencySymbol } from "../utils/currency";
 
 interface NewBillForm {
   name: string;
@@ -68,7 +69,7 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
       <p id={`${formId}-help`} className="mb-4 text-xs text-muted">Adding a commitment sets up what you owe. Money is deducted when you record a payment.</p>
       <form aria-describedby={`${formId}-help`} onSubmit={onSubmit} className="space-y-4">
         <div>
-          <label htmlFor={`${formId}-amount`} className="mb-1.5 block text-[10px] font-semibold uppercase text-faint">Amount (₱)</label>
+          <label htmlFor={`${formId}-amount`} className="mb-1.5 block text-[10px] font-semibold uppercase text-faint">Amount ({getCurrencySymbol()})</label>
           <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">₱</span>
             <input id={`${formId}-amount`} type="number" inputMode="decimal" step="0.01" value={newBill.amount} onChange={e => setNewBill({ ...newBill, amount: e.target.value })} placeholder="0.00" className={entryDialogStyles.amount} required />
           </div>

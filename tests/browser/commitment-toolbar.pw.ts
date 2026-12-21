@@ -12,7 +12,7 @@ for (const width of [320, 360, 375, 390, 430, 568, 768, 1024, 1280, 1920]) for (
     ];
     data.logs = { "September 2026": { billsPaid: ["cloud"] } };
     await page.addInitScript(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false }));
-    await isolatedApp(data); await navigate(page, "Operations");
+    await isolatedApp(data); await navigate(page, "Bills & Income");
     const before = await storedData(page);
     const toolbar = page.getByRole("group", { name: "Commitment controls", exact: true });
     const controls = toolbar.locator("input,select,button"); await expect(controls).toHaveCount(5);

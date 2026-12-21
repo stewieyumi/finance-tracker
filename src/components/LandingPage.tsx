@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
-import { ShieldCheck, Cloud, Sparkles, UserMinus } from 'lucide-react';
+import { ShieldCheck, Cloud, UserMinus, Wallet, Calendar, Target } from 'lucide-react';
 import { LegalDocsModal, type LegalDocTab } from './LegalDocsModal';
 
 interface LandingPageProps {
@@ -32,7 +32,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signI
       {/* Background Glow */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-blue-600/20 blur-[120px] rounded-full pointer-events-none" />
 
-      <div className="z-10 w-full max-w-sm flex flex-col items-center">
+      <div className="z-10 w-full max-w-md flex flex-col items-center">
         {lastProfile ? (
           // META-STYLE "WELCOME BACK" UI
           <div className="w-full flex flex-col items-center animate-in fade-in zoom-in-95 duration-500">
@@ -65,9 +65,41 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signI
             </div>
 
             <h1 className="text-2xl font-bold text-strong mb-2 tracking-tight">Finance Tracker</h1>
-            <p className="text-muted text-sm text-center mb-10">Sign in to sync your data securely across all devices.</p>
+            <p className="text-muted text-sm text-center mb-6 max-w-xs leading-relaxed">
+              Track wallets, bills, income, gigs, and savings goals in one calm workspace.
+            </p>
 
-            <div className="w-full bg-surface-elevated/80 backdrop-blur-xl border border-inverse/[0.08] p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-6">
+            <div className="w-full grid grid-cols-1 gap-2.5 mb-6">
+              <div className="flex items-start gap-3 rounded-2xl border border-subtle bg-surface-elevated/85 p-3.5 text-left shadow-sm">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <Wallet size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-strong">Safe to Spend &amp; Wallets</p>
+                  <p className="text-[11px] text-muted">Know what’s free to spend after bills and savings reserves.</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-2xl border border-subtle bg-surface-elevated/85 p-3.5 text-left shadow-sm">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-500/15 text-blue-400">
+                  <Calendar size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-strong">Bills, Income &amp; Notes Import</p>
+                  <p className="text-[11px] text-muted">Paste lists from Apple Notes or scan receipts in seconds.</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-2xl border border-subtle bg-surface-elevated/85 p-3.5 text-left shadow-sm">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-purple-500/15 text-purple-400">
+                  <Target size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-strong">Multi-Goals &amp; Runway</p>
+                  <p className="text-[11px] text-muted">Pin key goals, track sinking funds, and plan monthly pace.</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full bg-surface-elevated/80 backdrop-blur-xl border border-inverse/[0.08] p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-5">
               <div className="google-sign-in-frame">
                 <GoogleLogin onSuccess={onGoogleSuccess} onError={() => alert('Google Sign-In Failed')} theme="filled_black" shape="pill" size="large" text="continue_with" />
               </div>

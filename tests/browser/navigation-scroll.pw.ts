@@ -9,7 +9,7 @@ for (const theme of ['light', 'dark'] as const) {
       dueDay: '25', type: 'Bill', wallet: 'main',
     }));
     await isolatedApp(seed);
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     await expect(page.getByRole('button', { name: 'Add New Commitment', exact: true })).toBeVisible();
     const snapshot = await storedData(page);
     const navigation = page.getByRole('navigation', { name: 'Main navigation' });
@@ -25,7 +25,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect.poll(() => navigation.evaluate(element =>
           Math.abs(element.getBoundingClientRect().bottom - window.innerHeight)
         )).toBeLessThan(2);
-        const button = navigation.getByRole('button', { name: 'Operations', exact: true });
+        const button = navigation.getByRole('button', { name: 'Bills & Income', exact: true });
         await expect(button).toBeInViewport({ ratio: 1 });
         await button.click({ trial: true });
       }
@@ -39,7 +39,7 @@ for (const theme of ['light', 'dark'] as const) {
     const dialog = page.getByRole('dialog', { name: 'Edit Balance', exact: true });
     await dialog.locator('input').first().focus();
     await dialog.getByRole('button', { name: 'Close balance editor', exact: true }).click();
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     await expect.poll(() => navigation.evaluate(element =>
       Math.abs(element.getBoundingClientRect().bottom - window.innerHeight)
     )).toBeLessThan(2);

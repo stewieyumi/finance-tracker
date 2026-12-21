@@ -124,7 +124,7 @@ for (const [width, height] of profiles) for (const theme of ['light', 'dark'] as
     await openCheck(page.getByRole('button', { name: /^Manual\b/ }), 'Log Expense');
     await page.screenshot({ path: testInfo.outputPath('expense.png') });
     await dialog('Log Expense').getByRole('button', { name: 'Cancel', exact: true }).click();
-    await navigate(page, 'Operations'); await check('Commitments');
+    await navigate(page, 'Bills & Income'); await check('Commitments');
     await openCheck(page.getByRole('button', { name: 'Next 7 Days, view commitments', exact: true }), 'Next 7 Days');
     await page.getByRole('button', { name: 'Close next 7 days' }).click();
     await openCheck(page.getByRole('button', { name: /Add New Commitment/i }), 'Add New Commitment');

@@ -102,6 +102,8 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     (data.settings.goalSubItems === undefined || (Array.isArray(data.settings.goalSubItems) && data.settings.goalSubItems.every(isGoalSubItem))) &&
     (data.settings.additionalGoals === undefined || (Array.isArray(data.settings.additionalGoals) && data.settings.additionalGoals.every(isSavingsGoal))) &&
     (data.settings.pinnedGoalId === undefined || typeof data.settings.pinnedGoalId === "string") &&
+    (data.settings.currency === undefined || (typeof data.settings.currency === "string" && data.settings.currency.trim().length > 0 && data.settings.currency.trim().length <= 8)) &&
+    (data.settings.locale === undefined || (typeof data.settings.locale === "string" && data.settings.locale.trim().length <= 20)) &&
     (data.settings.savingsWalletIds === undefined || isSavingsWalletIds(data.settings.savingsWalletIds)) &&
     (data.settings.emergencyFundGoal == null || isEmergencyFundGoal(data.settings.emergencyFundGoal)) &&
     (data.settings.walletSavings === undefined || isWalletSavingsMap(data.settings.walletSavings)) &&

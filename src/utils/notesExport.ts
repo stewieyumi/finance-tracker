@@ -1,4 +1,5 @@
 import type { UnifiedFinanceData } from "../types/finance";
+import { formatMoney } from "./currency";
 import { getSafeWalletBalance } from "./financeHelpers";
 import { NOTE_EXPENSE_CATEGORIES } from "./notesImport";
 import { enabledSavingsWalletIds } from "./walletSavings";
@@ -17,12 +18,9 @@ export interface NotesExportResult {
   totalItems: number;
 }
 
-function formatAmount(amount: number): string {
+function formatAmount(amount: number, currency?: string, locale?: string): string {
   const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
-  return `₱${safe.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatMoney(safe, { currency, locale });
 }
 
 /**
@@ -57,11 +55,15 @@ export function formatFinanceNotesExport(
   const include = (target: Exclude<NotesExportSection, "all">) =>
     section === "all" || section === target;
 
+  const currency = data.settings?.currency;
+  const locale = data.settings?.locale;
+  const fmt = (amount: number) => formatAmount(amount, currency, locale);
+
   if (include("wallets") && customWallets.length > 0) {
     const lines = customWallets.map(w => {
       const bal = getSafeWalletBalance(data.wallets?.[w.id], 0);
       const savingsSuffix = savingsSet.has(w.id) ? " (Savings)" : "";
-      return `- ${w.label}: ${formatAmount(bal)}${savingsSuffix}`;
+      return `- ${w.label}: ${fmt(bal)}${savingsSuffix}`;
     });
     counts.wallets = lines.length;
     blocks.push(["Wallets:", ...lines].join("\n"));
@@ -77,7 +79,7 @@ export function formatFinanceNotesExport(
           : bill.endMonth
             ? ` until ${bill.endMonth}`
             : "";
-      return `- ${bill.name} ${formatAmount(bill.amount)} due ${bill.dueDay || "1"}${walletTag(bill.wallet)}${typeSuffix}${rangeSuffix}`;
+      return `- ${bill.name} ${fmt(bill.amount)} due ${bill.dueDay || "1"}${walletTag(bill.wallet)}${typeSuffix}${rangeSuffix}`;
     });
     counts.bills = lines.length;
     blocks.push(["Bills:", ...lines].join("\n"));
@@ -88,7 +90,7 @@ export function formatFinanceNotesExport(
     const lines = inflows.map(rec => {
       const amountPart = rec.amountUnspecified
         ? "(amount TBD)"
-        : formatAmount(rec.amount);
+        : fmt(rec.amount);
       const schedulePart =
         rec.frequency === "Monthly"
           ? " monthly"
@@ -134,7 +136,7 @@ export function formatFinanceNotesExport(
         const catSuffix = (NOTE_EXPENSE_CATEGORIES as readonly string[]).includes(exp.category)
           ? ` [${exp.category}]`
           : "";
-        lines.push(`- ${exp.merchant} ${formatAmount(exp.amount)}${walletTag(exp.wallet)}${catSuffix}`);
+        lines.push(`- ${exp.merchant} ${fmt(exp.amount)}${walletTag(exp.wallet)}${catSuffix}`);
       }
     }
     counts.expenses = expenses.length;

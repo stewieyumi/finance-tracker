@@ -28,7 +28,7 @@ import type {
   ShootStatus,
   UnifiedFinanceData,
 } from "../types/finance";
-import { formatPHP } from "../utils/currency";
+import { formatPHP, getCurrencySymbol } from "../utils/currency";
 import { getFinanceAuth } from "../utils/financeAuth";
 import {
   applyNotesImport,
@@ -629,7 +629,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor={`${formId}-item-amount`} className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      {currentItem.kind === "wallet" ? "Current Balance (₱)" : "Amount (₱)"}
+                      {currentItem.kind === "wallet" ? `Current Balance (${getCurrencySymbol()})` : `Amount (${getCurrencySymbol()})`}
                     </label>
                     <input
                       id={`${formId}-item-amount`}

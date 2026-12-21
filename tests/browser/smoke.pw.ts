@@ -64,7 +64,7 @@ test('transfer principal moves between wallets while only its fee reduces the to
 
 test('inflow cancellation preserves data and name-only entry remains editable', async ({ page, isolatedApp }) => {
   const app = await isolatedApp(returningData());
-  await navigate(page, 'Operations');
+  await navigate(page, 'Bills & Income');
   await page.getByRole('button', { name: 'Inflows', exact: true }).click();
   const opener = page.getByRole('button', { name: /Add New Inflow/i });
   await opener.click();
@@ -84,7 +84,7 @@ test('inflow cancellation preserves data and name-only entry remains editable', 
   expect((await storedData(page))?.wallets).toEqual({ main: 2000, cash: 100 });
   await app.waitForSaved();
   await page.reload();
-  await navigate(page, 'Operations');
+  await navigate(page, 'Bills & Income');
   await page.getByRole('button', { name: 'Inflows', exact: true }).click();
   const row = page.locator('[data-testid^="receivable-"]').filter({ hasText: 'Future project' }).filter({ visible: true });
   await expect(row).toContainText('—');

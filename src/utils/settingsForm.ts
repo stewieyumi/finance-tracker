@@ -1,4 +1,5 @@
 import { enabledSavingsWalletIds } from "./walletSavings";
+import { resolveCurrencyConfig } from "./currency";
 import { AppSettings, Deduction, WalletState } from "../types/finance";
 import {
   calculateNetSalary,
@@ -26,6 +27,7 @@ export interface SettingsForm {
   salaryDeductions: Deduction[];
   milestoneWallet: string;
   theme: "dark" | "light" | "system";
+  currency: string;
   baseLivingAllowance: number;
   livingWallet: string;
   baseSavingsTarget: number;
@@ -91,6 +93,7 @@ export function createSettingsForm(
     grossPerPayoutSalary,
     salaryDeductions,
     theme: settings?.theme || "dark",
+    currency: resolveCurrencyConfig(settings?.currency, settings?.locale).code,
     milestoneWallet: resolveSettingWallet(settings?.milestoneWallet, "bpi"),
     baseLivingAllowance: settings?.baseLivingAllowance ?? 2500,
     livingWallet: resolveSettingWallet(settings?.livingWallet, "gcash"),
@@ -145,6 +148,15 @@ export function applySettingsForm(
     goalName: form.goalName,
     milestoneWallet: form.milestoneWallet,
     theme: form.theme,
+    ...(form.currency && form.currency !== "PHP"
+      ? {
+          currency: resolveCurrencyConfig(form.currency).code,
+          locale: resolveCurrencyConfig(form.currency).locale,
+        }
+      : {
+          currency: settings?.currency ? "PHP" : undefined,
+          locale: settings?.locale ? "en-PH" : undefined,
+        }),
     baseLivingAllowance: Number(form.baseLivingAllowance),
     livingWallet: form.livingWallet,
     baseSavingsTarget: Number(form.baseSavingsTarget),

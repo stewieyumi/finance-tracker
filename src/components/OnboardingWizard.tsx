@@ -448,10 +448,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
             </fieldset>
             {!hasRegularIncome && <p className="rounded-xl bg-surface-sunken p-3 text-xs leading-relaxed text-muted">
-              Add client payments, sales, gifts, or allowance in Operations → Inflows. You can start with just a name and add the amount or date later. Record receipt only when money arrives; a work preset never adds money to a wallet.
+              Add client payments, sales, gifts, or allowance in Bills & Income → Inflows. You can start with just a name and add the amount or date later. Record receipt only when money arrives; a work preset never adds money to a wallet.
             </p>}
             {hasRegularIncome && <div className="space-y-4">
-              <p className="text-xs text-muted">Plan only your regular pay here. Add variable payments separately in Operations → Inflows. This does not mark any income received.</p>
+              <p className="text-xs text-muted">Plan only your regular pay here. Add variable payments separately in Bills & Income → Inflows. This does not mark any income received.</p>
               <div>
                 <label htmlFor={`${formId}-salary`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">
                   Gross Salary / Pay Period (₱)

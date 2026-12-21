@@ -238,6 +238,10 @@ export interface AppSettings {
   walletSavings?: Record<string, number>;
   monthlyBudgets?: Record<string, MonthlyBudget | null>;
   theme?: "dark" | "light" | "system";
+  /** Display currency ISO code (defaults to "PHP"). Formatting only; never converts stored amounts. */
+  currency?: string;
+  /** Optional BCP-47 locale override for number formatting (defaults to currency's locale). */
+  locale?: string;
   paydayDays?: number[];
   targetFund?: number;
   goalName?: string;

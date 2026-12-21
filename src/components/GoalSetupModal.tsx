@@ -9,7 +9,7 @@ import {
 } from "../utils/settingsForm";
 import { normalizeGoalMonths, readCommitmentPaidTotals, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { calculateMonthlyDepositNeeded } from "../utils/financialAnalytics";
-import { formatPHP, roundMoney } from "../utils/currency";
+import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { expenseCents } from "../utils/expenseChanges";
 import { resolveActiveWalletDefault, validateActiveWalletAssignment } from "../utils/financeHelpers";
 import { generateId } from "../utils/idHelpers";
@@ -500,7 +500,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
 
                   <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
                     <label htmlFor="goal-setup-target" className="text-sm font-medium text-primary">
-                      Target Amount (₱)
+                      Target Amount ({getCurrencySymbol()})
                     </label>
                     <input
                       id="goal-setup-target"
@@ -566,7 +566,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                     </div>
                     {availableCommitments.length === 0 ? (
                       <p className="rounded-xl border border-subtle bg-surface-sunken px-3 py-2.5 text-xs text-muted">
-                        No commitments saved yet. Add commitments in Operations → Commitments to link them here.
+                        No commitments saved yet. Add commitments in Bills & Income → Commitments to link them here.
                       </p>
                     ) : (
                       <div className="max-h-36 space-y-1.5 overflow-y-auto pr-0.5">
@@ -617,8 +617,8 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                       <div>
                         <label htmlFor="goal-setup-manual-saved" className="text-sm font-medium text-primary">
                           {source === "balance" || source === "savings" || linkedBillIds.length > 0
-                            ? "Extra / manual saved (₱)"
-                            : "Current saved (₱)"}
+                            ? `Extra / manual saved (${getCurrencySymbol()})`
+                            : `Current saved (${getCurrencySymbol()})`}
                         </label>
                         <p className="text-[11px] text-muted">
                           {source === "balance" || source === "savings" || linkedBillIds.length > 0
@@ -780,7 +780,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                   inputMode="decimal"
                   step="0.01"
                   min="0"
-                  aria-label="Step amount (₱)"
+                  aria-label={`Step amount (${getCurrencySymbol()})`}
                   value={newSubAmount}
                   onChange={e => setNewSubAmount(e.target.value)}
                   onKeyDown={e => {

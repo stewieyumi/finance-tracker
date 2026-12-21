@@ -393,8 +393,8 @@ interface ExtractedAmount {
 }
 
 function extractAmount(text: string): ExtractedAmount | null {
-  // Match currency-prefixed or standalone numbers, supporting commas, decimals, and k suffix (e.g., ₱1,250.50, PHP 500, P300, 12.5k, -250, +5,000)
-  const regex = /(?:^|[\s:=([-])([+-])?\s*(?:₱|php\.?\s*|p(?=\d))?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(k)?(?=$|[\s,)\].;-])/gi;
+  // Match currency-prefixed or standalone numbers, supporting commas, decimals, and k suffix (e.g., ₱1,250.50, $45.00, €80, USD 500, PHP 500, P300, 12.5k, -250, +5,000)
+  const regex = /(?:^|[\s:=([-])([+-])?\s*(?:₱|[$€£¥₹₩]|[SAC]\$|(?:php|usd|eur|gbp|jpy|sgd|aud|cad|krw|inr)\.?\s*|p(?=\d))?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(k)?(?=$|[\s,)\].;-])/gi;
   const candidates: Array<{
     full: string;
     index: number;
@@ -415,7 +415,7 @@ function extractAmount(text: string): ExtractedAmount | null {
     const numeric = Number(`${intPart}${decPart}`) * (hasK ? 1000 : 1);
     if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100_000_000) continue;
     const rounded = Math.round(numeric * 100) / 100;
-    const hasCurrencyOrK = /₱|php|p\d|k$/i.test(full);
+    const hasCurrencyOrK = /₱|[$€£¥₹₩]|(?:php|usd|eur|gbp|jpy|sgd|aud|cad|krw|inr)|p\d|k$/i.test(full);
     const leadingSep = /^[\s:=([-]/.test(full) ? 1 : 0;
     candidates.push({
       full,

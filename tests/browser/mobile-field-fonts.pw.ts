@@ -23,7 +23,7 @@ for (const theme of ['light', 'dark'] as const) test(`touch fields use readable 
   await expense.getByLabel('Merchant / Name', { exact: true }).fill('Draft only');
   await page.screenshot({ path: info.outputPath(`expense-font-${theme}.png`) });
   await expense.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await navigate(page, 'Operations');
+  await navigate(page, 'Bills & Income');
   const search = page.getByRole('textbox', { name: 'Search commitments', exact: true });
   const font = await search.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
   if (touch) expect(font).toBeGreaterThanOrEqual(16); else expect(font).toBeLessThan(16);
