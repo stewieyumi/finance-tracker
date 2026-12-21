@@ -117,9 +117,12 @@ export const BillsTable: React.FC<BillsTableProps> = React.memo(({
     <div ref={tableRef} className="bg-surface border border-border-default rounded-2xl p-4 sm:p-5 shadow-lg">
       <div className="mb-3.5 flex flex-col gap-3">
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <h2 data-guide-target="filters" className="min-w-0 text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
-            <Calendar size={13} className="shrink-0 text-blue-400" /> {selectedMonth} Commitments
-          </h2>
+          <div className="min-w-0">
+            <h2 data-guide-target="filters" className="min-w-0 text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
+              <Calendar size={13} className="shrink-0 text-blue-400" /> {selectedMonth} Commitments
+            </h2>
+            <p className="mt-0.5 text-[11px] text-muted">Bills, subscriptions, and installments you pay regularly.</p>
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             <span className="hidden text-[10px] text-faint font-mono sm:inline">{activeBills.filter(b => b.paid).length}/{activeBills.length} Paid</span>
             {onPayAhead && <button type="button" onClick={onPayAhead} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong">Pay ahead</button>}

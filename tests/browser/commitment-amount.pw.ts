@@ -7,7 +7,7 @@ for (const theme of ['light', 'dark'] as const) {
     data.settings = { ...data.settings, theme };
     data.library.bills = [{ id: 'amount-edit', name: 'Internet', amount: 1000, dueDay: '30', type: 'Bill', wallet: 'main', startMonth: month }];
     const app = await isolatedApp(data); const before = (await storedData(page))!;
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     const open = () => page.locator('[data-commitment-id="amount-edit"]').filter({ visible: true }).getByRole('button', { name: 'Edit', exact: true }).click();
     await open();
     const dialog = page.getByRole('dialog', { name: 'Edit Commitment', exact: true });
@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark'] as const) {
     data.library.bills = [{ id: 'layout-bill', name: 'Internet', amount: 1000, dueDay: '30', type: 'Bill', wallet: 'main' }];
     data.library.receivables = [{ id: 'layout-inflow', name: 'Client project', amount: 1000, frequency: 'Monthly', wallet: 'main' }];
     await isolatedApp(data); const before = await storedData(page);
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     for (const [width, height] of [[320, 320], [375, 812], [844, 390], [768, 1024], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       await page.getByRole('button', { name: 'Commitments', exact: true }).click();
@@ -81,7 +81,7 @@ for (const theme of ['light', 'dark'] as const) {
       { id: 'unpaid-early', name: 'Unpaid early', amount: 400, dueDay: '10', type: 'Bill', wallet: 'main', startMonth: month }
     ];
     data.logs = { [month]: { billsPaid: ['paid-early', 'paid-late'] } };
-    await isolatedApp(data); await navigate(page, 'Operations');
+    await isolatedApp(data); await navigate(page, 'Bills & Income');
     const rows = page.locator('[data-commitment-id]').filter({ visible: true });
     await expect(rows).toHaveCount(4); const before = await storedData(page);
     const order = () => rows.evaluateAll(elements => elements.map(el => el.getAttribute('data-commitment-id')));
@@ -107,7 +107,7 @@ for (const theme of ['light', 'dark'] as const) {
     if (info.project.name === 'phone') await page.setViewportSize({ width: 320, height: 568 });
     const data = returningData(); data.settings = { ...data.settings, theme };
     data.library.receivables = [{ id: 'deduction-edit', name: 'Client payment', amount: 900, grossAmount: 1000, deductions: [{ id: 'tax', name: 'Tax', type: 'percentage', value: 10 }], frequency: 'Monthly', wallet: 'main' }];
-    await isolatedApp(data); await navigate(page, 'Operations'); await page.getByRole('button', { name: 'Inflows', exact: true }).click();
+    await isolatedApp(data); await navigate(page, 'Bills & Income'); await page.getByRole('button', { name: 'Inflows', exact: true }).click();
     const open = () => page.locator('[data-testid^="receivable-"]').filter({ hasText: 'Client payment', visible: true }).getByRole('button', { name: 'Edit', exact: true }).click();
     await open(); const before = await storedData(page);
     const dialog = page.getByRole('dialog', { name: 'Edit Inflow', exact: true });
@@ -147,7 +147,7 @@ for (const theme of ['light', 'dark'] as const) {
       { id: 'paid', name: 'Already paid', amount: 900, dueDay: '29', type: 'Bill', wallet: 'main', startMonth: 'November 2026' },
     ];
     data.logs = { 'November 2026': { billsPaid: ['paid'] } };
-    await isolatedApp(data); await navigate(page, 'Operations');
+    await isolatedApp(data); await navigate(page, 'Bills & Income');
     const card = page.getByRole('button', { name: 'Next 7 Days, view commitments', exact: true });
     await expect(card).toContainText('7 commitments'); const before = await storedData(page);
     await card.screenshot({ path: info.outputPath(`next-seven-card-${theme}.png`) });

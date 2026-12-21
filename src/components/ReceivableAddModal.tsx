@@ -2,7 +2,7 @@ import React, { useId, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import { ReceivableCategory, ReceivableFrequency } from "../types/finance";
 import { formatOrdinal } from "../utils/displayHelpers";
-import { formatPHP, roundMoney } from "../utils/currency";
+import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -72,7 +72,7 @@ export default function ReceivableAddModal({
           <p id={`${formId}-help`} className="text-xs text-muted">Amount and date are optional. Leave them blank and edit later.</p>
             <div>
               <label htmlFor={`${formId}-amount`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
-                {newReceivable.frequency === "Bi-monthly" ? "Amount per payday (₱)" : "Amount (₱)"}
+                {newReceivable.frequency === "Bi-monthly" ? `Amount per payday (${getCurrencySymbol()})` : `Amount (${getCurrencySymbol()})`}
               </label>
               <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">₱</span>
               <input id={`${formId}-amount`}

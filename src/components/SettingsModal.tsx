@@ -20,13 +20,14 @@ import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { generateId } from "../utils/idHelpers";
 import { exportPaydaysToCalendar } from "../utils/calendarExport";
 import { applyTheme, ThemeMode } from "../hooks/useTheme";
+import { getCurrencySymbol, SUPPORTED_CURRENCIES } from "../utils/currency";
 
 const SETTINGS_SECTIONS = {
   account: { label: "Account", icon: Settings, color: "bg-rose-700", description: "Export your data or permanently delete your Finance Tracker account.", keywords: "account delete deletion privacy leave remove export" },
   general: {
     label: "General", icon: Settings, color: "bg-neutral-500",
-    description: "Personalize your appearance, shortcuts, and dashboard labels.",
-    keywords: "appearance theme dark light system terminology employee quick expense shortcuts back tap iphone daily entry",
+    description: "Personalize your appearance, currency, shortcuts, and dashboard labels.",
+    keywords: "appearance theme dark light system currency locale usd php eur symbol terminology employee quick expense shortcuts back tap iphone daily entry",
   },
   baselines: {
     label: "Payday", icon: Banknote, color: "bg-emerald-700",
@@ -360,6 +361,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     ))}
                   </div>
                 </div>
+                <div className={settingsRow}>
+                  <div className="min-w-0">
+                    <label htmlFor="settings-currency-select" className="text-sm font-medium text-primary block">
+                      Currency
+                    </label>
+                    <p className="text-[11px] text-muted">Display symbol &amp; formatting only — balances aren’t converted.</p>
+                  </div>
+                  <select
+                    id="settings-currency-select"
+                    value={form.currency}
+                    onChange={event => setForm(prev => ({ ...prev, currency: event.target.value }))}
+                    className="min-h-10 max-w-full rounded-lg border border-strong bg-surface-input px-2.5 py-1.5 text-xs font-medium text-primary focus-visible:outline focus-visible:outline-blue-500"
+                  >
+                    {SUPPORTED_CURRENCIES.map(c => (
+                      <option key={c.code} value={c.code}>{c.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <QuickExpenseShortcutSetup
@@ -421,7 +440,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                       htmlFor="gross-salary-input"
                       className="text-[10px] text-faint uppercase font-semibold mb-1 block"
                     >
-                      Gross Salary / Pay Period (₱)
+                      Gross Salary / Pay Period ({getCurrencySymbol(form.currency)})
                     </label>
                     <input
                       id="gross-salary-input"

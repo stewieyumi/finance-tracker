@@ -1,7 +1,7 @@
 import { GuideButton } from "./ContextGuideControls";
 import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
-import { formatPHP, roundMoney } from "../utils/currency";
+import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2 } from "lucide-react";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
@@ -430,7 +430,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
 
                     <div className="flex flex-col items-end shrink-0 ml-2">
                       <div className="flex items-center gap-2">
-                        <span className="privacy-blur text-[13px] font-bold font-mono text-strong">-₱{exp.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</span>
+                        <span className="privacy-blur text-[13px] font-bold font-mono text-strong">{formatPHP(-exp.amount)}</span>
                         <button type="button" onClick={() => openExpenseEdit(exp)} aria-label={`Edit expense at ${exp.merchant}`} className="min-h-9 min-w-9 rounded-lg bg-fill p-2 text-muted transition hover:bg-fill-strong hover:text-primary">
                           <Edit2 size={13} />
                         </button>
@@ -550,7 +550,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                 </div>}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2 min-w-0">
-                    <label htmlFor={`${expenseFormId}-amount`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Amount (₱)</label>
+                    <label htmlFor={`${expenseFormId}-amount`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Amount ({getCurrencySymbol()})</label>
                     <div className="relative">
                       <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">₱</span>
                       <input id={`${expenseFormId}-amount`} disabled={moneyLocked} type="number" inputMode="decimal" min="0.01" step="0.01" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} placeholder="0.00" className={entryDialogStyles.amount} required />

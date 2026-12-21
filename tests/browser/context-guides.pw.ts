@@ -30,7 +30,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ path: testInfo.outputPath(`wallet-guide-${theme}.png`) });
     await finishGuide(page, 'Wallets');
     await navigate(page, 'Expenses'); await finishGuide(page, 'Expenses');
-    await navigate(page, 'Operations'); await finishGuide(page, 'Commitments');
+    await navigate(page, 'Bills & Income'); await finishGuide(page, 'Commitments');
     await page.getByRole('button', { name: 'Inflows', exact: true }).click(); await finishGuide(page, 'Inflows');
     await page.getByRole('button', { name: 'Gigs & Tasks', exact: true }).click(); await finishGuide(page, 'Gigs and tasks');
     await navigate(page, 'Account'); await finishGuide(page, 'Account');

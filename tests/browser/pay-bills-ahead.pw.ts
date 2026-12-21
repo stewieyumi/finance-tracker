@@ -11,7 +11,7 @@ for (const theme of ['light', 'dark'] as const) {
     ];
     data.logs = { 'December 2026': { billsPaid: ['ready', 'late'], recsCollected: {} }, 'January 2027': { billsPaid: [], recsCollected: {}, billOverrides: { ready: 125 } } };
     const app = await isolatedApp(data);
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     const initial = await storedData(page);
     await page.getByRole('button', { name: 'Pay ahead', exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`commitments-top-${theme}.png`) });
@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { name: 'December 2026 Commitments', exact: true })).toBeVisible();
     await app.waitForSaved();
     await page.reload();
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     await page.getByRole('button', { name: 'Pay ahead', exact: true }).click();
     await expect(modal.getByText('Paid', { exact: true })).toBeVisible();
     expect((await storedData(page))!.logs['January 2027'].billSettlements!.ready).toHaveLength(1);

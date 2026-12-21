@@ -6,7 +6,7 @@ describe("BottomNav", () => {
   it("renders all navigation tabs with labels", () => {
     render(<BottomNav activeTab="home" onChange={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Operations" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bills & Income" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Wallets" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dashboard" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expenses" })).toBeInTheDocument();

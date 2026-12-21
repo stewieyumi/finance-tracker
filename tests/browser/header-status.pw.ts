@@ -8,7 +8,7 @@ for (const width of [320, 360, 375, 390, 430, 568, 768, 1024, 1280, 1920]) for (
     await isolatedApp(data);
     const before = await storedData(page);
     let commandPosition: { x: number; y: number } | undefined;
-    for (const [tab, guide] of [["Dashboard", "Dashboard"], ["Operations", "Commitments"], ["Wallets", "Wallets"], ["Expenses", "Expenses"], ["Account", "Account"]]) {
+    for (const [tab, guide] of [["Dashboard", "Dashboard"], ["Bills & Income", "Commitments"], ["Wallets", "Wallets"], ["Expenses", "Expenses"], ["Account", "Account"]]) {
       await navigate(page, tab);
       await expect(page.getByRole("button", { name: `${guide} guide`, exact: true })).toBeVisible();
       const heading = await page.locator("h1").boundingBox();

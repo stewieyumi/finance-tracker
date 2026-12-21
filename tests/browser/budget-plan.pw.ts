@@ -74,7 +74,7 @@ for (const theme of ['light', 'dark'] as const) {
     data.library.bills = [];
     data.library.receivables = [{ id: 'first', name: 'First client', amount: 1000, date: '2026-11-21', frequency: 'By Date', wallet: 'main' }];
     const app = await isolatedApp(data);
-    await navigate(page, 'Operations'); await page.getByRole('button', { name: 'Inflows', exact: true }).click();
+    await navigate(page, 'Bills & Income'); await page.getByRole('button', { name: 'Inflows', exact: true }).click();
     await page.getByRole('button', { name: 'Mark First client as received', exact: true }).filter({ visible: true }).click();
     await expect(page.getByRole('dialog', { name: 'Distribute received income', exact: true })).toHaveCount(0);
     await expect(page.getByRole('status', { name: 'Income reminder' })).toHaveCount(0);
@@ -147,7 +147,7 @@ test('Budget Plan downloads on demand and delayed loading can be dismissed by na
   await page.getByRole('button', { name: /^Budget Plan/ }).click();
   await expect.poll(() => requests.length).toBe(1);
   await expect(page.getByRole('status').filter({ hasText: 'Loading Budget Plan' })).toBeAttached();
-  await navigate(page, 'Operations');
+  await navigate(page, 'Bills & Income');
   await expect(page.getByRole('button', { name: 'Commitments', exact: true })).toBeVisible();
   const loaded = page.waitForResponse(response => /\/assets\/PaydayModal-[^/]+\.js$/.test(new URL(response.url()).pathname));
   release();

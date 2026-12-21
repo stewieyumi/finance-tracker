@@ -97,11 +97,14 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
         className="bg-surface-elevated border border-subtle rounded-3xl p-5 sm:p-6 w-full max-w-2xl space-y-5 shadow-2xl max-h-[88vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between pb-3 border-b border-subtle">
-          <div className="flex min-w-0 items-center gap-2">
-            <Sparkles size={16} className="text-amber-400" />
-            <h3 data-guide-target="analytics-content" className="text-sm font-bold uppercase tracking-wider text-strong">
-              Financial Intelligence & Runway ({selectedMonth})
-            </h3>
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles size={16} className="shrink-0 text-amber-400" />
+              <h3 data-guide-target="analytics-content" className="text-sm font-bold uppercase tracking-wider text-strong">
+                Financial Intelligence &amp; Runway ({selectedMonth})
+              </h3>
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted">How long your balances cover upcoming bills, debt, and goals.</p>
           </div>
           <div className="flex shrink-0 items-center gap-1"><GuideButton screen={`runway-${activeTab}`} name="Runway and analytics" />
           <button
@@ -172,7 +175,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                 <span className="text-[10px] text-faint font-mono">{remainingDays}d left in month</span>
               </div>
               <div className="text-2xl font-bold font-mono text-emerald-400 mt-2">
-                ₱{safeToSpend.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                {formatPHP(safeToSpend)}
               </div>
               <div className="text-[10px] text-faint mt-1 font-mono">
                 Cash after savings minus all remaining unpaid commitments
@@ -203,12 +206,12 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                       <div
                         className="w-2.5 bg-emerald-500/80 rounded-t-sm shadow-[0_0_8px_rgba(16,185,129,0.3)] transition-all"
                         style={{ height: `${inflowHeight}%` }}
-                        title={`Inflow: ₱${d.inflow.toLocaleString()}`}
+                        title={`Inflow: ${formatPHP(d.inflow, { decimals: 0 })}`}
                       />
                       <div
                         className="w-2.5 bg-rose-500/80 rounded-t-sm shadow-[0_0_8px_rgba(244,63,94,0.3)] transition-all"
                         style={{ height: `${billsHeight}%` }}
-                        title={`Commitments: ₱${d.bills.toLocaleString()}`}
+                        title={`Commitments: ${formatPHP(d.bills, { decimals: 0 })}`}
                       />
                     </div>
                     <span className={`text-[10px] font-mono ${d.isCurrent ? "text-strong font-bold" : "text-faint"}`}>

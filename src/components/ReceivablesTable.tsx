@@ -159,8 +159,11 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
 
   return (
     <div className="w-full rounded-2xl bg-surface p-3 sm:p-4">
-      <div className="flex items-center justify-between mb-3">
-        <h2 data-guide-target="filters" className="flex items-center gap-2 text-sm font-semibold text-primary"><ArrowDownLeft size={13} className="text-emerald-400" />{selectedMonth} {inflowsLabel || 'Receivables & Inflows'}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="min-w-0">
+          <h2 data-guide-target="filters" className="flex items-center gap-2 text-sm font-semibold text-primary"><ArrowDownLeft size={13} className="shrink-0 text-emerald-400" />{selectedMonth} {inflowsLabel || 'Receivables & Inflows'}</h2>
+          <p className="mt-0.5 text-[11px] text-muted">Salary, client payments, and money coming in.</p>
+        </div>
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-faint font-mono hidden sm:inline">{activeReceivables.filter(r => r.collected).length}/{activeReceivables.length} Received</span>
           <div className="relative" ref={dropdownRef}>

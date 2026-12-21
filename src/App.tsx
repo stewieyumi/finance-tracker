@@ -55,6 +55,7 @@ import type { GoalEditorTarget } from "./components/GoalSetupModal";
 import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useTheme } from "./hooks/useTheme";
+import { setActiveCurrency } from "./utils/currency";
 import { LandingPage } from "./components/LandingPage";
 import { FeatureSpotlightTour } from "./components/FeatureSpotlightTour";
 import { hasUnseenReleaseUpdate, LATEST_RELEASE, markReleaseSeen } from "./constants/releaseUpdates";
@@ -236,6 +237,7 @@ export default function App() {
     },
     []
   );
+  setActiveCurrency(globalData?.settings?.currency, globalData?.settings?.locale);
   useTheme(globalData?.settings);
   const commitDataChangeRef = useRef<
     React.Dispatch<React.SetStateAction<UnifiedFinanceData>>

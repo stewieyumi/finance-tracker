@@ -95,7 +95,7 @@ for (const theme of ['light', 'dark'] as const) {
     await tryStep(page, 'Expenses', 'Try scanning a receipt');
     await expect(page.getByRole('heading', { name: 'Scan receipt', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await navigate(page, 'Operations');
+    await navigate(page, 'Bills & Income');
     await tryStep(page, 'Commitments', 'Add your first commitment');
     await expect(page.getByRole('dialog', { name: 'Add New Commitment', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
