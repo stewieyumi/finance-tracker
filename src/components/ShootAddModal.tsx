@@ -1,6 +1,7 @@
 import React, { useId, useRef } from "react";
-import { Plus, X } from "lucide-react";
-import { ShootCategory, ShootStatus } from "../types/finance";
+import { ArrowDownLeft, Plus, X } from "lucide-react";
+import { CustomWallet, ShootCategory, ShootStatus } from "../types/finance";
+import { getCurrencySymbol } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -9,12 +10,16 @@ export interface NewShootForm {
   date: string;
   category: ShootCategory;
   status: ShootStatus;
+  createLinkedInflow?: boolean;
+  inflowAmount?: string;
+  inflowWallet?: string;
 }
 
 interface ShootAddModalProps {
   newShoot: NewShootForm;
   setNewShoot: React.Dispatch<React.SetStateAction<NewShootForm>>;
   categoriesList: string[];
+  allWallets?: CustomWallet[];
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
 }
@@ -23,6 +28,7 @@ export const ShootAddModal: React.FC<ShootAddModalProps> = ({
   newShoot,
   setNewShoot,
   categoriesList,
+  allWallets = [],
   onSubmit,
   onCancel,
 }) => {
@@ -120,6 +126,70 @@ export const ShootAddModal: React.FC<ShootAddModalProps> = ({
               </select>
             </div>
           </div>
+
+          <div className="rounded-2xl border border-subtle bg-surface-sunken p-3 space-y-3">
+            <label className="flex cursor-pointer items-start gap-2.5 select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(newShoot.createLinkedInflow)}
+                onChange={(e) =>
+                  setNewShoot({
+                    ...newShoot,
+                    createLinkedInflow: e.target.checked,
+                    inflowWallet: newShoot.inflowWallet || allWallets[0]?.id || "main",
+                  })
+                }
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-strong accent-emerald-500 cursor-pointer"
+              />
+              <span className="min-w-0 text-xs">
+                <span className="flex items-center gap-1 font-semibold text-primary">
+                  <ArrowDownLeft size={12} className="text-emerald-400" aria-hidden="true" />
+                  Also create linked Inflow
+                </span>
+                <span className="mt-0.5 block text-[11px] text-muted">
+                  Tracks payment for this gig in Inflows automatically.
+                </span>
+              </span>
+            </label>
+            {newShoot.createLinkedInflow && (
+              <div className="grid grid-cols-1 gap-3 pl-6 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={`${formId}-inflow-amount`} className="block text-[10px] font-semibold uppercase text-faint mb-1">
+                    Expected Amount ({getCurrencySymbol()})
+                  </label>
+                  <input
+                    id={`${formId}-inflow-amount`}
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    placeholder="Optional (TBD)"
+                    value={newShoot.inflowAmount || ""}
+                    onChange={(e) => setNewShoot({ ...newShoot, inflowAmount: e.target.value })}
+                    className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-xs font-mono text-strong outline-none focus:border-emerald-500"
+                  />
+                </div>
+                {allWallets.length > 0 && (
+                  <div>
+                    <label htmlFor={`${formId}-inflow-wallet`} className="block text-[10px] font-semibold uppercase text-faint mb-1">
+                      Destination Wallet
+                    </label>
+                    <select
+                      id={`${formId}-inflow-wallet`}
+                      value={newShoot.inflowWallet || allWallets[0]?.id || "main"}
+                      onChange={(e) => setNewShoot({ ...newShoot, inflowWallet: e.target.value })}
+                      className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-xs font-semibold uppercase text-primary outline-none focus:border-emerald-500"
+                    >
+                      {allWallets.map(w => (
+                        <option key={w.id} value={w.id}>{w.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center gap-2 pt-4 border-t border-inverse/[0.04]">
             <button
               type="submit"

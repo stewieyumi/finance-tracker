@@ -85,6 +85,8 @@ export interface Receivable {
   startMonth?: string;
   /** Optional final scheduled month for recurring inflows (Monthly / Bi-monthly). */
   endMonth?: string;
+  /** Optional linked Gig / Task ID (Shoot.id) that this inflow corresponds to. */
+  linkedShootId?: string;
 }
 
 export interface ReceivableViewModel extends Receivable {
@@ -340,6 +342,7 @@ export interface EditFormData {
   status?: ShootStatus;
   startMonth?: string;
   endMonth?: string;
+  linkedShootId?: string;
   paid?: boolean;
   completed?: boolean;
   baseAmount?: number;

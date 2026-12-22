@@ -1,6 +1,6 @@
 import React from "react";
-import { AlertCircle, Check, Hourglass, X } from "lucide-react";
-import { ReceivableViewModel } from "../types/finance";
+import { AlertCircle, Camera, Check, Hourglass, X } from "lucide-react";
+import { ReceivableViewModel, Shoot } from "../types/finance";
 import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
@@ -8,6 +8,8 @@ import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 interface ReceivableMobileRowProps {
   rec: ReceivableViewModel;
   walletLabel?: string;
+  linkedShoot?: Shoot;
+  onJumpToGig?: () => void;
   customPayAmount: string;
   markFinalOnAdd?: boolean;
   paydayChoice?: React.ReactNode;
@@ -25,6 +27,8 @@ interface ReceivableMobileRowProps {
 export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
   rec,
   walletLabel,
+  linkedShoot,
+  onJumpToGig,
   customPayAmount,
   markFinalOnAdd = false,
   paydayChoice,
@@ -158,6 +162,22 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
               ) : (
                 <span>{formatShortDate(rec.date)}</span>
               )
+            )}
+
+            {linkedShoot && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpToGig?.();
+                }}
+                title={`View linked gig: ${linkedShoot.title}`}
+                className="inline-flex max-w-[190px] items-center gap-1 rounded-md chip-amber px-1.5 py-0.5 text-[10px] font-semibold"
+              >
+                <Camera size={9} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">{linkedShoot.title}</span>
+                {linkedShoot.completed && <span className="shrink-0 opacity-80">· Done</span>}
+              </button>
             )}
           </div>
 

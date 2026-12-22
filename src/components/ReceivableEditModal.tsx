@@ -7,6 +7,7 @@ import {
   CustomWallet,
   Deduction,
   DeductionType,
+  Shoot,
 } from "../types/finance";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { getMonthKey } from "../utils/dateHelpers";
@@ -24,6 +25,7 @@ interface ReceivableEditModalProps {
   editForm: EditFormData;
   categoriesList: string[];
   allWallets: CustomWallet[];
+  availableShoots?: Shoot[];
   onChange: React.Dispatch<React.SetStateAction<EditFormData>>;
   onCancel: () => void;
   onDelete: (id: string) => void;
@@ -36,6 +38,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
   editForm,
   categoriesList,
   allWallets,
+  availableShoots = [],
   onChange,
   onCancel,
   onDelete,
@@ -415,6 +418,29 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     </select>
                   </div>
                 )}
+              </div>
+            )}
+
+            {(availableShoots.length > 0 || Boolean(editForm.linkedShootId)) && (
+              <div className="col-span-1 sm:col-span-2">
+                <label htmlFor="inflow-linked-gig" className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
+                  Linked Gig / Task (Optional)
+                </label>
+                <select
+                  id="inflow-linked-gig"
+                  value={editForm.linkedShootId || ""}
+                  onChange={(e) => onChange({ ...editForm, linkedShootId: e.target.value })}
+                  className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-emerald-500"
+                >
+                  <option value="">None</option>
+                  {availableShoots
+                    .filter(s => s.status !== "Cancelled" || s.id === editForm.linkedShootId)
+                    .map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}{s.date ? ` (${s.date})` : ""}{s.completed ? " · Done" : ""}
+                      </option>
+                    ))}
+                </select>
               </div>
             )}
           </div>

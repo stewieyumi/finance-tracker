@@ -421,4 +421,41 @@ describe("Simple Add to Calendar", () => {
     expect(button).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "Add gig to calendar" })).not.toBeInTheDocument();
   });
+
+  it("shows linked inflow status pill on gig rows and allows jumping to inflows", () => {
+    const onJumpToInflows = vi.fn();
+    render(
+      <ShootsTable
+        activeShoots={mockShoots}
+        activeReceivables={[
+          {
+            id: "rec-wedding",
+            name: "Wedding Video Payment",
+            amount: 15000,
+            frequency: "By Date",
+            date: "2026-10-15",
+            amountReceived: 0,
+            collected: false,
+            targetMonthForDue: "October 2026",
+            linkedShootId: mockShoots[0].id,
+          },
+        ]}
+        onJumpToInflows={onJumpToInflows}
+        selectedMonth="October 2026"
+        onToggleCompletion={vi.fn()}
+        onAddShoot={vi.fn()}
+        onDeleteShoot={vi.fn()}
+        onSaveEdit={vi.fn()}
+        editingId={null}
+        setEditingId={vi.fn()}
+        editForm={{}}
+        setEditForm={vi.fn()}
+      />
+    );
+
+    const pills = screen.getAllByRole("button", { name: /₱15,000.*Pending/i });
+    expect(pills.length).toBeGreaterThan(0);
+    fireEvent.click(pills[0]);
+    expect(onJumpToInflows).toHaveBeenCalledTimes(1);
+  });
 });

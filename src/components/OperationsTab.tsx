@@ -12,6 +12,7 @@ import {
   Bill,
   BillViewModel,
   BillType,
+  Receivable,
   ReceivableViewModel,
   ReceivableCategory,
   ReceivableFrequency,
@@ -21,6 +22,7 @@ import {
   EditFormData,
   CustomWallet,
 } from "../types/finance";
+import type { LinkedInflowDraft } from "../hooks/useShootActions";
 
 type OpsTab = "bills" | "inflows" | "gigs";
 
@@ -31,6 +33,8 @@ interface OperationsTabProps {
   upcomingBills: UpcomingBill[];
   activeReceivables: ReceivableViewModel[];
   activeShoots: Shoot[];
+  allShoots?: Shoot[];
+  allReceivables?: Receivable[];
   selectedMonth: string;
   onSelectMonth: (month: string) => void;
   onPayAhead?: () => void;
@@ -56,15 +60,18 @@ interface OperationsTabProps {
   onToggleReceivableStatus: (rec: ReceivableViewModel) => void;
   onAddPayment: (rec: ReceivableViewModel, amount: number, paydayDay?: number, markAsFinal?: boolean) => void;
   onMarkFinalPayDone?: (rec: ReceivableViewModel) => void;
+  onLinkReceivableToShoot?: (receivableId: string, shootId: string | undefined) => void;
   onAddReceivable: (rec: {
     name: string;
     amount: number;
+    amountUnspecified?: boolean;
     category: ReceivableCategory;
     frequency: ReceivableFrequency;
     biMonthlyDays?: number[];
     monthlyDay?: number;
     date?: string;
     wallet?: string;
+    linkedShootId?: string;
   }) => void;
   onDeleteReceivable: (id: string) => void;
   onSaveReceivableEdit: () => void;
@@ -78,6 +85,7 @@ interface OperationsTabProps {
     date: string;
     category: ShootCategory;
     status: ShootStatus;
+    linkedInflow?: LinkedInflowDraft;
   }) => void;
   onDeleteShoot: (id: string) => void;
   onSaveShootEdit: () => void;
@@ -105,6 +113,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   upcomingBills,
   activeReceivables,
   activeShoots,
+  allShoots,
+  allReceivables,
   selectedMonth,
   onSelectMonth,
   onPayAhead,
@@ -119,6 +129,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   onToggleReceivableStatus,
   onAddPayment,
   onMarkFinalPayDone,
+  onLinkReceivableToShoot,
   onAddReceivable,
   onDeleteReceivable,
   onSaveReceivableEdit,
@@ -224,6 +235,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               defaultWallet={defaultWallet}
               customWallets={customWallets}
               activeReceivables={activeReceivables}
+              availableShoots={allShoots ?? activeShoots}
+              onJumpToGig={() => setOpsTab("gigs")}
               selectedMonth={selectedMonth}
               onToggleStatus={onToggleReceivableStatus}
               onAddPayment={onAddPayment}
@@ -251,6 +264,13 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               onChangeStatus={onChangeShootStatus}
               gigsLabel={gigsLabel}
               gigCategories={gigCategories}
+              activeReceivables={activeReceivables}
+              allReceivables={allReceivables}
+              customWallets={customWallets}
+              defaultWallet={defaultWallet}
+              onLinkReceivableToShoot={onLinkReceivableToShoot}
+              onAddReceivable={onAddReceivable}
+              onJumpToInflows={() => setOpsTab("inflows")}
               activeShoots={activeShoots}
               selectedMonth={selectedMonth}
               onToggleCompletion={onToggleShootCompletion}

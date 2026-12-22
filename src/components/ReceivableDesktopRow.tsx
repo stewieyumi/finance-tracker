@@ -1,6 +1,6 @@
 import React from "react";
-import { AlertCircle, Calendar, Check, CreditCard, Hourglass, X } from "lucide-react";
-import { ReceivableViewModel } from "../types/finance";
+import { AlertCircle, Calendar, Camera, Check, CreditCard, Hourglass, X } from "lucide-react";
+import { ReceivableViewModel, Shoot } from "../types/finance";
 import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
@@ -8,6 +8,8 @@ import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 interface ReceivableDesktopRowProps {
   rec: ReceivableViewModel;
   walletLabel?: string;
+  linkedShoot?: Shoot;
+  onJumpToGig?: () => void;
   customPayAmount: string;
   markFinalOnAdd?: boolean;
   paydayChoice?: React.ReactNode;
@@ -25,6 +27,8 @@ interface ReceivableDesktopRowProps {
 export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
   rec,
   walletLabel,
+  linkedShoot,
+  onJumpToGig,
   customPayAmount,
   markFinalOnAdd = false,
   paydayChoice,
@@ -88,9 +92,26 @@ export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
       </td>
 
       <td className="py-3 px-4 text-primary font-medium">
-        <span className="privacy-blur text-left font-semibold">
-          {rec.name}
-        </span>
+        <div className="min-w-0">
+          <span className="privacy-blur block text-left font-semibold truncate">
+            {rec.name}
+          </span>
+          {linkedShoot && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onJumpToGig?.();
+              }}
+              title={`View linked gig: ${linkedShoot.title}`}
+              className="mt-1 inline-flex max-w-full items-center gap-1 rounded-md chip-amber px-1.5 py-0.5 text-[10px] font-medium transition hover:brightness-110"
+            >
+              <Camera size={9} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">{linkedShoot.title}</span>
+              {linkedShoot.completed && <span className="shrink-0 opacity-80">· Done</span>}
+            </button>
+          )}
+        </div>
       </td>
 
       <td

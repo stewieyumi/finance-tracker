@@ -614,6 +614,7 @@ const {
   toggleReceivableStatus,
   addPayment,
   markFinalPayDone,
+  linkReceivableToShoot,
   deleteReceivable
 } = useReceivableActions({
   globalData,
@@ -1596,6 +1597,8 @@ const copySummaryToClipboard = async () => {
             activeBills={activeBills}
             activeReceivables={activeReceivables}
             activeShoots={activeShoots}
+            allShoots={globalData.library.shoots}
+            allReceivables={globalData.library.receivables}
             selectedMonth={selectedMonth}
             onPayAhead={() => { if (dataOwnerSub && isDataOwnedByActiveSub) setPayAhead({ owner: dataOwnerSub, month: getAdjacentMonth(selectedMonth, 1) }); }}
             onToggleBillStatus={toggleBillStatus}
@@ -1607,6 +1610,7 @@ const copySummaryToClipboard = async () => {
             onToggleReceivableStatus={toggleReceivableStatus}
             onAddPayment={addPayment}
             onMarkFinalPayDone={markFinalPayDone}
+            onLinkReceivableToShoot={linkReceivableToShoot}
             onAddReceivable={handleAddReceivable}
             onDeleteReceivable={deleteReceivable}
             onSaveReceivableEdit={saveReceivableEdit}

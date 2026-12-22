@@ -2,7 +2,7 @@ import { roundMoney } from "../utils/currency";
 import { isValidTwiceMonthlySchedule, normalizePaydayDays, isValidDateKey } from "../utils/dateHelpers";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Check, Hourglass, Plus, ArrowDownLeft, Filter, ChevronDown, X, Eye, EyeOff, FileText, Share2, CalendarPlus } from "lucide-react";
-import { Receivable, ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet } from "../types/finance";
+import { Receivable, ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet, Shoot } from "../types/finance";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { filterReceivables, groupReceivablesByHalf } from "../utils/receivablesHelpers";
 import { exportMonthReceivablesToCalendar } from "../utils/calendarExport";
@@ -19,11 +19,13 @@ interface ReceivablesTableProps {
   defaultWallet?: string;
   customWallets?: CustomWallet[];
   activeReceivables: ReceivableViewModel[];
+  availableShoots?: Shoot[];
+  onJumpToGig?: () => void;
   selectedMonth: string;
   onToggleStatus: (rec: ReceivableViewModel) => void;
   onAddPayment: (rec: ReceivableViewModel, amt: number, paydayDay?: number, markAsFinal?: boolean) => void;
   onMarkFinalPayDone?: (rec: ReceivableViewModel) => void;
-  onAddReceivable: (rec: { name: string; amount: number; amountUnspecified?: boolean; category: ReceivableCategory; frequency: ReceivableFrequency; biMonthlyDays?: number[]; monthlyDay?: number; date?: string; wallet?: string; }) => void;
+  onAddReceivable: (rec: { name: string; amount: number; amountUnspecified?: boolean; category: ReceivableCategory; frequency: ReceivableFrequency; biMonthlyDays?: number[]; monthlyDay?: number; date?: string; wallet?: string; linkedShootId?: string; }) => void;
   onDeleteReceivable: (id: string) => void;
   onSaveEdit: (category: "receivables") => void;
   editingId: string | null;
@@ -36,20 +38,24 @@ interface ReceivablesTableProps {
 
 
 export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
-  inflowsLabel, inflowCategories, walletLabels, defaultWallet, customWallets, activeReceivables, selectedMonth,
+  inflowsLabel, inflowCategories, walletLabels, defaultWallet, customWallets, activeReceivables, availableShoots = [], onJumpToGig, selectedMonth,
   onToggleStatus, onAddPayment, onMarkFinalPayDone, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
   onImportNotes, onExportNotes
 }) => {
   const categoriesList = inflowCategories?.length ? inflowCategories : ["Salary", "Shoot", "Edit", "Payment", "Other"];
   const filterList = ["All", ...categoriesList];
   const allWallets = useMemo(() => customWallets || [], [customWallets]);
+  const shootById = useMemo(
+    () => new Map(availableShoots.map(shoot => [shoot.id, shoot])),
+    [availableShoots]
+  );
   const initialWallet = useMemo(() => {
     if (defaultWallet && customWallets?.some(w => w.id === defaultWallet)) return defaultWallet;
     return customWallets?.[0]?.id || "main";
   }, [defaultWallet, customWallets]);
 
   const [isAdding, setIsAdding] = useState(false);
-  const [newReceivable, setNewReceivable] = useState<NewReceivableForm>({ name: "", amount: "", category: "Shoot", frequency: "By Date", biMonthlyDays: [15, 30], monthlyDay: 15, date: "", wallet: initialWallet });
+  const [newReceivable, setNewReceivable] = useState<NewReceivableForm>({ name: "", amount: "", category: "Shoot", frequency: "By Date", biMonthlyDays: [15, 30], monthlyDay: 15, date: "", wallet: initialWallet, linkedShootId: "" });
   const [selectedFilter, setSelectedFilter] = useState<"All" | ReceivableCategory>("All");
   const [hideSettled, setHideSettled] = useState(false);
   const [payPeriod, setPayPeriod] = useState<"all" | "firstHalf" | "secondHalf">("all");
@@ -99,9 +105,10 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
     onAddReceivable({
       name: newReceivable.name, amount: monthlyAmount, amountUnspecified: amountUnspecified || undefined, category: newReceivable.category, frequency: newReceivable.frequency,
       biMonthlyDays: newReceivable.frequency === "Bi-monthly" ? newReceivable.biMonthlyDays : undefined, monthlyDay: newReceivable.frequency === "Monthly" ? newReceivable.monthlyDay : undefined,
-      date: newReceivable.frequency === "By Date" ? newReceivable.date : undefined, wallet: newReceivable.wallet
+      date: newReceivable.frequency === "By Date" ? newReceivable.date : undefined, wallet: newReceivable.wallet,
+      ...(newReceivable.linkedShootId ? { linkedShootId: newReceivable.linkedShootId } : {})
     });
-    setNewReceivable({ name: "", amount: "", category: "Shoot", frequency: "By Date", biMonthlyDays: [15, 30], monthlyDay: 15, date: "", wallet: initialWallet });
+    setNewReceivable({ name: "", amount: "", category: "Shoot", frequency: "By Date", biMonthlyDays: [15, 30], monthlyDay: 15, date: "", wallet: initialWallet, linkedShootId: "" });
     setIsAdding(false);
   };
 
@@ -279,6 +286,8 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
               key={rec.id}
               rec={rec}
               walletLabel={rec.wallet ? allWallets.find(w => w.id === rec.wallet)?.label : undefined}
+              linkedShoot={rec.linkedShootId ? shootById.get(rec.linkedShootId) : undefined}
+              onJumpToGig={onJumpToGig}
               customPayAmount={customPayAmount}
               markFinalOnAdd={markFinalOnAdd}
               paydayChoice={payPopoverId === rec.id ? renderPaydayChoice(rec) : null}
@@ -316,6 +325,8 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
                 key={rec.id}
                 rec={rec}
                 walletLabel={rec.wallet ? allWallets.find(w => w.id === rec.wallet)?.label : undefined}
+                linkedShoot={rec.linkedShootId ? shootById.get(rec.linkedShootId) : undefined}
+                onJumpToGig={onJumpToGig}
                 customPayAmount={customPayAmount}
                 markFinalOnAdd={markFinalOnAdd}
                 paydayChoice={payPopoverId === rec.id ? renderPaydayChoice(rec) : null}
@@ -362,6 +373,7 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
       editForm={editForm}
       categoriesList={categoriesList}
       allWallets={allWallets}
+      availableShoots={availableShoots}
       onChange={setEditForm}
       onCancel={handleCancelEdit}
       onDelete={onDeleteReceivable}
@@ -376,6 +388,7 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
           newReceivable={newReceivable}
           categoriesList={categoriesList}
           allWallets={allWallets}
+          availableShoots={availableShoots}
           onChange={setNewReceivable}
           onClose={() => setIsAdding(false)}
           onSubmit={handleAddSubmit}

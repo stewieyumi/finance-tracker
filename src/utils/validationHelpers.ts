@@ -113,7 +113,8 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     Object.values(data.logs).every(isRecord) &&
     data.library.bills.every(bill => isIdentifiedRecord(bill) && isMoney(bill.amount)) &&
     data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount) &&
-      (receivable.endMonth === undefined || receivable.endMonth === "" || isInflowMonth(receivable.endMonth))) &&
+      (receivable.endMonth === undefined || receivable.endMonth === "" || isInflowMonth(receivable.endMonth)) &&
+      (receivable.linkedShootId === undefined || typeof receivable.linkedShootId === "string")) &&
     data.library.shoots.every(isIdentifiedRecord) &&
     (data.library.expenses === undefined || (Array.isArray(data.library.expenses) &&
       data.library.expenses.every(expense => isIdentifiedRecord(expense) && isMoney(expense.amount)))) &&

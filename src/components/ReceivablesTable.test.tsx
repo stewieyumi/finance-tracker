@@ -427,4 +427,31 @@ describe("final-pay partial mark-done controls", () => {
     renderReceivablesTable([createReceivable()]);
     expect(screen.getByRole("button", { name: "Export inflows to calendar" })).toBeInTheDocument();
   });
+
+  it("displays a linked gig badge on inflow rows and jumps to gigs when clicked", () => {
+    const onJumpToGig = vi.fn();
+    const rec = createReceivable({
+      id: "rec-linked",
+      name: "Acme Shoot Payment",
+      linkedShootId: "shoot-acme",
+    });
+    renderReceivablesTable([rec], {
+      availableShoots: [
+        {
+          id: "shoot-acme",
+          title: "Acme Commercial Shoot",
+          date: "2026-09-18",
+          category: "Commercial",
+          status: "Confirmed",
+          completed: true,
+        },
+      ],
+      onJumpToGig,
+    });
+
+    const desktopRow = screen.getByTestId("receivable-desktop-row-rec-linked");
+    const badge = within(desktopRow).getByRole("button", { name: /Acme Commercial Shoot/i });
+    fireEvent.click(badge);
+    expect(onJumpToGig).toHaveBeenCalledTimes(1);
+  });
 });
