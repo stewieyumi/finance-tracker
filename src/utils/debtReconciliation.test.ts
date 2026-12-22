@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Bill, BillSettlement, UnifiedFinanceData } from "../types/finance";
-import { reconcileDebt } from "./debtReconciliation";
+import { readDebtPeriodBreakdown, reconcileDebt } from "./debtReconciliation";
 
 const now = new Date("2026-11-15T12:00:00Z");
 const loan: Bill = { id: "loan", name: "Phone", amount: 100, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "March 2026", wallet: "main" };
@@ -279,4 +279,67 @@ it.each([
   expect(result.loans[0].estimateNotes[0]).toMatch(/^Payment record for January 2026 · ₱100\.00 · recorded date:/);
   expect(result.loans[0].estimateNotes[0]).toContain("not counted as paid in this report");
   expect(d).toEqual(before);
+});
+
+it("computes Month, Year, and Overall debt slices including upcoming future-year loans", () => {
+  const activeLoan: Bill = {
+    id: "loan-active",
+    name: "Laptop",
+    amount: 1000,
+    dueDay: "15",
+    type: "Loan / Installment",
+    startMonth: "November 2026",
+    endMonth: "January 2027",
+    wallet: "main",
+  };
+  const upcomingLoan: Bill = {
+    id: "loan-upcoming",
+    name: "Camera",
+    amount: 2000,
+    dueDay: "20",
+    type: "Loan / Installment",
+    startMonth: "January 2027",
+    endMonth: "March 2027",
+    wallet: "main",
+  };
+  const d: UnifiedFinanceData = {
+    wallets: { main: 10000 },
+    settings: { customWallets: [{ id: "main", label: "Main" }] },
+    library: { bills: [activeLoan, upcomingLoan], shoots: [], receivables: [] },
+    logs: {
+      "November 2026": {
+        billsPaid: ["loan-active"],
+        billSettlements: {
+          "loan-active": [
+            {
+              id: "p1",
+              paidAt: "2026-11-10T10:00:00Z",
+              amount: 1000,
+              wallet: "main",
+              walletDebit: 1000,
+              historyComplete: true,
+              statusHistory: [{ paid: true, at: "2026-11-10T10:00:00Z" }],
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  const view2026 = readDebtPeriodBreakdown(d, "November 2026", 2026, now);
+  expect(view2026.month.scheduled).toBe(1000);
+  expect(view2026.month.paid).toBe(1000);
+  expect(view2026.month.remaining).toBe(0);
+  expect(view2026.year.availableYears).toEqual([2026, 2027]);
+  expect(view2026.year.scheduled).toBe(2000); // Nov + Dec 2026
+  expect(view2026.year.paid).toBe(1000);
+  expect(view2026.year.remaining).toBe(1000);
+  expect(view2026.overall.activeRemaining).toBe(2000); // Dec 2026 + Jan 2027
+  expect(view2026.overall.upcomingRemaining).toBe(6000); // Jan-Mar 2027
+  expect(view2026.overall.combinedRemaining).toBe(8000);
+
+  const view2027 = readDebtPeriodBreakdown(d, "November 2026", 2027, now);
+  expect(view2027.year.scheduled).toBe(7000); // Laptop Jan 2027 (1000) + Camera Jan-Mar 2027 (6000)
+  expect(view2027.year.remaining).toBe(7000);
+  expect(view2027.year.items.map(i => i.name)).toEqual(["Camera", "Laptop"]);
 });

@@ -1,7 +1,7 @@
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { GuideButton } from "./ContextGuideControls";
 import React, { useState, useMemo, useEffect } from "react";
-import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target, Plus, Pin } from "lucide-react";
+import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target, Plus, Pin, PieChart } from "lucide-react";
 import { parseMonthKey } from "../utils/dateHelpers";
 import { SavingsGoal, UnifiedFinanceData } from "../types/finance";
 import {
@@ -9,10 +9,12 @@ import {
   calculateSafeToSpend,
   calculateMonthlyDepositNeeded
 } from "../utils/financialAnalytics";
-import { reconcileDebt } from "../utils/debtReconciliation";
+import { readDebtPeriodBreakdown, reconcileDebt } from "../utils/debtReconciliation";
+import { readBudgetSpending } from "../utils/budgeting";
 import { normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { formatPHP } from "../utils/currency";
 import { Modal } from "./ui/Modal";
+import { CategorySpendingBreakdown } from "./CategorySpendingBreakdown";
 
 const debtColors = ["bg-rose-500", "bg-amber-500", "bg-cyan-500", "bg-violet-500", "bg-emerald-500"];
 
@@ -49,8 +51,15 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   totalUnpaidCommitments
 }) => {
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab);
+  const [debtScope, setDebtScope] = useState<"month" | "year" | "overall">("overall");
+  const selectedYearNum = parseMonthKey(selectedMonth).getFullYear();
+  const [selectedDebtYear, setSelectedDebtYear] = useState<number>(selectedYearNum);
   const savedGoalMonths = normalizeGoalMonths(globalData.settings?.goalMonths);
   const [goalMonths, setGoalMonths] = useState(savedGoalMonths);
+
+  useEffect(() => {
+    setSelectedDebtYear(selectedYearNum);
+  }, [selectedYearNum]);
 
   useEffect(() => {
     setGoalMonths(savedGoalMonths);
@@ -71,6 +80,10 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   const monthlyDepositNeeded = calculateMonthlyDepositNeeded(targetFund, goalBalance, goalMonths);
 
   const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
+  const debtPeriods = useMemo(
+    () => readDebtPeriodBreakdown(globalData, selectedMonth, selectedDebtYear, undefined, debt),
+    [globalData, selectedMonth, selectedDebtYear, debt]
+  );
   const debtLoans = debt.activeLoans;
   // Keep the breakdown's balance order; only the runway list uses installments left.
   const runwayLoans = [...debtLoans].sort((a, b) => {
@@ -82,6 +95,18 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   const sparklineData = useMemo(
     () => calculateCashflowMomentum(globalData, selectedMonth),
     [globalData, selectedMonth]
+  );
+
+  const monthSpending = useMemo(
+    () => readBudgetSpending(globalData, selectedMonth),
+    [globalData, selectedMonth]
+  );
+  const monthSpendingCategories = useMemo(
+    () =>
+      Object.entries(monthSpending.byCategory)
+        .filter(([, amount]) => amount > 0)
+        .map(([category, amount]) => ({ category, amount })),
+    [monthSpending.byCategory]
   );
 
   if (!isOpen) return null;
@@ -185,135 +210,412 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
         )}
 
         {activeTab === "cashflow" && (
-          <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-secondary flex items-center gap-1.5">
-                <TrendingUp size={13} className="text-emerald-400" />
-                6-Month Cashflow Momentum (Inflow vs. Commitments)
-              </span>
-            </div>
+          <div className="space-y-3">
+            <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-secondary flex items-center gap-1.5">
+                  <TrendingUp size={13} className="text-emerald-400" />
+                  6-Month Cashflow Momentum (Inflow vs. Commitments)
+                </span>
+              </div>
 
-            {globalData.library.receivables.some(r => r.frequency === "No Specific Date") && <p className="text-xs text-muted">No-date inflows are excluded from dated projections. Their unpaid balances remain in Pending Inflows.</p>}
-            <div className="grid grid-cols-6 gap-1.5 pt-2 items-end h-28">
-              {sparklineData.map((d, i) => {
-                const maxVal = Math.max(...sparklineData.map(x => Math.max(x.inflow, x.bills)), 60000);
-                const inflowHeight = Math.max(12, (d.inflow / maxVal) * 100);
-                const billsHeight = Math.max(12, (d.bills / maxVal) * 100);
+              {globalData.library.receivables.some(r => r.frequency === "No Specific Date") && <p className="text-xs text-muted">No-date inflows are excluded from dated projections. Their unpaid balances remain in Pending Inflows.</p>}
+              <div className="grid grid-cols-6 gap-1.5 pt-2 items-end h-28">
+                {sparklineData.map((d, i) => {
+                  const maxVal = Math.max(...sparklineData.map(x => Math.max(x.inflow, x.bills)), 60000);
+                  const inflowHeight = Math.max(12, (d.inflow / maxVal) * 100);
+                  const billsHeight = Math.max(12, (d.bills / maxVal) * 100);
 
-                return (
-                  <div key={i} className={`flex flex-col items-center gap-1.5 h-full justify-end p-1 rounded-xl transition ${d.isCurrent ? "bg-inverse/[0.08] border border-inverse/[0.12]" : ""}`}>
-                    <div className="w-full flex items-end justify-center gap-1 h-16">
-                      <div
-                        className="w-2.5 bg-emerald-500/80 rounded-t-sm shadow-[0_0_8px_rgba(16,185,129,0.3)] transition-all"
-                        style={{ height: `${inflowHeight}%` }}
-                        title={`Inflow: ${formatPHP(d.inflow, { decimals: 0 })}`}
-                      />
-                      <div
-                        className="w-2.5 bg-rose-500/80 rounded-t-sm shadow-[0_0_8px_rgba(244,63,94,0.3)] transition-all"
-                        style={{ height: `${billsHeight}%` }}
-                        title={`Commitments: ${formatPHP(d.bills, { decimals: 0 })}`}
-                      />
+                  return (
+                    <div key={i} className={`flex flex-col items-center gap-1.5 h-full justify-end p-1 rounded-xl transition ${d.isCurrent ? "bg-inverse/[0.08] border border-inverse/[0.12]" : ""}`}>
+                      <div className="w-full flex items-end justify-center gap-1 h-16">
+                        <div
+                          className="w-2.5 bg-emerald-500/80 rounded-t-sm shadow-[0_0_8px_rgba(16,185,129,0.3)] transition-all"
+                          style={{ height: `${inflowHeight}%` }}
+                          title={`Inflow: ${formatPHP(d.inflow, { decimals: 0 })}`}
+                        />
+                        <div
+                          className="w-2.5 bg-rose-500/80 rounded-t-sm shadow-[0_0_8px_rgba(244,63,94,0.3)] transition-all"
+                          style={{ height: `${billsHeight}%` }}
+                          title={`Commitments: ${formatPHP(d.bills, { decimals: 0 })}`}
+                        />
+                      </div>
+                      <span className={`text-[10px] font-mono ${d.isCurrent ? "text-strong font-bold" : "text-faint"}`}>
+                        {d.month}
+                      </span>
                     </div>
-                    <span className={`text-[10px] font-mono ${d.isCurrent ? "text-strong font-bold" : "text-faint"}`}>
-                      {d.month}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
+
+            <section aria-label={`Spending by category in ${selectedMonth}`} className="bg-surface-sunken border border-subtle rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-secondary flex items-center gap-1.5">
+                  <PieChart size={13} className="text-blue-400" aria-hidden="true" />
+                  Spending by Category ({selectedMonth})
+                </span>
+                <span className="privacy-blur font-mono font-bold text-strong">
+                  {formatPHP(monthSpending.spent)}
+                </span>
+              </div>
+              {monthSpendingCategories.length > 0 ? (
+                <>
+                  <CategorySpendingBreakdown
+                    items={monthSpendingCategories}
+                    total={monthSpending.spent}
+                    ariaLabel={`Category breakdown for ${selectedMonth}`}
+                  />
+                  <p className="text-[11px] text-muted">
+                    Includes dated expenses, paid commitments by payment date, and transfer fees. Internal wallet transfers are excluded.
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-muted">
+                  No dated spending recorded in {selectedMonth} yet.
+                </p>
+              )}
+              {monthSpending.excluded > 0 && (
+                <p className="text-[11px] text-warning">
+                  {monthSpending.excluded} record{monthSpending.excluded === 1 ? "" : "s"} need review and were excluded from this breakdown.
+                </p>
+              )}
+            </section>
           </div>
         )}
 
         {activeTab === "debt" && (
           <div className="space-y-2.5">
-            <section aria-label="Debt overview" className="debt-summary-card min-w-0 overflow-hidden rounded-3xl border border-subtle p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-2 font-semibold text-primary"><CreditCard size={15} aria-hidden="true" /> Your installment debt</span>
-                <span className="text-muted">{debtLoans.length} active · {debt.completedLoans.length} completed</span>
-              </div>
-              <dl className="mt-5">
-                <dt className="text-xs text-muted">Remaining scheduled payments</dt>
-                <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">{debt.isComplete ? formatPHP(debt.remainingScheduled) : "Review needed"}</dd>
-              </dl>
-              <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
-                <div className="min-w-0"><dt className="text-muted">Scheduled in {selectedMonth}</dt><dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">{debt.monthlyScheduled === null ? "Review needed" : formatPHP(debt.monthlyScheduled)}</dd></div>
-                <div className="min-w-0"><dt className="text-muted">Last planned payment</dt><dd className="mt-1 break-words text-sm font-semibold text-primary">{debt.scheduledFinish ?? (debt.finishStatus === "past-due" ? "Overdue schedule" : debt.finishStatus === "review" ? "Review needed" : "No payments left")}</dd></div>
-              </dl>
-            </section>
-            <p className="text-xs leading-relaxed text-muted">
-              Monthly scheduled amounts include payments already settled. The last planned payment includes upcoming plans and assumes the saved schedule is met; it is not a lender payoff quote.
-              {debt.finishStatus === "past-due" && " An ended plan still has unpaid installments. Review its payments before estimating a finish date."}
-              {debt.approximate && " Includes legacy timing estimates."}
-              {!debt.isComplete && " Some schedules or payment history need review."}
-            </p>
-            {debt.upcomingLoans.length > 0 && <p className="rounded-xl bg-surface-sunken p-3 text-xs text-muted">{debt.upcomingLoans.length} upcoming {debt.upcomingLoans.length === 1 ? "plan" : "plans"} · <span className="privacy-blur font-mono">{debt.upcomingScheduled === null ? "Review needed" : formatPHP(debt.upcomingScheduled)}</span> scheduled separately from active debt.</p>}
-            {debt.isComplete && debt.remainingScheduled > 0 && (
-              <section aria-label="Active debt breakdown" className="rounded-2xl border border-subtle p-4">
-                <h4 className="text-xs font-semibold text-primary">Debt breakdown</h4>
-                <div aria-hidden="true" className="mt-3 flex h-2 overflow-hidden rounded-full bg-fill">
-                  {debtLoans.map((loan, index) => <span key={loan.id} className={debtColors[index % debtColors.length]} style={{ width: `${(loan.remainingScheduled ?? 0) / debt.remainingScheduled * 100}%` }} />)}
-                </div>
-                <ul className="mt-3 grid min-w-0 gap-2 text-xs sm:grid-cols-2">
-                  {debtLoans.map((loan, index) => <li key={loan.id} className="flex min-w-0 items-start gap-2"><span aria-hidden="true" className={`mt-1 h-2 w-2 shrink-0 rounded-full ${debtColors[index % debtColors.length]}`} /><span className="privacy-blur min-w-0 break-words text-secondary">{loan.name}</span><span className="ml-auto shrink-0 font-mono text-muted">{((loan.remainingScheduled ?? 0) / debt.remainingScheduled * 100).toFixed(1)}%</span></li>)}
-                </ul>
-              </section>
-            )}
-            <p className="text-xs text-muted">{debt.isComplete ? "Recorded paid" : "Known paid"}: <span className="privacy-blur font-mono text-primary">{formatPHP(debt.totalPaid)}</span>{debt.approximate ? " · Includes estimates" : ""}</p>
-            {onOpenTransactionHistory && <button type="button" onClick={onOpenTransactionHistory} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">View payment history</button>}
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-secondary flex items-center gap-1.5">
-                <CreditCard size={13} className="text-violet-accent" />
-                Active Debt Freedom Runway
-              </span>
-              <span className="text-[10px] text-faint font-mono">
-                {debt.isComplete ? `${debtLoans.length} Active ${debtLoans.length === 1 ? "Installment" : "Installments"}` : "Review loan history"}
-              </span>
+            <div role="group" aria-label="Debt timeframe" className="grid grid-cols-3 gap-1 rounded-xl bg-fill p-1">
+              {([
+                { id: "month", label: "Month" },
+                { id: "year", label: "Year" },
+                { id: "overall", label: "Overall" },
+              ] as const).map(scope => (
+                <button
+                  key={scope.id}
+                  type="button"
+                  aria-pressed={debtScope === scope.id}
+                  onClick={() => setDebtScope(scope.id)}
+                  className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition ${
+                    debtScope === scope.id
+                      ? "bg-surface-elevated text-strong shadow-sm"
+                      : "text-muted hover:text-primary"
+                  }`}
+                >
+                  {scope.label}
+                </button>
+              ))}
             </div>
 
-            {debtLoans.length > 0 && <p className="text-xs text-muted">Fewest installments left first. Plans needing review appear last.</p>}
-
-            {debtLoans.length === 0 ? (
-              <div className="bg-surface-sunken border border-subtle rounded-xl p-4 text-center text-xs text-faint">
-                {debt.isComplete ? "No active loans or installments for this period." : "Debt history needs review before confirming the balance."}
-              </div>
-            ) : (
-              <ol aria-label="Active installment plans" className="space-y-2">
-                {runwayLoans.map(loan => (
-                  <li key={loan.id} className="bg-surface-sunken border border-subtle rounded-xl p-3 space-y-2">
-                    <div className="flex flex-wrap justify-between items-start gap-3 text-xs">
-                      <div className="min-w-0 flex-1 break-words">
-                        <span className="privacy-blur font-semibold text-strong">{loan.name}{loan.archived && " · Archived"}</span>
-                        <span className="text-[10px] text-faint block font-mono">
-                          {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatPHP(loan.monthlyAmount)}/mo`} • Ends {loan.endMonth}
-                        </span>
-                      </div>
-                      <div className="text-right font-mono">
-                        <span className="text-xs text-violet-accent font-semibold">
-                          {loan.status === "incomplete" ? "History needs review" : `Month ${loan.paidInstallments} of ${loan.totalMonths}`}
-                        </span>
-                        <span className="text-[10px] text-faint block">
-                          {loan.remainingScheduled === null ? "Review needed" : `${formatPHP(loan.remainingScheduled)} left`}
-                        </span>
-                      </div>
+            {debtScope === "month" && (
+              <>
+                <section aria-label={`Debt for ${selectedMonth}`} className="debt-summary-card min-w-0 overflow-hidden rounded-3xl border border-subtle p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 font-semibold text-primary"><CreditCard size={15} aria-hidden="true" /> {selectedMonth} installments</span>
+                    <span className="text-muted">{debtPeriods.month.items.length} {debtPeriods.month.items.length === 1 ? "plan" : "plans"} due</span>
+                  </div>
+                  <dl className="mt-5">
+                    <dt className="text-xs text-muted">Scheduled in {selectedMonth}</dt>
+                    <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">
+                      {debtPeriods.month.scheduled === null ? "Review needed" : formatPHP(debtPeriods.month.scheduled)}
+                    </dd>
+                  </dl>
+                  <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
+                    <div className="min-w-0">
+                      <dt className="text-muted">Paid for {selectedMonth}</dt>
+                      <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-positive">
+                        {formatPHP(debtPeriods.month.paid)}
+                      </dd>
                     </div>
-
-                    <div className="w-full bg-inverse/[0.05] rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 transition-all duration-500"
-                        style={{ width: `${loan.progressPercent}%` }}
-                      />
+                    <div className="min-w-0">
+                      <dt className="text-muted">Remaining in {selectedMonth}</dt>
+                      <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">
+                        {debtPeriods.month.remaining === null ? "Review needed" : formatPHP(debtPeriods.month.remaining)}
+                      </dd>
                     </div>
-                  </li>
-                ))}
-              </ol>
+                  </dl>
+                </section>
+
+                {debtPeriods.month.items.length === 0 ? (
+                  <div className="bg-surface-sunken border border-subtle rounded-xl p-4 text-center text-xs text-faint">
+                    {debt.isComplete
+                      ? `No loan installments scheduled in ${selectedMonth}. Check Year or Overall to see upcoming plans.`
+                      : "Debt history needs review before confirming monthly installments."}
+                  </div>
+                ) : (
+                  <ol aria-label={`${selectedMonth} installment plans`} className="space-y-2">
+                    {debtPeriods.month.items.map(item => (
+                      <li key={item.id} className="bg-surface-sunken border border-subtle rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 flex-1 break-words">
+                          <span className="privacy-blur font-semibold text-strong">{item.name}{item.archived && " · Archived"}</span>
+                          <span className="text-[10px] text-faint block font-mono">
+                            Due Day {item.dueDay} · {item.startMonth} – {item.endMonth}
+                          </span>
+                        </div>
+                        <div className="text-right font-mono shrink-0">
+                          <span className="privacy-blur block font-semibold text-strong">
+                            {item.amount === null ? "Review needed" : formatPHP(item.amount)}
+                          </span>
+                          <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.paid ? "bg-emerald-500/15 text-emerald-500" : item.isUpcoming ? "bg-blue-500/15 text-blue-400" : "bg-amber-500/15 text-amber-500"}`}>
+                            {item.paid ? "Paid" : item.isUpcoming ? "Upcoming" : "Pending"}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </>
             )}
-            {debt.completedLoans.length > 0 && (
-              <details className="rounded-xl bg-surface-sunken p-3 text-xs">
-                <summary className="cursor-pointer text-secondary">Completed loans ({debt.completedLoans.length})</summary>
-                <ul className="mt-2 space-y-2 text-muted">
-                  {debt.completedLoans.map(loan => <li key={loan.id} className="flex flex-wrap justify-between gap-2"><span>{loan.name}{loan.archived && " · Archived"}</span><span className="font-mono">{formatPHP(loan.totalPaid)} recorded paid</span></li>)}
-                </ul>
-              </details>
+
+            {debtScope === "year" && (
+              <>
+                {debtPeriods.year.availableYears.length > 1 && (
+                  <div role="group" aria-label="Debt year" className="flex flex-wrap gap-1.5">
+                    {debtPeriods.year.availableYears.map(yr => (
+                      <button
+                        key={yr}
+                        type="button"
+                        aria-pressed={debtPeriods.year.year === yr}
+                        onClick={() => setSelectedDebtYear(yr)}
+                        className={`min-h-8 rounded-lg border px-3 text-xs font-mono font-semibold transition ${
+                          debtPeriods.year.year === yr
+                            ? "border-blue-500 bg-blue-600/15 text-strong"
+                            : "border-subtle bg-surface-sunken text-muted hover:text-primary"
+                        }`}
+                      >
+                        {yr}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <section aria-label={`Debt for ${debtPeriods.year.year}`} className="debt-summary-card min-w-0 overflow-hidden rounded-3xl border border-subtle p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 font-semibold text-primary"><CreditCard size={15} aria-hidden="true" /> {debtPeriods.year.year} installment schedule</span>
+                    <span className="text-muted">{debtPeriods.year.items.length} {debtPeriods.year.items.length === 1 ? "plan" : "plans"}</span>
+                  </div>
+                  <dl className="mt-5">
+                    <dt className="text-xs text-muted">Total scheduled in {debtPeriods.year.year}</dt>
+                    <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">
+                      {debtPeriods.year.scheduled === null ? "Review needed" : formatPHP(debtPeriods.year.scheduled)}
+                    </dd>
+                  </dl>
+                  <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
+                    <div className="min-w-0">
+                      <dt className="text-muted">Paid in {debtPeriods.year.year}</dt>
+                      <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-positive">
+                        {formatPHP(debtPeriods.year.paid)}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-muted">Remaining in {debtPeriods.year.year}</dt>
+                      <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">
+                        {debtPeriods.year.remaining === null ? "Review needed" : formatPHP(debtPeriods.year.remaining)}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+
+                {debtPeriods.year.items.length === 0 ? (
+                  <div className="bg-surface-sunken border border-subtle rounded-xl p-4 text-center text-xs text-faint">
+                    {debt.isComplete
+                      ? `No loan installments scheduled in ${debtPeriods.year.year}.`
+                      : "Debt history needs review before confirming yearly totals."}
+                  </div>
+                ) : (
+                  <ol aria-label={`${debtPeriods.year.year} installment plans`} className="space-y-2">
+                    {debtPeriods.year.items.map(item => {
+                      const pct = item.installmentsInYear > 0 ? Math.min(100, (item.paidInYear / item.installmentsInYear) * 100) : 0;
+                      return (
+                        <li key={item.id} className="bg-surface-sunken border border-subtle rounded-xl p-3 space-y-2">
+                          <div className="flex flex-wrap justify-between items-start gap-2 text-xs">
+                            <div className="min-w-0 flex-1 break-words">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="privacy-blur font-semibold text-strong">{item.name}{item.archived && " · Archived"}</span>
+                                {item.isUpcoming && (
+                                  <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold text-blue-400">
+                                    Starts {item.startMonth}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-faint block font-mono">
+                                {item.monthlyAmount === null ? "Amount needs review" : `${formatPHP(item.monthlyAmount)}/mo`} · {item.installmentsInYear} {item.installmentsInYear === 1 ? "month" : "months"} in {debtPeriods.year.year}
+                              </span>
+                            </div>
+                            <div className="text-right font-mono shrink-0">
+                              <span className="text-xs text-violet-accent font-semibold">
+                                {item.paidInYear} of {item.installmentsInYear} paid
+                              </span>
+                              <span className="privacy-blur text-[10px] text-faint block">
+                                {item.remainingInYear === null ? "Review needed" : `${formatPHP(item.remainingInYear)} left`}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="w-full bg-inverse/[0.05] rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 transition-all duration-500"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </>
+            )}
+
+            {debtScope === "overall" && (
+              <>
+                <section aria-label="Debt overview" className="debt-summary-card min-w-0 overflow-hidden rounded-3xl border border-subtle p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 font-semibold text-primary"><CreditCard size={15} aria-hidden="true" /> Your installment debt</span>
+                    <span className="text-muted">
+                      {debtLoans.length} active
+                      {debt.upcomingLoans.length > 0 ? ` · ${debt.upcomingLoans.length} upcoming` : ""}
+                      {" · "}{debt.completedLoans.length} completed
+                    </span>
+                  </div>
+                  <dl className="mt-5">
+                    <dt className="text-xs text-muted">Remaining scheduled payments</dt>
+                    <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">{debt.isComplete ? formatPHP(debt.remainingScheduled) : "Review needed"}</dd>
+                  </dl>
+                  <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
+                    <div className="min-w-0"><dt className="text-muted">Scheduled in {selectedMonth}</dt><dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">{debt.monthlyScheduled === null ? "Review needed" : formatPHP(debt.monthlyScheduled)}</dd></div>
+                    <div className="min-w-0"><dt className="text-muted">Last planned payment</dt><dd className="mt-1 break-words text-sm font-semibold text-primary">{debt.scheduledFinish ?? (debt.finishStatus === "past-due" ? "Overdue schedule" : debt.finishStatus === "review" ? "Review needed" : "No payments left")}</dd></div>
+                  </dl>
+                </section>
+                <p className="text-xs leading-relaxed text-muted">
+                  Monthly scheduled amounts include payments already settled. The last planned payment includes upcoming plans and assumes the saved schedule is met; it is not a lender payoff quote.
+                  {debt.finishStatus === "past-due" && " An ended plan still has unpaid installments. Review its payments before estimating a finish date."}
+                  {debt.approximate && " Includes legacy timing estimates."}
+                  {!debt.isComplete && " Some schedules or payment history need review."}
+                </p>
+                {debt.upcomingLoans.length > 0 && (
+                  <div className="rounded-xl bg-surface-sunken p-3 text-xs text-muted space-y-1">
+                    <p>
+                      {debt.upcomingLoans.length} upcoming {debt.upcomingLoans.length === 1 ? "plan" : "plans"} ·{" "}
+                      <span className="privacy-blur font-mono text-primary font-semibold">
+                        {debt.upcomingScheduled === null ? "Review needed" : formatPHP(debt.upcomingScheduled)}
+                      </span>{" "}
+                      scheduled separately from active debt.
+                    </p>
+                    {debtPeriods.overall.combinedRemaining !== null && debt.remainingScheduled > 0 && (
+                      <p className="text-[11px] text-faint">
+                        Combined overall (Active + Upcoming):{" "}
+                        <span className="privacy-blur font-mono font-semibold text-strong">
+                          {formatPHP(debtPeriods.overall.combinedRemaining)}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+                {debt.isComplete && debt.remainingScheduled > 0 && (
+                  <section aria-label="Active debt breakdown" className="rounded-2xl border border-subtle p-4">
+                    <h4 className="text-xs font-semibold text-primary">Debt breakdown</h4>
+                    <div aria-hidden="true" className="mt-3 flex h-2 overflow-hidden rounded-full bg-fill">
+                      {debtLoans.map((loan, index) => <span key={loan.id} className={debtColors[index % debtColors.length]} style={{ width: `${(loan.remainingScheduled ?? 0) / debt.remainingScheduled * 100}%` }} />)}
+                    </div>
+                    <ul className="mt-3 grid min-w-0 gap-2 text-xs sm:grid-cols-2">
+                      {debtLoans.map((loan, index) => <li key={loan.id} className="flex min-w-0 items-start gap-2"><span aria-hidden="true" className={`mt-1 h-2 w-2 shrink-0 rounded-full ${debtColors[index % debtColors.length]}`} /><span className="privacy-blur min-w-0 break-words text-secondary">{loan.name}</span><span className="ml-auto shrink-0 font-mono text-muted">{((loan.remainingScheduled ?? 0) / debt.remainingScheduled * 100).toFixed(1)}%</span></li>)}
+                    </ul>
+                  </section>
+                )}
+                <p className="text-xs text-muted">{debt.isComplete ? "Recorded paid" : "Known paid"}: <span className="privacy-blur font-mono text-primary">{formatPHP(debt.totalPaid)}</span>{debt.approximate ? " · Includes estimates" : ""}</p>
+                {onOpenTransactionHistory && <button type="button" onClick={onOpenTransactionHistory} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">View payment history</button>}
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                    <CreditCard size={13} className="text-violet-accent" />
+                    Active Debt Freedom Runway
+                  </span>
+                  <span className="text-[10px] text-faint font-mono">
+                    {debt.isComplete ? `${debtLoans.length} Active ${debtLoans.length === 1 ? "Installment" : "Installments"}` : "Review loan history"}
+                  </span>
+                </div>
+
+                {debtLoans.length > 0 && <p className="text-xs text-muted">Fewest installments left first. Plans needing review appear last.</p>}
+
+                {debtLoans.length === 0 ? (
+                  <div className="bg-surface-sunken border border-subtle rounded-xl p-4 text-center text-xs text-faint">
+                    {debt.isComplete ? "No active loans or installments for this period." : "Debt history needs review before confirming the balance."}
+                  </div>
+                ) : (
+                  <ol aria-label="Active installment plans" className="space-y-2">
+                    {runwayLoans.map(loan => (
+                      <li key={loan.id} className="bg-surface-sunken border border-subtle rounded-xl p-3 space-y-2">
+                        <div className="flex flex-wrap justify-between items-start gap-3 text-xs">
+                          <div className="min-w-0 flex-1 break-words">
+                            <span className="privacy-blur font-semibold text-strong">{loan.name}{loan.archived && " · Archived"}</span>
+                            <span className="text-[10px] text-faint block font-mono">
+                              {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatPHP(loan.monthlyAmount)}/mo`} • Ends {loan.endMonth}
+                            </span>
+                          </div>
+                          <div className="text-right font-mono">
+                            <span className="text-xs text-violet-accent font-semibold">
+                              {loan.status === "incomplete" ? "History needs review" : `Month ${loan.paidInstallments} of ${loan.totalMonths}`}
+                            </span>
+                            <span className="text-[10px] text-faint block">
+                              {loan.remainingScheduled === null ? "Review needed" : `${formatPHP(loan.remainingScheduled)} left`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="w-full bg-inverse/[0.05] rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 transition-all duration-500"
+                            style={{ width: `${loan.progressPercent}%` }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+
+                {debt.upcomingLoans.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-blue-400">
+                        Upcoming Installment Plans
+                      </span>
+                      <span className="text-[10px] text-faint font-mono">
+                        {debt.upcomingLoans.length} {debt.upcomingLoans.length === 1 ? "Upcoming" : "Upcoming"}
+                      </span>
+                    </div>
+                    <ol aria-label="Upcoming installment plans" className="space-y-2">
+                      {debt.upcomingLoans.map(loan => (
+                        <li key={loan.id} className="bg-surface-sunken border border-blue-500/25 rounded-xl p-3 space-y-1.5">
+                          <div className="flex flex-wrap justify-between items-start gap-3 text-xs">
+                            <div className="min-w-0 flex-1 break-words">
+                              <span className="privacy-blur font-semibold text-strong">{loan.name}{loan.archived && " · Archived"}</span>
+                              <span className="text-[10px] text-faint block font-mono">
+                                {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatPHP(loan.monthlyAmount)}/mo`} • Starts {loan.startMonth} • Ends {loan.endMonth}
+                              </span>
+                            </div>
+                            <div className="text-right font-mono shrink-0">
+                              <span className="text-xs text-blue-400 font-semibold">
+                                {loan.totalMonths} {loan.totalMonths === 1 ? "month" : "months"}
+                              </span>
+                              <span className="privacy-blur text-[10px] text-faint block">
+                                {loan.remainingScheduled === null ? "Review needed" : `${formatPHP(loan.remainingScheduled)} scheduled`}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {debt.completedLoans.length > 0 && (
+                  <details className="rounded-xl bg-surface-sunken p-3 text-xs">
+                    <summary className="cursor-pointer text-secondary">Completed loans ({debt.completedLoans.length})</summary>
+                    <ul className="mt-2 space-y-2 text-muted">
+                      {debt.completedLoans.map(loan => <li key={loan.id} className="flex flex-wrap justify-between gap-2"><span>{loan.name}{loan.archived && " · Archived"}</span><span className="font-mono">{formatPHP(loan.totalPaid)} recorded paid</span></li>)}
+                    </ul>
+                  </details>
+                )}
+              </>
             )}
           </div>
         )}

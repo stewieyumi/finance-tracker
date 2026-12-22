@@ -78,7 +78,7 @@ Keep all server secrets out of `VITE_` variables and out of Git.
 | `AI_DAILY_SCAN_LIMIT` | Server only | Receipt Scanner daily quota per user | Optional; defaults to `30` |
 | `AI_DAILY_NOTES_LIMIT` | Server only | AI Notes Import daily quota per user | Optional; defaults to `30` |
 | `CALENDAR_ENCRYPTION_KEY` | Server only | Per-user Apple Calendar (iCloud) connections | 32 random bytes base64 (`openssl rand -base64 32`); keep stable across redeploys |
-| `NOTION_API_KEY` | Server only | Owner-only Notion Gigs sync (`/api/notion`) | Optional; gated to `ALLOWED_GOOGLE_EMAIL` |
+| `NOTION_API_SECRET` | Server only | Owner-only Notion Gigs sync (`/api/notion`) | Optional; gated to `ALLOWED_GOOGLE_EMAIL` |
 | `NOTION_DATABASE_ID` | Server only | Owner-only Notion Gigs sync (`/api/notion`) | Optional |
 | `ALLOWED_GOOGLE_EMAIL` | Server only | Owner-only Notion sync gating | Optional; only this account sees Notion sync controls |
 
