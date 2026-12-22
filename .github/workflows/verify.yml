@@ -39,8 +39,12 @@ jobs:
 
   browser-smoke:
     runs-on: ubuntu-latest
-    # Browser/font setup plus the expanded responsive matrix can exceed ten minutes.
-    timeout-minutes: 15
+    # Split across 2 parallel shards so browser/font setup + full matrix finish well under timeout.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,12 +55,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - run: npm run test:browser -- --shard=${{ matrix.shard }}/2
       - name: Upload browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: browser-smoke-diagnostics
+          name: browser-smoke-diagnostics-shard-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
