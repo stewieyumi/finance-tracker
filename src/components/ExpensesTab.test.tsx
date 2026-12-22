@@ -463,4 +463,36 @@ describe("Quick Expense setup reminder banner", () => {
     expect(onOpenLedger).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "Log Expense" })).not.toBeInTheDocument();
   });
+
+  it("expands spending by category and filters Recent Transactions when a category is tapped", () => {
+    const data = createTestData();
+    data.library.expenses = [
+      { id: "e1", merchant: "Coffee Shop", amount: 200, category: "Food & Dining", wallet: "maya", date: "2026-12-10" },
+      { id: "e2", merchant: "Grab Ride", amount: 300, category: "Transport", wallet: "maya", date: "2026-12-11" },
+    ];
+
+    render(
+      <ExpensesTab
+        globalData={data}
+        selectedMonth="December 2026"
+        setGlobalData={vi.fn()}
+        showToast={vi.fn()}
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: /By category \(2\)/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    // Tap Transport to filter Recent Transactions
+    fireEvent.click(screen.getByRole("button", { name: /Transport/i }));
+    expect(screen.getByText("Grab Ride")).toBeInTheDocument();
+    expect(screen.queryByText("Coffee Shop")).not.toBeInTheDocument();
+
+    // Clear filter using the active category button
+    fireEvent.click(screen.getByRole("button", { name: /Transport/i, pressed: true }));
+    expect(screen.getByText("Coffee Shop")).toBeInTheDocument();
+    expect(screen.getByText("Grab Ride")).toBeInTheDocument();
+  });
 });

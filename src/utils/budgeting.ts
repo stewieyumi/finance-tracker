@@ -92,8 +92,12 @@ export function readBudgetSpending(data: UnifiedFinanceData, month: string, opti
     if (Array.isArray(rows)) for (const row of rows) if (row?.id) receiptCounts.set(row.id, (receiptCounts.get(row.id) ?? 0) + 1);
   }
   for (const [bucket, log] of Object.entries(data.logs ?? {})) {
-    for (const id of new Set(log.billsPaid ?? [])) {
-      const rows = log.billSettlements?.[id] ?? [];
+    if (!record(log)) {
+      if (bucket === month) excluded++;
+      continue;
+    }
+    for (const id of new Set(Array.isArray(log.billsPaid) ? log.billsPaid : [])) {
+      const rows = record(log.billSettlements) ? log.billSettlements[id] : [];
       const active = Array.isArray(rows) ? rows.filter(row => row && !row.reversedAt) : [];
       // Prior confirmations describe an earlier payment, not money spent on the confirmation day.
       if (active.length !== 1 || active[0].priorConfirmation || !active[0].id || receiptCounts.get(active[0].id) !== 1) {

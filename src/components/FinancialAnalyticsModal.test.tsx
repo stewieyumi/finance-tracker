@@ -84,6 +84,32 @@ describe("FinancialAnalyticsModal", () => {
     expect(
       screen.getByText(/6-Month Cashflow Momentum/i)
     ).toBeInTheDocument();
+    expect(screen.getByText(/Spending by Category \(March 2026\)/i)).toBeInTheDocument();
+  });
+
+  it("shows ranked category spending in the Cashflow tab from recorded expenses and transfer fees", () => {
+    const mockData = createMockData();
+    mockData.library.expenses = [
+      { id: "e1", merchant: "Bistro", amount: 850, category: "Food & Dining", wallet: "main", date: "2026-03-10" },
+      { id: "e2", merchant: "Train", amount: 150, category: "Transport", wallet: "main", date: "2026-03-12" },
+    ];
+    render(
+      <FinancialAnalyticsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        globalData={mockData}
+        selectedMonth="March 2026"
+        totalLiquid={55000}
+        totalUnpaidCommitments={5000}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cashflow" }));
+    const section = screen.getByRole("region", { name: /Spending by category in March 2026/i });
+    expect(within(section).getByText("Food & Dining")).toBeInTheDocument();
+    expect(within(section).getByText("₱850.00")).toBeInTheDocument();
+    expect(within(section).getByText("Transport")).toBeInTheDocument();
+    expect(within(section).getByText("₱1,000.00")).toBeInTheDocument();
   });
 
   it("switches to Debt tab and displays active debt runway section", () => {
@@ -353,4 +379,45 @@ it("shows nearly finished loans first while retaining the graph's largest-balanc
   incomplete.library.bills.unshift({ id: "unknown", name: "Unknown schedule", amount: 100, dueDay: "15", type: "Loan / Installment" });
   view.rerender(<FinancialAnalyticsModal isOpen initialTab="debt" onClose={vi.fn()} globalData={incomplete} selectedMonth="March 2026" totalLiquid={1000} totalUnpaidCommitments={0} />);
   expect(within(screen.getByRole("list", { name: "Active installment plans" })).getAllByRole("listitem").at(-1)).toHaveTextContent("Unknown schedule");
+});
+
+it("supports Month, Year, and Overall debt views and lists upcoming future-start loans clearly", () => {
+  const data = createMockData();
+  data.library.bills = [
+    { id: "active-1", name: "MacBook Pro", amount: 5000, dueDay: "15", type: "Loan / Installment", startMonth: "January 2026", endMonth: "June 2026" },
+    { id: "future-1", name: "Camera Lens", amount: 2500, dueDay: "20", type: "Loan / Installment", startMonth: "January 2027", endMonth: "April 2027" },
+  ];
+  data.logs = { "March 2026": { billsPaid: ["active-1"] } };
+
+  render(
+    <FinancialAnalyticsModal
+      isOpen
+      initialTab="debt"
+      onClose={vi.fn()}
+      globalData={data}
+      selectedMonth="March 2026"
+      totalLiquid={50000}
+      totalUnpaidCommitments={0}
+    />
+  );
+
+  // Overall (default): shows active debt AND lists the upcoming loan explicitly
+  const upcomingList = screen.getByRole("list", { name: "Upcoming installment plans" });
+  expect(upcomingList).toHaveTextContent("Camera Lens");
+  expect(upcomingList).toHaveTextContent("Starts January 2027");
+  expect(upcomingList).toHaveTextContent("₱10,000.00 scheduled");
+  expect(screen.getByText(/Combined overall \(Active \+ Upcoming\)/i)).toBeInTheDocument();
+
+  // Month view: shows March 2026 installment schedule
+  fireEvent.click(screen.getByRole("button", { name: "Month" }));
+  const monthSection = screen.getByRole("region", { name: "Debt for March 2026" });
+  expect(monthSection).toHaveTextContent("₱5,000.00");
+  expect(screen.getByRole("list", { name: "March 2026 installment plans" })).toHaveTextContent("MacBook Pro");
+
+  // Year view: switches from 2026 to 2027 to show upcoming 2027 Camera Lens installments
+  fireEvent.click(screen.getByRole("button", { name: "Year" }));
+  expect(screen.getByRole("region", { name: "Debt for 2026" })).toHaveTextContent("₱30,000.00");
+  fireEvent.click(screen.getByRole("button", { name: "2027" }));
+  expect(screen.getByRole("region", { name: "Debt for 2027" })).toHaveTextContent("₱10,000.00");
+  expect(screen.getByRole("list", { name: "2027 installment plans" })).toHaveTextContent("Camera Lens");
 });

@@ -481,14 +481,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     </div>
                     <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
                       {!debt.isComplete ? "Some records need review before calculating debt" : debtLoans.length > 0
-                        ? "Remaining scheduled payments, including archived debt"
+                        ? debt.upcomingLoans.length > 0
+                          ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatPHP(debt.upcomingScheduled) : "review needed"})`
+                          : "Remaining scheduled payments, including archived debt"
                         : debt.upcomingLoans.length > 0 ? `${debt.upcomingLoans.length} upcoming plans tracked separately` : "No active installment debt obligations"}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
                     <span className="text-faint font-mono">
-                      {debt.monthlyScheduled === null ? "Monthly schedule needs review" : `${debt.monthlyScheduled.toLocaleString("en-PH", { style: "currency", currency: "PHP" })} scheduled this month`}
+                      {debt.monthlyScheduled === null ? "Monthly schedule needs review" : `${formatPHP(debt.monthlyScheduled)} scheduled this month`}
                     </span>
                     {onOpenAnalytics && (
                       <span className="font-medium text-violet-accent flex items-center gap-1 group-hover:text-violet-accent transition">

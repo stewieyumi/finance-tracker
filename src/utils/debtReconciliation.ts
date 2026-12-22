@@ -269,3 +269,260 @@ export function reconcileDebt(
     upcomingScheduled: isComplete && Number.isSafeInteger(upcomingCents) ? upcomingCents / 100 : null
   };
 }
+
+export interface ScopedDebtMonthItem {
+  id: string;
+  name: string;
+  archived: boolean;
+  dueDay: string;
+  amount: number | null;
+  paid: boolean;
+  startMonth?: string;
+  endMonth?: string;
+  isUpcoming: boolean;
+}
+
+export interface ScopedDebtYearItem {
+  id: string;
+  name: string;
+  archived: boolean;
+  monthlyAmount: number | null;
+  startMonth?: string;
+  endMonth?: string;
+  installmentsInYear: number;
+  paidInYear: number;
+  scheduledInYear: number | null;
+  paidAmountInYear: number;
+  remainingInYear: number | null;
+  isUpcoming: boolean;
+}
+
+export interface DebtPeriodBreakdown {
+  isComplete: boolean;
+  month: {
+    label: string;
+    scheduled: number | null;
+    paid: number;
+    remaining: number | null;
+    items: ScopedDebtMonthItem[];
+  };
+  year: {
+    year: number;
+    availableYears: number[];
+    scheduled: number | null;
+    paid: number;
+    remaining: number | null;
+    items: ScopedDebtYearItem[];
+  };
+  overall: {
+    activeRemaining: number;
+    upcomingRemaining: number | null;
+    combinedRemaining: number | null;
+  };
+}
+
+/**
+ * Computes Month, Year, and Overall debt slices using the same schedule & settlement
+ * validation rules as `reconcileDebt`. Reporting only; never mutates records.
+ */
+export function readDebtPeriodBreakdown(
+  data: UnifiedFinanceData,
+  selectedMonth: string,
+  targetYear?: number,
+  now = new Date(),
+  reconciled: DebtReconciliation = reconcileDebt(data, selectedMonth, now)
+): DebtPeriodBreakdown {
+  const logs = isRecord(data.logs) ? data.logs : {};
+  const selected = monthIndex(selectedMonth);
+  const selectedYear = selected !== null ? Math.floor(selected / 12) : now.getFullYear();
+  const year = typeof targetYear === "number" && Number.isInteger(targetYear) ? targetYear : selectedYear;
+  const nowIndex = now.getFullYear() * 12 + now.getMonth();
+  const validPeriod = selected !== null && Number.isFinite(now.getTime());
+  const cutoff = validPeriod ? Math.min(monthStart(selected! + 1), now.getTime() + 1) : -Infinity;
+
+  const records = [
+    ...(data.library?.bills || []).map(bill => ({ bill, archived: false })),
+    ...(data.library?.archivedBills || []).map(bill => ({ bill, archived: true })),
+  ].filter(({ bill }) => bill.type === "Loan / Installment");
+
+  const yearsSet = new Set<number>([selectedYear]);
+  const loanMap = new Map(reconciled.loans.map(loan => [loan.id, loan]));
+  for (const loan of reconciled.loans) {
+    const s = monthIndex(loan.startMonth);
+    const e = monthIndex(loan.endMonth);
+    if (s !== null && e !== null && e >= s && e - s <= 1200) {
+      const startYr = Math.floor(s / 12);
+      const endYr = Math.floor(e / 12);
+      for (let yr = startYr; yr <= endYr; yr++) yearsSet.add(yr);
+    }
+  }
+  const availableYears = [...yearsSet].sort((a, b) => a - b);
+
+  const isOccurrenceSettled = (loanId: string, key: string, occurrence: number, fallbackCents: number | null): { settled: boolean; paidCents: number } => {
+    const log = logs[key];
+    if (!isRecord(log)) return { settled: false, paidCents: 0 };
+    const rows = isRecord(log.billSettlements) ? log.billSettlements[loanId] : undefined;
+    if (Array.isArray(rows) && rows.length > 0) {
+      let paidCents = 0;
+      let active = 0;
+      for (const row of rows) {
+        if (!row) continue;
+        const amt = moneyCents(row.amount);
+        if (amt === null) continue;
+        const state = paymentAt(row, occurrence, cutoff, () => {});
+        if (state.paid) {
+          active++;
+          paidCents += amt;
+        }
+      }
+      return { settled: active === 1, paidCents: active === 1 ? paidCents : 0 };
+    }
+    if (Array.isArray(log.billsPaid) && log.billsPaid.includes(loanId)) {
+      const dated = isRecord(log.paymentDates) ? log.paymentDates[loanId] : undefined;
+      const time = dated === undefined ? monthStart(occurrence) : timestamp(dated);
+      const settled = time !== null && time < cutoff;
+      return { settled, paidCents: settled && fallbackCents !== null ? fallbackCents : 0 };
+    }
+    return { settled: false, paidCents: 0 };
+  };
+
+  // Month slice
+  const monthItems: ScopedDebtMonthItem[] = [];
+  let monthScheduledCents = 0;
+  let monthPaidCents = 0;
+  let monthRemainingCents = 0;
+  let monthValid = reconciled.isComplete && selected !== null;
+
+  // Year slice
+  const yearItems: ScopedDebtYearItem[] = [];
+  let yearScheduledCents = 0;
+  let yearPaidCents = 0;
+  let yearRemainingCents = 0;
+  let yearValid = reconciled.isComplete;
+
+  const seenIds = new Set<string>();
+  for (const { bill, archived } of records) {
+    if (!bill.id || seenIds.has(bill.id)) continue;
+    seenIds.add(bill.id);
+    const reconciledLoan = loanMap.get(bill.id);
+    const start = monthIndex(bill.startMonth);
+    const end = monthIndex(bill.endMonth);
+    const validSchedule = start !== null && end !== null && end >= start && end - start + 1 <= 1200;
+    const isUpcoming = reconciledLoan?.status === "upcoming" || (start !== null && start > Math.min(selected ?? nowIndex, nowIndex));
+
+    if (validSchedule && selected !== null && selected >= start! && selected <= end!) {
+      const log = logs[selectedMonth];
+      const overrideVal = isRecord(log) && isRecord(log.billOverrides) ? log.billOverrides[bill.id] : undefined;
+      const amtCents = moneyCents(overrideVal ?? bill.amount);
+      if (amtCents === null) {
+        monthValid = false;
+      }
+      const { settled, paidCents } = isOccurrenceSettled(bill.id, selectedMonth, selected, amtCents);
+      if (amtCents !== null) {
+        monthScheduledCents += amtCents;
+        if (settled) monthPaidCents += paidCents;
+        else monthRemainingCents += amtCents;
+      }
+      monthItems.push({
+        id: bill.id,
+        name: bill.name,
+        archived,
+        dueDay: bill.dueDay,
+        amount: amtCents === null ? null : amtCents / 100,
+        paid: settled,
+        startMonth: bill.startMonth,
+        endMonth: bill.endMonth,
+        isUpcoming,
+      });
+    }
+
+    if (validSchedule) {
+      const yearStart = year * 12;
+      const yearEnd = year * 12 + 11;
+      const overlapStart = Math.max(start!, yearStart);
+      const overlapEnd = Math.min(end!, yearEnd);
+      if (overlapStart <= overlapEnd) {
+        let loanYearScheduled = 0;
+        let loanYearPaid = 0;
+        let loanYearRemaining = 0;
+        let installmentsInYear = 0;
+        let paidInYear = 0;
+        let loanValid = reconciledLoan ? reconciledLoan.issues.length === 0 : true;
+
+        for (let idx = overlapStart; idx <= overlapEnd; idx++) {
+          installmentsInYear++;
+          const key = monthKey(idx);
+          const log = logs[key];
+          const overrideVal = isRecord(log) && isRecord(log.billOverrides) ? log.billOverrides[bill.id] : undefined;
+          const amtCents = moneyCents(overrideVal ?? bill.amount);
+          if (amtCents === null) {
+            loanValid = false;
+            yearValid = false;
+            continue;
+          }
+          loanYearScheduled += amtCents;
+          const { settled, paidCents } = isOccurrenceSettled(bill.id, key, idx, amtCents);
+          if (settled) {
+            paidInYear++;
+            loanYearPaid += paidCents;
+          } else {
+            loanYearRemaining += amtCents;
+          }
+        }
+
+        if (loanValid) {
+          yearScheduledCents += loanYearScheduled;
+          yearPaidCents += loanYearPaid;
+          yearRemainingCents += loanYearRemaining;
+        }
+
+        yearItems.push({
+          id: bill.id,
+          name: bill.name,
+          archived,
+          monthlyAmount: reconciledLoan?.monthlyAmount ?? (moneyCents(bill.amount) !== null ? moneyCents(bill.amount)! / 100 : null),
+          startMonth: bill.startMonth,
+          endMonth: bill.endMonth,
+          installmentsInYear,
+          paidInYear,
+          scheduledInYear: loanValid ? loanYearScheduled / 100 : null,
+          paidAmountInYear: loanValid ? loanYearPaid / 100 : 0,
+          remainingInYear: loanValid ? loanYearRemaining / 100 : null,
+          isUpcoming,
+        });
+      }
+    }
+  }
+
+  monthItems.sort((a, b) => Number(a.paid) - Number(b.paid) || (b.amount ?? -1) - (a.amount ?? -1));
+  yearItems.sort((a, b) => (b.remainingInYear ?? -1) - (a.remainingInYear ?? -1) || (b.scheduledInYear ?? -1) - (a.scheduledInYear ?? -1));
+
+  const combinedRemaining =
+    reconciled.isComplete && reconciled.upcomingScheduled !== null
+      ? Math.round((reconciled.remainingScheduled + reconciled.upcomingScheduled) * 100) / 100
+      : null;
+
+  return {
+    isComplete: reconciled.isComplete,
+    month: {
+      label: selectedMonth,
+      scheduled: monthValid && Number.isSafeInteger(monthScheduledCents) ? monthScheduledCents / 100 : null,
+      paid: Number.isSafeInteger(monthPaidCents) ? monthPaidCents / 100 : 0,
+      remaining: monthValid && Number.isSafeInteger(monthRemainingCents) ? monthRemainingCents / 100 : null,
+      items: monthItems,
+    },
+    year: {
+      year,
+      availableYears,
+      scheduled: yearValid && Number.isSafeInteger(yearScheduledCents) ? yearScheduledCents / 100 : null,
+      paid: Number.isSafeInteger(yearPaidCents) ? yearPaidCents / 100 : 0,
+      remaining: yearValid && Number.isSafeInteger(yearRemainingCents) ? yearRemainingCents / 100 : null,
+      items: yearItems,
+    },
+    overall: {
+      activeRemaining: reconciled.remainingScheduled,
+      upcomingRemaining: reconciled.upcomingScheduled,
+      combinedRemaining,
+    },
+  };
+}
