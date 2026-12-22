@@ -914,6 +914,9 @@ const { saveShootEdit } = useShootSaveActions({
           name: bill.name,
           daysLeft,
           amount: getEffectiveBillAmount(bill.amount, log?.billOverrides?.[bill.id]),
+          dueDay: bill.dueDay,
+          type: bill.type,
+          wallet: bill.wallet,
         }];
       });
     }).sort((a, b) => a.daysLeft - b.daysLeft);

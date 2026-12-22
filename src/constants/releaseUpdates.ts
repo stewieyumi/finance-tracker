@@ -30,6 +30,40 @@ export interface ReleaseUpdate {
  */
 export const RELEASE_UPDATES: readonly ReleaseUpdate[] = [
   {
+    id: "2026-12-22-analytics-final-pay-reminders",
+    date: "Dec 22, 2026",
+    title: "Category Breakdown, Debt Period Views & Calendar Reminders",
+    subtitle: "Inspect spending by category inside Transaction History, view debt by Month/Year/Overall, close partial final-pay salaries, and export calendar reminders.",
+    features: [
+      {
+        id: "history-category-breakdown",
+        title: "Spending by Category in Transaction History",
+        badge: "New",
+        summary: "Open Transaction History and tap By category to see where your money goes—and tap any category to filter the list.",
+        details: "Internal wallet transfers stay excluded from spending totals so category shares stay accurate.",
+        tab: "home",
+        targetSelector: "#dashboard-hero",
+      },
+      {
+        id: "debt-period-breakdown",
+        title: "Month, Year & Overall Debt Views",
+        badge: "New",
+        summary: "Open Runway → Debt to compare installment commitments due this month, this year, and overall—including upcoming installment plans.",
+        tab: "home",
+        targetSelector: "#dashboard-hero",
+      },
+      {
+        id: "final-pay-partial-done",
+        title: "Final-Pay Partial Completion & Calendar Reminders",
+        badge: "Improved",
+        summary: "Record a prorated final salary and mark it done in one tap without crediting the unpaid remainder, and export due-bill or inflow reminders (.ics) to Apple or Google Calendar.",
+        tab: "operations",
+        opsTab: "inflows",
+        targetSelector: "[data-guide-target='filters']",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-shortcut-currency-onboarding",
     date: "Dec 22, 2026",
     title: "Updated iPhone Shortcut, 10 Currencies & Setup Balances",

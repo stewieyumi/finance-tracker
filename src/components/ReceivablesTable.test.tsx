@@ -422,4 +422,9 @@ describe("final-pay partial mark-done controls", () => {
     expect(within(desktopRow).getByText("₱12,500.00")).toBeInTheDocument();
     expect(within(desktopRow).getByText(/Final pay \(of ₱30,000\.00\)/)).toBeInTheDocument();
   });
+
+  it("renders an Export inflows to calendar button in the toolbar", () => {
+    renderReceivablesTable([createReceivable()]);
+    expect(screen.getByRole("button", { name: "Export inflows to calendar" })).toBeInTheDocument();
+  });
 });

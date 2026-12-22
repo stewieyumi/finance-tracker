@@ -1,10 +1,11 @@
 import { roundMoney } from "../utils/currency";
 import { isValidTwiceMonthlySchedule, normalizePaydayDays, isValidDateKey } from "../utils/dateHelpers";
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Check, Hourglass, Plus, ArrowDownLeft, Filter, ChevronDown, X, Eye, EyeOff, FileText, Share2 } from "lucide-react";
+import { Check, Hourglass, Plus, ArrowDownLeft, Filter, ChevronDown, X, Eye, EyeOff, FileText, Share2, CalendarPlus } from "lucide-react";
 import { Receivable, ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet } from "../types/finance";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { filterReceivables, groupReceivablesByHalf } from "../utils/receivablesHelpers";
+import { exportMonthReceivablesToCalendar } from "../utils/calendarExport";
 import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 import { ReceivableMobileRow } from "./ReceivableMobileRow";
 import { ReceivableDesktopRow } from "./ReceivableDesktopRow";
@@ -212,6 +213,16 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
           >
             {hideSettled ? <EyeOff size={11} className="text-emerald-400" /> : <Eye size={11} className="text-muted" />}
             <span className="text-[11px] hidden sm:inline">{hideSettled ? "Collected Hidden" : "Hide Collected"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => exportMonthReceivablesToCalendar(activeReceivables, selectedMonth)}
+            title="Export dated inflows for this month to calendar (.ics)"
+            aria-label="Export inflows to calendar"
+            className="h-7 px-2.5 rounded-xl border border-border-default bg-inverse/[0.04] text-[11px] text-muted hover:text-emerald-400 hover:border-emerald-500/50 flex items-center gap-1.5 transition"
+          >
+            <CalendarPlus size={11} className="text-emerald-400" />
+            <span className="text-[11px] hidden sm:inline">Export</span>
           </button>
         </div>
       </div>
