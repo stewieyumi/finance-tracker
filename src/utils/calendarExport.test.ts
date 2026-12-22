@@ -12,13 +12,16 @@ import {
   parseGigDate,
   buildGigIcsEvent,
   generateGigIcs,
+  buildReceivableIcsEvents,
+  generateMonthReceivablesIcs,
   downloadOrShareIcs,
   exportBillToCalendar,
   exportMonthBillsToCalendar,
+  exportMonthReceivablesToCalendar,
   exportPaydaysToCalendar,
   exportGigToCalendar,
 } from "./calendarExport";
-import { Bill, BillViewModel, Shoot } from "../types/finance";
+import { Bill, BillViewModel, ReceivableViewModel, Shoot } from "../types/finance";
 
 describe("calendarExport utility", () => {
   describe("escapeIcsText", () => {
@@ -99,6 +102,8 @@ describe("calendarExport utility", () => {
       expect(event).toContain("DTEND;VALUE=DATE:20260911");
       expect(event).toContain("SUMMARY:Bill Due: Fiber Internet (₱1\\,899.00)");
       expect(event).toContain("DESCRIPTION:Bill: Fiber Internet\\nAmount: ₱1\\,899.00\\nType: Bill\\nWallet: bpi\\nMonth: September 2026\\nDue Day: 10\\nStatus: Pending\\n\\nLogged via Finance Tracker");
+      expect(event).toContain("BEGIN:VALARM");
+      expect(event).toContain("TRIGGER:-P1D");
       expect(event).toContain("END:VEVENT");
     });
 
@@ -124,6 +129,7 @@ describe("calendarExport utility", () => {
       expect(event).toContain("Status: Paid");
       expect(event).toContain("Month: August 2026");
       expect(event).toContain("DTSTART;VALUE=DATE:20260810");
+      expect(event).not.toContain("BEGIN:VALARM");
     });
   });
 
@@ -438,6 +444,76 @@ describe("calendarExport utility", () => {
       expect(callArg.title).toBe("Corporate Event / Promo (Live!)");
       expect(callArg.files).toHaveLength(1);
       expect(callArg.files[0].name).toBe("corporate_event___promo__live__.ics");
+    });
+
+    it("exportMonthReceivablesToCalendar exports dated inflows with reminders and skips undated ones", () => {
+      const mockShare = vi.fn().mockResolvedValue(undefined);
+      (navigator as any).share = mockShare;
+      (navigator as any).canShare = vi.fn().mockReturnValue(true);
+
+      const salary: ReceivableViewModel = {
+        id: "rec-sal",
+        name: "Salary",
+        amount: 30000,
+        frequency: "Bi-monthly",
+        biMonthlyDays: [15, 30],
+        category: "Salary",
+        wallet: "maya",
+        amountReceived: 0,
+        collected: false,
+        targetMonthForDue: "September 2026",
+      };
+      const retainer: ReceivableViewModel = {
+        id: "rec-ret",
+        name: "Retainer",
+        amount: 10000,
+        frequency: "Monthly",
+        monthlyDay: 31,
+        amountReceived: 10000,
+        collected: true,
+        targetMonthForDue: "September 2026",
+      };
+      const oneTime: ReceivableViewModel = {
+        id: "rec-date",
+        name: "Shoot Invoice",
+        amount: 8000,
+        frequency: "By Date",
+        date: "2026-09-22",
+        amountReceived: 0,
+        collected: false,
+        targetMonthForDue: "September 2026",
+      };
+      const undated: ReceivableViewModel = {
+        id: "rec-none",
+        name: "Whenever",
+        amount: 1000,
+        frequency: "No Specific Date",
+        amountReceived: 0,
+        collected: false,
+        targetMonthForDue: "September 2026",
+      };
+
+      const biMonthlyEvents = buildReceivableIcsEvents(salary, "September 2026");
+      expect(biMonthlyEvents).toHaveLength(2);
+      expect(biMonthlyEvents[0]).toContain("DTSTART;VALUE=DATE:20260915");
+      expect(biMonthlyEvents[0]).toContain("Payout 1");
+      expect(biMonthlyEvents[0]).toContain("BEGIN:VALARM");
+      expect(biMonthlyEvents[1]).toContain("DTSTART;VALUE=DATE:20260930");
+
+      const collectedEvents = buildReceivableIcsEvents(retainer, "September 2026");
+      expect(collectedEvents).toHaveLength(1);
+      expect(collectedEvents[0]).toContain("DTSTART;VALUE=DATE:20260930");
+      expect(collectedEvents[0]).not.toContain("BEGIN:VALARM");
+
+      expect(buildReceivableIcsEvents(undated, "September 2026")).toHaveLength(0);
+
+      const fullIcs = generateMonthReceivablesIcs([salary, retainer, oneTime, undated], "September 2026");
+      expect(fullIcs).toContain("Shoot Invoice");
+      expect(fullIcs).not.toContain("Whenever");
+
+      exportMonthReceivablesToCalendar([salary, oneTime], "September 2026");
+      expect(mockShare).toHaveBeenCalledTimes(1);
+      expect(mockShare.mock.calls[0][0].title).toBe("September 2026 Inflows");
     });
   });
 });

@@ -1,6 +1,6 @@
-import { Bill, BillViewModel, Shoot } from "../types/finance";
+import { Bill, BillViewModel, Receivable, ReceivableViewModel, Shoot } from "../types/finance";
 import { formatPHP } from "./currency";
-import { parseMonthKey, normalizePaydayDays } from "./dateHelpers";
+import { parseMonthKey, normalizePaydayDays, isValidDateKey } from "./dateHelpers";
 
 /**
  * Escapes characters that have special meaning in iCalendar text fields according to RFC 5545.
@@ -56,6 +56,19 @@ export function getBillDatesForMonth(
 }
 
 /**
+ * Builds an RFC 5545 DISPLAY VALARM block so Calendar apps trigger an alert.
+ */
+export function buildReminderAlarm(description: string, trigger = "-P1D"): string {
+  return [
+    "BEGIN:VALARM",
+    `TRIGGER:${trigger}`,
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    "END:VALARM",
+  ].join("\n");
+}
+
+/**
  * Builds a single VEVENT string block for a bill in a given month.
  */
 export function buildBillIcsEvent(
@@ -73,7 +86,8 @@ export function buildBillIcsEvent(
 
   const isPaid = "paid" in bill ? bill.paid : false;
 
-  const summary = escapeIcsText(`Bill Due: ${bill.name} (${amountStr})`);
+  const summaryText = `Bill Due: ${bill.name} (${amountStr})`;
+  const summary = escapeIcsText(summaryText);
   const descriptionLines = [
     `Bill: ${bill.name}`,
     `Amount: ${amountStr}`,
@@ -98,6 +112,7 @@ export function buildBillIcsEvent(
     `DTEND;VALUE=DATE:${dtEnd}`,
     `SUMMARY:${summary}`,
     `DESCRIPTION:${description}`,
+    ...(isPaid ? [] : [buildReminderAlarm(`Reminder: ${summaryText}`, "-P1D")]),
     "END:VEVENT",
   ].join("\n");
 }
@@ -419,6 +434,118 @@ export function exportPaydaysToCalendar(
     ? `payday_${options.monthKey}.ics`
     : `payday_schedule_${year}.ics`;
   downloadOrShareIcs(fileName, ics, "Payday Schedule");
+}
+
+/**
+ * Builds VEVENT string blocks for an inflow/receivable in a given month.
+ * Skips inflows without a concrete date (e.g., "No Specific Date" or invalid date).
+ */
+export function buildReceivableIcsEvents(
+  receivable: Receivable | ReceivableViewModel,
+  monthKey: string
+): string[] {
+  const effectiveMonth =
+    ("targetMonthForDue" in receivable && receivable.targetMonthForDue) || monthKey;
+  const isCollected = "collected" in receivable ? receivable.collected : false;
+  const isUnspecified = Boolean(receivable.amountUnspecified);
+  const events: string[] = [];
+
+  const createEvent = (startDate: Date, payoutAmount: number, suffix?: string) => {
+    const endDate = getNextDay(startDate);
+    const dtStart = formatIcsDate(startDate);
+    const dtEnd = formatIcsDate(endDate);
+    const amountLabel = isUnspecified ? "TBD" : formatPHP(payoutAmount);
+    const titleLabel = suffix ? `${receivable.name} (${suffix})` : receivable.name;
+    const summaryText = `Inflow Expected: ${titleLabel} (${amountLabel})`;
+    const descriptionLines = [
+      `Inflow: ${titleLabel}`,
+      `Amount: ${amountLabel}`,
+      `Schedule: ${receivable.frequency}`,
+      receivable.category ? `Category: ${receivable.category}` : null,
+      receivable.wallet ? `Wallet: ${receivable.wallet}` : null,
+      `Month: ${effectiveMonth}`,
+      `Status: ${isCollected ? "Received" : "Pending"}`,
+      "",
+      "Logged via Finance Tracker",
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+
+    const uid = `inflow-${receivable.id}-${dtStart}${suffix ? `-${suffix.replace(/[^a-z0-9]/gi, "")}` : ""}@finance-tracker`;
+
+    events.push(
+      [
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        `DTSTART;VALUE=DATE:${dtStart}`,
+        `DTEND;VALUE=DATE:${dtEnd}`,
+        `SUMMARY:${escapeIcsText(summaryText)}`,
+        `DESCRIPTION:${escapeIcsText(descriptionLines)}`,
+        ...(isCollected ? [] : [buildReminderAlarm(`Reminder: ${summaryText}`, "-PT0M")]),
+        "END:VEVENT",
+      ].join("\n")
+    );
+  };
+
+  if (receivable.frequency === "By Date") {
+    if (!receivable.date || !isValidDateKey(receivable.date)) return [];
+    const startDate = parseGigDate(receivable.date);
+    createEvent(startDate, receivable.amount);
+    return events;
+  }
+
+  if (receivable.frequency === "No Specific Date") {
+    return [];
+  }
+
+  const baseDate = parseMonthKey(effectiveMonth);
+  const year = baseDate.getFullYear();
+  const month = baseDate.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+
+  if (receivable.frequency === "Bi-monthly") {
+    const days = normalizePaydayDays(receivable.biMonthlyDays);
+    const perPayout = receivable.amount / Math.max(1, days.length);
+    days.forEach((day, idx) => {
+      const clampedDay = Math.min(Math.max(1, day), lastDay);
+      createEvent(new Date(year, month, clampedDay), perPayout, `Payout ${idx + 1}`);
+    });
+    return events;
+  }
+
+  const clampedDay = Math.min(Math.max(1, receivable.monthlyDay || 15), lastDay);
+  createEvent(new Date(year, month, clampedDay), receivable.amount);
+  return events;
+}
+
+/**
+ * Generates a full .ics VCALENDAR containing all dated inflows for a month.
+ */
+export function generateMonthReceivablesIcs(
+  receivables: (Receivable | ReceivableViewModel)[],
+  monthKey: string
+): string {
+  const events = receivables.flatMap((rec) => buildReceivableIcsEvents(rec, monthKey));
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Finance Tracker//EN",
+    "CALSCALE:GREGORIAN",
+    ...events,
+    "END:VCALENDAR",
+  ].join("\n");
+}
+
+/**
+ * Convenience helper to export all dated inflows for a month to calendar.
+ */
+export function exportMonthReceivablesToCalendar(
+  receivables: (Receivable | ReceivableViewModel)[],
+  monthKey: string
+): void {
+  const ics = generateMonthReceivablesIcs(receivables, monthKey);
+  const fileName = `inflows_${monthKey}.ics`;
+  downloadOrShareIcs(fileName, ics, `${monthKey} Inflows`);
 }
 
 /**

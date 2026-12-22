@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from "react";
-import { ArrowRight, Calendar, X } from "lucide-react";
+import { ArrowRight, Calendar, CalendarPlus, X } from "lucide-react";
+import type { BillType } from "../types/finance";
 import { formatPHP } from "../utils/currency";
+import { exportMonthBillsToCalendar } from "../utils/calendarExport";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -10,6 +12,9 @@ export interface UpcomingBill {
   name: string;
   daysLeft: number;
   amount: number;
+  dueDay?: string;
+  type?: BillType;
+  wallet?: string;
 }
 
 export function UpcomingBillsCard({ bills: upcomingBills, onViewAll, onSelect }: { bills: UpcomingBill[]; onViewAll: () => void; onSelect: (bill: UpcomingBill) => void }) {
@@ -17,6 +22,27 @@ export function UpcomingBillsCard({ bills: upcomingBills, onViewAll, onSelect }:
   const [open, setOpen] = useState(false);
   const modalHeading = useRef<HTMLHeadingElement>(null);
   const select = (bill: UpcomingBill) => { setOpen(false); requestAnimationFrame(() => onSelect(bill)); };
+  const handleExportUpcoming = () => {
+    if (!upcomingBills.length) return;
+    const today = new Date();
+    const asBills = upcomingBills.map(bill => {
+      const dueDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + bill.daysLeft);
+      return {
+        id: bill.id,
+        name: bill.name,
+        amount: bill.amount,
+        dueDay: bill.dueDay || String(dueDate.getDate()),
+        type: bill.type || ("Bill" as BillType),
+        wallet: bill.wallet,
+        baseAmount: bill.amount,
+        paid: false,
+        targetMonthForDue: bill.month,
+        daysLeft: bill.daysLeft,
+        isOverridden: false,
+      };
+    });
+    exportMonthBillsToCalendar(asBills, upcomingBills[0].month);
+  };
   return <>
     <section aria-labelledby={headingId}>
       <div role="button" tabIndex={0} aria-label="Next 7 Days, view commitments" aria-haspopup="dialog" aria-expanded={open}
@@ -35,7 +61,14 @@ export function UpcomingBillsCard({ bills: upcomingBills, onViewAll, onSelect }:
             <span className="min-w-0"><span className="privacy-blur block break-words font-semibold text-primary">{bill.name}</span><span className="mt-1 block text-muted">{bill.daysLeft === 0 ? "Due today" : `Due in ${bill.daysLeft}d`} · {bill.month}</span></span><span className="privacy-blur shrink-0 font-mono font-semibold text-primary">{formatPHP(bill.amount)}</span>
           </button></li>)}
         </ul> : <p className="rounded-xl bg-surface-low p-4 text-sm text-muted">No unpaid commitments due in the next 7 days.</p>}
-        <button type="button" onClick={() => { setOpen(false); requestAnimationFrame(onViewAll); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-3 text-sm font-semibold text-primary hover:bg-fill-strong">View all commitments <ArrowRight size={15} aria-hidden="true" /></button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {upcomingBills.length > 0 && (
+            <button type="button" onClick={handleExportUpcoming} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-subtle bg-surface-low px-3 text-xs font-semibold text-primary transition hover:bg-fill">
+              <CalendarPlus size={14} aria-hidden="true" className="text-blue-400" /> Remind in Calendar
+            </button>
+          )}
+          <button type="button" onClick={() => { setOpen(false); requestAnimationFrame(onViewAll); }} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-fill px-3 text-sm font-semibold text-primary hover:bg-fill-strong">View all commitments <ArrowRight size={15} aria-hidden="true" /></button>
+        </div>
       </div>
     </Modal>}
   </>;
