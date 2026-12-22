@@ -80,6 +80,8 @@ const QuickBudgetModal = lazy(() => import("./components/PaydayModal")
   .then(module => ({ default: module.PaydayModal })));
 const NotesImportModal = lazy(() => import("./components/NotesImportModal")
   .then(module => ({ default: module.NotesImportModal })));
+const CsvImportModal = lazy(() => import("./components/CsvImportModal")
+  .then(module => ({ default: module.CsvImportModal })));
 const NotesExportModal = lazy(() => import("./components/NotesExportModal")
   .then(module => ({ default: module.NotesExportModal })));
 const GoalsHubModal = lazy(() => import("./components/GoalsHubModal")
@@ -287,6 +289,7 @@ const {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showGoalsHubModal, setShowGoalsHubModal] = useState(false);
   const [showNotesImportModal, setShowNotesImportModal] = useState(false);
+  const [showCsvImportModal, setShowCsvImportModal] = useState(false);
   const [notesImportFromOnboarding, setNotesImportFromOnboarding] = useState(false);
   const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
   const [showNotesExportModal, setShowNotesExportModal] = useState(false);
@@ -302,6 +305,7 @@ const {
     setIncomeReminderToast(null);
     setDistributionDraft(null);
     setShowNotesImportModal(false);
+    setShowCsvImportModal(false);
     setNotesImportFromOnboarding(false);
     setShowNotesExportModal(false);
     setShowGoalsHubModal(false);
@@ -797,6 +801,7 @@ const { saveShootEdit } = useShootSaveActions({
     quickActionModal !== null ||
     showQuickBudgetModal ||
     showNotesImportModal ||
+    showCsvImportModal ||
     showNotesExportModal ||
     showGoalsHubModal ||
     showReleaseSpotlight;
@@ -1640,6 +1645,7 @@ const copySummaryToClipboard = async () => {
                 onOpenLedger={() => openLedger()}
                 onOpenQuickExpenseSetup={() => { setSettingsInitialTab("general"); setHighlightQuickExpense(true); setShowSettingsModal(true); }}
                 onImportNotes={() => openNotesImport("expenses")}
+                onImportCsv={() => setShowCsvImportModal(true)}
                 onExportNotes={() => openNotesExport("expenses")}
                 commitExpenseTransition={syncedCommitTransition}
                 showToast={showToast}
@@ -1656,6 +1662,7 @@ const copySummaryToClipboard = async () => {
             onGoogleError={() => showToast("Google Sign-In Failed")}
             onOpenSettings={() => setShowSettingsModal(true)}
             onImportNotes={() => openNotesImport("auto")}
+            onImportCsv={() => setShowCsvImportModal(true)}
             onExportNotes={() => openNotesExport("all")}
             onExportBackup={exportBackup}
             backupStatus={backupStatus}
@@ -1749,6 +1756,20 @@ const copySummaryToClipboard = async () => {
               initialMode={notesImportMode}
               commitImportTransition={syncedCommitTransition}
               onImportSuccess={handleNotesImportSuccess}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+      {showCsvImportModal && (
+        <ErrorBoundary onRetry={() => setShowCsvImportModal(false)}>
+          <Suspense fallback={deferredModalFallback}>
+            <CsvImportModal
+              isOpen={showCsvImportModal}
+              onClose={() => setShowCsvImportModal(false)}
+              globalData={globalData}
+              setGlobalData={syncedSetGlobalData}
+              commitTransition={syncedCommitTransition}
+              showToast={showToast}
             />
           </Suspense>
         </ErrorBoundary>
