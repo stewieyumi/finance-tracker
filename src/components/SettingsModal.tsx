@@ -20,7 +20,7 @@ import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { generateId } from "../utils/idHelpers";
 import { exportPaydaysToCalendar } from "../utils/calendarExport";
 import { applyTheme, ThemeMode } from "../hooks/useTheme";
-import { getCurrencySymbol, SUPPORTED_CURRENCIES } from "../utils/currency";
+import { formatPHP, getCurrencySymbol, SUPPORTED_CURRENCIES } from "../utils/currency";
 
 const SETTINGS_SECTIONS = {
   account: { label: "Account", icon: Settings, color: "bg-rose-700", description: "Export your data or permanently delete your Finance Tracker account.", keywords: "account delete deletion privacy leave remove export" },
@@ -505,7 +505,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                               aria-label="Deduction type"
                               className="w-24 bg-surface-input border border-strong rounded-lg px-2 py-1.5 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer"
                             >
-                              <option value="fixed">Fixed (₱)</option>
+                              <option value="fixed">Fixed ({getCurrencySymbol()})</option>
                               <option value="percentage">Percent (%)</option>
                             </select>
                             <div className="w-24">
@@ -549,10 +549,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           data-testid="salary-gross-display"
                           className="text-xs font-mono font-bold text-strong mt-0.5"
                         >
-                          ₱{currentGross.toLocaleString("en-US", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
+                          {formatPHP(currentGross)}
                         </div>
                       </div>
                       <div>
@@ -563,10 +560,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           data-testid="salary-deductions-display"
                           className="text-xs font-mono font-bold text-rose-400 mt-0.5"
                         >
-                          -₱{totalDeductions.toLocaleString("en-US", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
+                          -{formatPHP(totalDeductions)}
                         </div>
                       </div>
                       <div>
@@ -577,10 +571,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           data-testid="salary-net-display"
                           className="text-xs font-mono font-bold text-emerald-400 mt-0.5"
                         >
-                          ₱{calculatedNet.toLocaleString("en-US", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
+                          {formatPHP(calculatedNet)}
                         </div>
                       </div>
                     </div>
@@ -588,10 +579,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     <div className="text-[10px] text-faint mt-2">
                       💡 Payday distribution and wallet allocations consume this{" "}
                       <span className="text-emerald-400 font-semibold font-mono">
-                        Net Usable Salary (₱{calculatedNet.toLocaleString("en-US", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })})
+                        Net Usable Salary ({formatPHP(calculatedNet)})
                       </span>
                       .
                     </div>
@@ -714,7 +702,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
 
                 <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Living Allowance (₱)</label>
+                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Living Allowance ({getCurrencySymbol()})</label>
                     <input type="number" value={form.baseLivingAllowance} onChange={e => setForm({...form, baseLivingAllowance: Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
                   </div>
                   <div>
@@ -737,7 +725,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     <div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_currentColor]" />
                   </div>
                   <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Savings Target (₱)</label>
+                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Savings Target ({getCurrencySymbol()})</label>
                     <input type="number" value={form.baseSavingsTarget} onChange={e => setForm({...form, baseSavingsTarget: Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
                   </div>
                   <div>
@@ -750,7 +738,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
 
                 <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Transit / Misc (₱)</label>
+                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Transit / Misc ({getCurrencySymbol()})</label>
                     <input type="number" value={form.defaultTransitAllocation} onChange={e => setForm({...form, defaultTransitAllocation: Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
                   </div>
                   <div>
@@ -866,7 +854,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   </div>
                   <div className={settingsRow}>
                     <dt className="text-sm text-primary">Local liquid cash</dt>
-                    <dd className="privacy-blur text-xs tabular-nums text-muted">₱{totalLiquid.toLocaleString("en-US", { minimumFractionDigits: 2 })}</dd>
+                    <dd className="privacy-blur text-xs tabular-nums text-muted">{formatPHP(totalLiquid)}</dd>
                   </div>
                 </dl>
               </section>

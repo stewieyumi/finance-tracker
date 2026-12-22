@@ -9,6 +9,7 @@ import { applyExpenseEdit, applyExpenseReplay, expenseCents, makeExpenseChange, 
 import type { ExpenseChange, ExpenseForm, ExpenseTransitionResult } from "../utils/expenseChanges";
 export type { ExpenseForm, ExpenseTransitionResult } from "../utils/expenseChanges";
 import { generateId } from "../utils/idHelpers";
+import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import {
   applyWalletTransaction,
   hasSufficientWalletBalance,
@@ -28,8 +29,8 @@ function insufficientExpenseBalanceMessage(data: UnifiedFinanceData, walletId: s
   const label = data.settings?.customWallets?.find(wallet => wallet.id === walletId)?.label
     || data.settings?.walletLabels?.[walletId] || walletId;
   return balance === 0
-    ? `${label} has ₱0.00. Check its balance in Wallets or choose another wallet.`
-    : `Insufficient balance in ${label}. Need ₱${amount.toLocaleString()}`;
+    ? `${label} has ${formatPHP(0)}. Check its balance in Wallets or choose another wallet.`
+    : `Insufficient balance in ${label}. Need ${formatCompactMoney(amount)}`;
 }
 
 export function applyExpenseSave(
@@ -235,7 +236,7 @@ export function useExpenseActions({
         return;
       }
 
-      showExpenseChange(`Logged ₱${amount} & deducted from wallet`, outcome.change);
+      showExpenseChange(`Logged ${getCurrencySymbol()}${amount} & deducted from wallet`, outcome.change);
       onSuccess();
       resetForm();
     },
@@ -249,7 +250,7 @@ export function useExpenseActions({
 
       if (
         !confirm(
-          `Delete ${exp.merchant} and refund ₱${refundAmount} back to your wallet?`
+          `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
         )
       ) {
         return;

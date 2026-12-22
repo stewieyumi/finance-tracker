@@ -1,5 +1,5 @@
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
-import { roundMoney } from "../utils/currency";
+import { formatCompactMoney, roundMoney } from "../utils/currency";
 import { recordBillSettlementStatus } from "../utils/billSettlementHistory";
 import {
   Bill,
@@ -128,7 +128,7 @@ export function applyBillStatusToggle(
       const label = prev.settings?.walletLabels?.[walletKey] || walletKey;
       return {
         ok: false,
-        error: `Insufficient balance in ${label}. Need ₱${bill.amount.toLocaleString()}`,
+        error: `Insufficient balance in ${label}. Need ${formatCompactMoney(bill.amount)}`,
         data: prev
       };
     }
@@ -413,7 +413,7 @@ export function useBillActions({
       const walletKey = routing.walletId;
       if (!hasSufficientWalletBalance(globalData.wallets?.[walletKey] ?? 0, amount)) {
         const label = globalData.settings?.walletLabels?.[walletKey] || walletKey;
-        showToast(`Insufficient balance in ${label}. Need ₱${bill.amount.toLocaleString()}`);
+        showToast(`Insufficient balance in ${label}. Need ${formatCompactMoney(bill.amount)}`);
         return;
       }
     }
@@ -435,12 +435,12 @@ export function useBillActions({
       return;
     }
 
-    const description = `₱${amount.toLocaleString()} payment for ${bill.name}`;
+    const description = `${formatCompactMoney(amount)} payment for ${bill.name}`;
     if ((outcome.action === "paid" || outcome.action === "redone") && outcome.settlementId) {
       showToast(
         outcome.skipWalletMutation
-          ? `Marked ₱${bill.amount.toLocaleString()} as already paid (no wallet change)`
-          : `Paid ₱${bill.amount.toLocaleString()}`,
+          ? `Marked ${formatCompactMoney(bill.amount)} as already paid (no wallet change)`
+          : `Paid ${formatCompactMoney(bill.amount)}`,
         {
           label: "Undo",
           paymentId: outcome.settlementId,

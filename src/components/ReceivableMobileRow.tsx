@@ -1,6 +1,7 @@
 import React from "react";
 import { AlertCircle, Check, Hourglass, X } from "lucide-react";
 import { ReceivableViewModel } from "../types/finance";
+import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 
@@ -83,22 +84,22 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
                 rec.collected ? "text-emerald-400" : "text-strong"
               }`}
             >
-              {rec.amountUnspecified ? "—" : `₱${rec.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+              {rec.amountUnspecified ? "—" : formatPHP(rec.amount)}
             </span>
 
             {isPartial ? (
               <div className="space-y-0.5 mt-0.5">
                 <div className="text-[10px] text-emerald-400 font-mono font-medium">
-                  ₱{received.toLocaleString("en-US", { minimumFractionDigits: 2 })} received
+                  {formatPHP(received)} received
                 </div>
                 <div className="text-[9px] text-muted font-mono">
-                  ₱{(rec.amount - received).toLocaleString("en-US", { minimumFractionDigits: 2 })} remaining
+                  {formatPHP(rec.amount - received)} remaining
                 </div>
               </div>
             ) : (
               !rec.collected && isBiMonthly && !rec.amountUnspecified && (
                 <div className="text-[9px] text-faint font-mono">
-                  (₱{(rec.amount / 2).toLocaleString()}/payout)
+                  ({formatCompactMoney(rec.amount / 2)}/payout)
                 </div>
               )
             )}
@@ -165,7 +166,7 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
             <input
               type="number"
               inputMode="decimal"
-              placeholder="₱ Amount"
+              placeholder={`${getCurrencySymbol()} Amount`}
               value={customPayAmount}
               onChange={(e) => onCustomPayAmountChange(e.target.value)}
               className="w-24 bg-surface-input border border-strong rounded px-2 py-1 text-xs text-strong font-mono outline-none"

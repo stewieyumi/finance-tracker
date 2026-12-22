@@ -1,4 +1,5 @@
 import { Bill, BillViewModel, Shoot } from "../types/finance";
+import { formatPHP } from "./currency";
 import { parseMonthKey, normalizePaydayDays } from "./dateHelpers";
 
 /**
@@ -68,17 +69,14 @@ export function buildBillIcsEvent(
   const dtStart = formatIcsDate(startDate);
   const dtEnd = formatIcsDate(endDate);
 
-  const amountStr = bill.amount.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const amountStr = formatPHP(bill.amount);
 
   const isPaid = "paid" in bill ? bill.paid : false;
 
-  const summary = escapeIcsText(`Bill Due: ${bill.name} (₱${amountStr})`);
+  const summary = escapeIcsText(`Bill Due: ${bill.name} (${amountStr})`);
   const descriptionLines = [
     `Bill: ${bill.name}`,
-    `Amount: ₱${amountStr}`,
+    `Amount: ${amountStr}`,
     `Type: ${bill.type}`,
     bill.wallet ? `Wallet: ${bill.wallet}` : null,
     `Month: ${effectiveMonth}`,

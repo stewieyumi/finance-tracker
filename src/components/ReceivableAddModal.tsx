@@ -74,7 +74,7 @@ export default function ReceivableAddModal({
               <label htmlFor={`${formId}-amount`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
                 {newReceivable.frequency === "Bi-monthly" ? `Amount per payday (${getCurrencySymbol()})` : `Amount (${getCurrencySymbol()})`}
               </label>
-              <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">₱</span>
+              <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">{getCurrencySymbol()}</span>
               <input id={`${formId}-amount`}
                 aria-describedby={`${formId}-help`}
                 type="number"

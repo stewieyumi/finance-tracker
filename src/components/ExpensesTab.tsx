@@ -326,14 +326,18 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                     ? "Renew Quick Expense"
                     : shortcutState.status === "expiring-soon"
                       ? `Quick Expense expires in ${shortcutState.daysLeft} ${shortcutState.daysLeft === 1 ? "day" : "days"}`
-                      : "Set up Quick Expense"}
+                      : shortcutState.status === "update-available"
+                        ? "Update Quick Expense Shortcut"
+                        : "Set up Quick Expense"}
                 </span>
                 <span className="block text-xs text-muted">
                   {shortcutState.status === "expired"
                     ? "Your shortcut key expired. Tap to set up a fresh 90-day key."
                     : shortcutState.status === "expiring-soon"
                       ? "Tap to renew for 90 days—your existing shortcut key keeps working."
-                      : "Log expenses, transfers, or added money in 1 tap from your iPhone."}
+                      : shortcutState.status === "update-available"
+                        ? "A new 3-in-1 iPhone Shortcut (Expense, Transfer & Add Money) is available. Tap to install."
+                        : "Log expenses, transfers, or added money in 1 tap from your iPhone."}
                 </span>
               </span>
             </span>
@@ -552,7 +556,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   <div className="col-span-2 min-w-0">
                     <label htmlFor={`${expenseFormId}-amount`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Amount ({getCurrencySymbol()})</label>
                     <div className="relative">
-                      <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">₱</span>
+                      <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">{getCurrencySymbol()}</span>
                       <input id={`${expenseFormId}-amount`} disabled={moneyLocked} type="number" inputMode="decimal" min="0.01" step="0.01" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} placeholder="0.00" className={entryDialogStyles.amount} required />
                     </div>
                   </div>

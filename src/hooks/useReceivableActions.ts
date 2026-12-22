@@ -12,7 +12,7 @@ import {
   FinanceTransitionCommitter
 } from "../types/finance";
 import { generateId } from "../utils/idHelpers";
-import { roundMoney } from "../utils/currency";
+import { formatCompactMoney, roundMoney } from "../utils/currency";
 import {
   hasSufficientWalletBalance,
   parseWalletBalance,
@@ -415,7 +415,7 @@ export function applyAddPayment(
     previousPaymentDate: monthLog.paymentDates?.[receivable.id]
   };
 
-  const message = `Recorded ₱${amountDelta.toLocaleString()} in ${targetWallet}.`;
+  const message = `Recorded ${formatCompactMoney(amountDelta)} in ${targetWallet}.`;
 
   return {
     ok: true,
@@ -479,7 +479,7 @@ export function useReceivableActions({
     showToast(message, {
       label: "Undo",
       paymentId: change.receipt.id,
-      description: `₱${change.receipt.amount.toLocaleString()} receipt for ${change.receivable.name}`,
+      description: `${formatCompactMoney(change.receipt.amount)} receipt for ${change.receivable.name}`,
       onClick: () => replayReceipt(change)
     });
     if (commitReceivableTransition && change.receipt.wallet && change.receipt.walletCredit > 0) {
@@ -503,7 +503,7 @@ export function useReceivableActions({
       showToast("Receipt undone.", {
         label: "Redo",
         paymentId: change.receipt.id,
-        description: `₱${change.receipt.amount.toLocaleString()} receipt for ${change.receivable.name}`,
+        description: `${formatCompactMoney(change.receipt.amount)} receipt for ${change.receivable.name}`,
         onClick: () => replayReceipt(change, reversalDate)
       });
     }

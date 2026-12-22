@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { formatPHP } from "../utils/currency";
 import { generateId } from "../utils/idHelpers";
 import {
   hasPaydayExecutionOnDate,
@@ -262,21 +263,12 @@ export function usePaydayActions({
         .filter(([_, amt]) => amt > 0)
         .map(
           ([key, amt]) =>
-            `${globalData?.settings?.walletLabels?.[key] || key}: ₱${amt.toLocaleString(
-              "en-US",
-              {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              }
-            )}`
+            `${globalData?.settings?.walletLabels?.[key] || key}: ${formatPHP(amt)}`
         )
         .join("\n");
 
       const confirmed = confirm(
-        `Distribute ₱${totalDistribution.toLocaleString("en-US", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })} into your wallets?\n\n${allocList}`
+        `Distribute ${formatPHP(totalDistribution)} into your wallets?\n\n${allocList}`
       );
 
       if (!confirmed) return;

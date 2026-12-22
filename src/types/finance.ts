@@ -362,7 +362,8 @@ export type NotificationType =
   | "upcoming_commitment"
   | "pending_receivable"
   | "received_income"
-  | "log_reminder";
+  | "log_reminder"
+  | "shortcut_update";
 
 export interface AppNotification {
   id: string;
@@ -371,7 +372,7 @@ export interface AppNotification {
   message: string;
   amount?: number;
   date?: string;
-  actionRoute?: "operations/bills" | "operations/inflows" | "expenses" | "budget/distribute";
+  actionRoute?: "operations/bills" | "operations/inflows" | "expenses" | "budget/distribute" | "settings/quick-expense";
   incomeReceipt?: ReceivedIncomeDraft;
   targetId?: string;
   isGroup?: boolean;

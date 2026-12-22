@@ -88,6 +88,26 @@ export const formatPHP = (
   }
 ): string => formatMoney(amount, options);
 
+/**
+ * Formats an amount using the active currency symbol and locale without forcing trailing decimals.
+ */
+export const formatCompactMoney = (
+  amount: number,
+  options?: {
+    showSign?: boolean;
+    currency?: string;
+    locale?: string;
+  }
+): string => {
+  const showSign = options?.showSign ?? false;
+  const config =
+    options?.currency || options?.locale
+      ? resolveCurrencyConfig(options.currency ?? activeCurrency.code, options.locale)
+      : activeCurrency;
+  const sign = amount < 0 ? "-" : showSign && amount > 0 ? "+" : "";
+  return `${sign}${config.symbol}${Math.abs(amount).toLocaleString(config.locale)}`;
+};
+
 export const roundMoney = (val: number): number => {
   return Math.round((Number(val) || 0) * 100) / 100;
 };

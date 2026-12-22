@@ -198,4 +198,30 @@ describe("NotificationModal", () => {
     fireEvent.click(screen.getByText("Notifications"));
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("renders shortcut_update notifications with an Update Shortcut action", () => {
+    const onNavigate = vi.fn();
+    render(
+      <NotificationModal
+        isOpen={true}
+        onClose={vi.fn()}
+        notifications={[
+          {
+            id: "shortcut_update_v2",
+            type: "shortcut_update",
+            title: "New Apple Shortcut Available",
+            message: "We released a new 3-in-1 iPhone Shortcut.",
+            actionRoute: "settings/quick-expense",
+          },
+        ]}
+        onDismiss={vi.fn()}
+        onClearAll={vi.fn()}
+        onNavigate={onNavigate}
+      />
+    );
+
+    expect(screen.getByText("New Apple Shortcut Available")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Update Shortcut/i }));
+    expect(onNavigate).toHaveBeenCalledWith("settings/quick-expense");
+  });
 });

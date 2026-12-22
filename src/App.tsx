@@ -55,7 +55,7 @@ import type { GoalEditorTarget } from "./components/GoalSetupModal";
 import { SyncConflictModal } from "./components/SyncConflictModal";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useTheme } from "./hooks/useTheme";
-import { setActiveCurrency } from "./utils/currency";
+import { formatPHP, setActiveCurrency } from "./utils/currency";
 import { LandingPage } from "./components/LandingPage";
 import { FeatureSpotlightTour } from "./components/FeatureSpotlightTour";
 import { hasUnseenReleaseUpdate, LATEST_RELEASE, markReleaseSeen } from "./constants/releaseUpdates";
@@ -408,7 +408,7 @@ const {
   }, [notifications, syncedSetGlobalData]);
 
   const handleNotificationNavigate = useCallback(
-    (route: "operations/bills" | "operations/inflows" | "expenses") => {
+    (route: "operations/bills" | "operations/inflows" | "expenses" | "settings/quick-expense") => {
       setShowNotificationModal(false);
       if (route === "operations/bills") {
         setActiveTab("operations");
@@ -418,6 +418,10 @@ const {
         setOpsTab("inflows");
       } else if (route === "expenses") {
         setActiveTab("expenses");
+      } else if (route === "settings/quick-expense") {
+        setSettingsInitialTab("general");
+        setHighlightQuickExpense(true);
+        setShowSettingsModal(true);
       }
     },
     []
@@ -1275,7 +1279,7 @@ const copySummaryToClipboard = async () => {
         {cashShortfall > 0 && (
           <div className="warning-material text-xs rounded-2xl px-4 py-3 flex items-center gap-2.5 leading-relaxed">
             <AlertTriangle size={14} className="shrink-0" />
-            <span>Cash available after savings is <strong className="font-mono font-semibold">₱{cashShortfall.toLocaleString("en-US", { minimumFractionDigits: 2 })}</strong> short of covering unpaid commitments{overdueBills.length > 0 ? ` (including ${overdueBills.length} overdue)` : ""}.</span>
+            <span>Cash available after savings is <strong className="font-mono font-semibold">{formatPHP(cashShortfall)}</strong> short of covering unpaid commitments{overdueBills.length > 0 ? ` (including ${overdueBills.length} overdue)` : ""}.</span>
           </div>
         )}
 

@@ -418,9 +418,9 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                               : `${walletLabel} ${goal.source === "savings" ? "Savings" : "Balance"}`}
                       </div>
                       <div className="text-base font-bold font-mono text-strong mt-0.5">
-                        ₱{goalBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        {formatPHP(goalBalance)}
                         <span className="text-[11px] text-faint font-normal block sm:inline sm:ml-1">
-                          / ₱{targetFund.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                          / {formatPHP(targetFund)}
                         </span>
                       </div>
                     </div>
@@ -430,7 +430,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         Monthly Deposit Needed
                       </div>
                       <div className="text-base font-bold font-mono text-blue-400 mt-0.5">
-                        ₱{monthlyDepositNeeded.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        {formatPHP(monthlyDepositNeeded)}
                       </div>
                       <div className="text-[10px] text-faint mt-1 font-mono">
                         Estimated monthly deposit to reach your target.

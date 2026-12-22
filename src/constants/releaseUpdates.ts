@@ -30,6 +30,41 @@ export interface ReleaseUpdate {
  */
 export const RELEASE_UPDATES: readonly ReleaseUpdate[] = [
   {
+    id: "2026-12-22-shortcut-currency-onboarding",
+    date: "Dec 22, 2026",
+    title: "Updated iPhone Shortcut, 10 Currencies & Setup Balances",
+    subtitle: "Install the new 3-in-1 Apple Shortcut, switch display currencies globally, and enter starting wallet balances during setup.",
+    features: [
+      {
+        id: "updated-apple-shortcut",
+        title: "New 3-in-1 iPhone Shortcut — Update Available",
+        badge: "New",
+        summary: "We created a new Apple Shortcut supporting Expense, Transfer, and Add Money right from Back Tap, Action Button, or Control Center.",
+        details: "Open Settings → General → Quick Expense (or tap the banner in Expenses) and tap Update shortcut to install the latest version. Your existing private key keeps working.",
+        tab: "expenses",
+        targetSelector: "[data-guide-screen='expenses']",
+      },
+      {
+        id: "global-currency-selector",
+        title: "10 Display Currencies & Locale Formatting",
+        badge: "New",
+        summary: "Use Finance Tracker in PHP, USD, EUR, GBP, JPY, SGD, AUD, CAD, KRW, or INR across every screen, summary, and export.",
+        details: "Switch your currency anytime in Settings → General → Display Currency. Formatting updates instantly without altering or converting your saved amounts.",
+        tab: "account",
+        targetSelector: "[data-guide-screen='account']",
+      },
+      {
+        id: "bills-and-income-navigation",
+        title: "Bills & Income Navigation + Starting Balances",
+        badge: "Improved",
+        summary: "Operations is now clearly labeled Bills & Income, and first-time setup lets you enter your real bank, e-wallet, and cash balances right away.",
+        tab: "operations",
+        opsTab: "bills",
+        targetSelector: "[data-guide-target='add']",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-sinking-funds-notes-goals",
     date: "Dec 17, 2026",
     title: "Sinking Funds, Multi-Goals & Import from Notes",

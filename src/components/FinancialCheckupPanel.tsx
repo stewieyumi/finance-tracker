@@ -4,7 +4,7 @@ import type { FinanceTransitionCommitter, UnifiedFinanceData } from '../types/fi
 import { applyEmergencyFundGoal, readFinancialCheckup } from '../utils/financialCheckup';
 import { enabledSavingsWalletIds, readWalletSavings } from '../utils/walletSavings';
 import { validateActiveWalletAssignment } from '../utils/financeHelpers';
-import { formatPHP } from '../utils/currency';
+import { formatPHP, getCurrencySymbol } from '../utils/currency';
 import { entryDialogStyles } from './ui/dialogStyles';
 
 interface Props {
@@ -66,7 +66,7 @@ export function FinancialCheckupPanel({ data, month, unpaidCommitments, commitTr
       {!fund.goal && !editing && <p className="text-xs text-muted">No emergency-fund goal set. Your regular Savings still counts in Wallets.</p>}
       {fund.needsReview && <p role="status" className="text-xs text-warning">Review this goal’s Savings wallets before relying on its progress.</p>}
       {editing && <form aria-label="Emergency-fund goal" onSubmit={event => { event.preventDefault(); save(); }} className="space-y-3">
-        <label className="block text-xs text-primary" htmlFor={`${id}-target`}>Emergency-fund target (₱)</label><input id={`${id}-target`} autoFocus type="number" inputMode="decimal" min="0.01" step="0.01" required value={target} onChange={event => { setTarget(event.target.value); setError(''); }} className="min-h-11 w-full min-w-0 rounded-xl border border-subtle bg-surface-input px-3 text-base text-primary" />
+        <label className="block text-xs text-primary" htmlFor={`${id}-target`}>Emergency-fund target ({getCurrencySymbol()})</label><input id={`${id}-target`} autoFocus type="number" inputMode="decimal" min="0.01" step="0.01" required value={target} onChange={event => { setTarget(event.target.value); setError(''); }} className="min-h-11 w-full min-w-0 rounded-xl border border-subtle bg-surface-input px-3 text-base text-primary" />
         <fieldset className="min-w-0"><legend className="mb-2 text-xs font-semibold text-primary">Use Savings from these wallets</legend>{wallets.map(wallet => <label key={wallet.id} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 text-xs text-primary"><input type="checkbox" checked={walletIds.includes(wallet.id)} onChange={event => setWalletIds(current => event.target.checked ? [...current, wallet.id] : current.filter(value => value !== wallet.id))} /><span className="privacy-blur min-w-0 break-words">{wallet.label} · Savings {formatPHP(readWalletSavings(data, wallet.id).savings ?? 0)}</span></label>)}{!wallets.length && <p className="text-xs text-muted">Enable a Savings wallet in Settings → Wallet Defaults first. You can set its Savings amount in Wallets afterward.</p>}</fieldset>
         {onConfigureSavings && <button type="button" onClick={onConfigureSavings} className="min-h-11 rounded-lg bg-fill px-3 text-xs text-primary">Choose Savings wallets in Settings</button>}
         {error && <p role="alert" className="text-xs text-negative">{error}</p>}

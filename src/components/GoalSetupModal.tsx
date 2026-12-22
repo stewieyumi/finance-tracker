@@ -789,7 +789,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                       handleAddSubItem();
                     }
                   }}
-                  placeholder="₱ Optional"
+                  placeholder={`${getCurrencySymbol()} Optional`}
                   className="min-h-10 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 py-2 text-xs text-primary tabular-nums outline-none focus:border-blue-500 sm:w-28"
                 />
                 <button

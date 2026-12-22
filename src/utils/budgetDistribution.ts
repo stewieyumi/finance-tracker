@@ -3,6 +3,7 @@ import { validateActiveWalletAssignment, parseWalletBalance } from './financeHel
 import { expenseCents } from './expenseChanges';
 import { applyAddPayment } from '../hooks/useReceivableActions';
 import { budgetDateKey } from './budgeting';
+import { formatPHP } from './currency';
 import { getMonthKey } from './dateHelpers';
 
 export interface BudgetDistributionInput {
@@ -38,7 +39,7 @@ export function applyBudgetDistribution(data: UnifiedFinanceData, input: BudgetD
     if (cents > 0) allocations.push([wallet, cents]);
     total += cents;
   }
-  if (total !== amount) return reject(total > amount ? 'Allocations exceed the amount. Reduce them before distributing.' : 'Assign every peso first. Unassigned must be ₱0.00.');
+  if (total !== amount) return reject(total > amount ? 'Allocations exceed the amount. Reduce them before distributing.' : `Assign the full amount first. Unassigned must be ${formatPHP(0)}.`);
   for (const wallet of new Set([input.sourceWallet, ...allocations.map(([wallet]) => wallet)])) {
     const validation = validateActiveWalletAssignment(wallet, data.settings, data.wallets);
     if (!validation.ok) return reject(validation.message);

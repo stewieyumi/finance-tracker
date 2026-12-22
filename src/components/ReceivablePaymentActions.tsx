@@ -1,6 +1,7 @@
 import React from "react";
 import { Edit2 } from "lucide-react";
 import { ReceivableViewModel } from "../types/finance";
+import { getCurrencySymbol } from "../utils/currency";
 
 interface ReceivablePaymentActionsProps {
   rec: ReceivableViewModel;
@@ -34,7 +35,7 @@ export const ReceivablePaymentActions: React.FC<ReceivablePaymentActionsProps> =
                 : "whitespace-nowrap shrink-0 px-1.5 py-0.5 text-[10px] font-mono chip-emerald rounded transition"
             }
           >
-            +₱
+            +{getCurrencySymbol()}
           </button>
         </>
       )}

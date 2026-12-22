@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Trash2,
   Sparkles,
+  Smartphone,
 } from "lucide-react";
 
 interface NotificationModalProps {
@@ -68,6 +69,12 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
           wrapper: "bg-blue-500/10 border-blue-500/20",
           border: "border-blue-500/30 hover:border-blue-500/50",
         };
+      case "shortcut_update":
+        return {
+          icon: <Smartphone size={16} className="text-blue-400" />,
+          wrapper: "bg-blue-500/10 border-blue-500/25",
+          border: "border-blue-500/35 hover:border-blue-500/55",
+        };
       default:
         return {
           icon: <Bell size={16} className="text-secondary" />,
@@ -87,6 +94,8 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
         return "Log Expenses";
       case "budget/distribute":
         return "Distribute";
+      case "settings/quick-expense":
+        return "Update Shortcut";
       default:
         return "View Details";
     }

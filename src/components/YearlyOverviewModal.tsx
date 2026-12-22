@@ -6,6 +6,7 @@ import { X, Calendar, ChevronDown, Check } from "lucide-react";
 import { MONTH_LIST, YEAR_LIST } from "../constants/config";
 import { parseMonthKey, parseDateKey, getMonthKey } from "../utils/dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
+import { formatPHP } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 
 interface YearlyOverviewModalProps {
@@ -168,10 +169,10 @@ const fallbackStartMonth = getMonthKey(new Date());
               {activeYear} Commitments
             </div>
             <div className="text-base font-bold font-mono text-rose-400 mt-1">
-              ₱{yearlyStats.totalYearCommitments.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              {formatPHP(yearlyStats.totalYearCommitments)}
             </div>
             <div className="text-[10px] text-faint mt-1 font-mono">
-              Paid: ₱{yearlyStats.totalYearPaid.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              Paid: {formatPHP(yearlyStats.totalYearPaid)}
             </div>
           </div>
 
@@ -181,10 +182,10 @@ const fallbackStartMonth = getMonthKey(new Date());
             </div>
             {globalData.library.receivables.some(r => r.frequency === "No Specific Date") && <p className="mt-1 text-xs text-muted">No-date expectations excluded; actual receipts included below.</p>}
             <div className="text-base font-bold font-mono text-emerald-400 mt-1">
-              ₱{yearlyStats.totalYearProjectedIncome.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              {formatPHP(yearlyStats.totalYearProjectedIncome)}
             </div>
             <div className="text-[10px] text-faint mt-1 font-mono">
-              Collected: ₱{yearlyStats.totalYearCollected.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              Collected: {formatPHP(yearlyStats.totalYearCollected)}
             </div>
           </div>
         </div>
@@ -194,7 +195,7 @@ const fallbackStartMonth = getMonthKey(new Date());
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted font-medium">Net Projected {activeYear} Surplus:</span>
             <span className={`font-mono font-bold text-sm ${yearlyStats.netYearBalance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-              ₱{yearlyStats.netYearBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              {formatPHP(yearlyStats.netYearBalance)}
             </span>
           </div>
         </div>
