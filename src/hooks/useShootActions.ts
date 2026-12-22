@@ -1,12 +1,24 @@
 import {
+  Receivable,
+  ReceivableCategory,
   Shoot,
   ShootCategory,
   ShootStatus,
   UnifiedFinanceData
 } from "../types/finance";
 
+import { getMonthKey, isValidDateKey } from "../utils/dateHelpers";
 import { GIG_BOOKING_STATUSES } from "../utils/gigStatus";
 import { generateId } from "../utils/idHelpers";
+import { isInflowMoney } from "../utils/noDateInflows";
+
+export interface LinkedInflowDraft {
+  amount?: number;
+  amountUnspecified?: boolean;
+  wallet?: string;
+  category?: ReceivableCategory;
+  startMonth?: string;
+}
 
 interface UseShootActionsParams {
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
@@ -22,7 +34,9 @@ export function useShootActions({
     date: string;
     category: ShootCategory;
     status: ShootStatus;
+    linkedInflow?: LinkedInflowDraft;
   }) => {
+    const hasLinkedInflow = Boolean(shoot.linkedInflow);
     setGlobalData(prev => {
       const newShoot: Shoot = {
         id: generateId("s"),
@@ -33,17 +47,41 @@ export function useShootActions({
         completed: false
       };
 
+      let nextReceivables = prev.library.receivables;
+      if (shoot.linkedInflow) {
+        const rawAmt = shoot.linkedInflow.amount ?? 0;
+        const amountUnspecified = Boolean(shoot.linkedInflow.amountUnspecified || rawAmt <= 0);
+        const amount = amountUnspecified ? 0 : (isInflowMoney(rawAmt) ? rawAmt : 0);
+        const hasValidDate = Boolean(shoot.date?.trim() && isValidDateKey(shoot.date.trim()));
+        const fallbackMonth = shoot.linkedInflow.startMonth || getMonthKey(new Date());
+        const linkedReceivable: Receivable = {
+          id: generateId("r"),
+          name: shoot.title.trim(),
+          amount,
+          ...(amountUnspecified ? { amountUnspecified: true } : {}),
+          category: shoot.linkedInflow.category || (shoot.category === "Video Edit" ? "Edit" : "Shoot"),
+          frequency: hasValidDate ? "By Date" : "No Specific Date",
+          wallet: shoot.linkedInflow.wallet || prev.settings?.defaultWallet || prev.settings?.customWallets?.[0]?.id || "main",
+          biMonthlyDays: [],
+          date: hasValidDate ? shoot.date.trim() : "",
+          startMonth: hasValidDate ? "" : fallbackMonth,
+          linkedShootId: newShoot.id,
+        };
+        nextReceivables = [...prev.library.receivables, linkedReceivable];
+      }
+
       return {
         ...prev,
         library: {
           ...prev.library,
-          shoots: [...prev.library.shoots, newShoot]
+          shoots: [...prev.library.shoots, newShoot],
+          receivables: nextReceivables,
         },
         updatedAt: Date.now()
       };
     });
 
-    showToast(`Added ${shoot.title}`);
+    showToast(hasLinkedInflow ? `Added ${shoot.title} with linked inflow` : `Added ${shoot.title}`);
   };
 
 const toggleShootCompletion = (id: string) => {
@@ -97,7 +135,12 @@ const deleteShoot = (id: string) => {
       ...prev.library,
       shoots: prev.library.shoots.filter(
         shoot => shoot.id !== id
-      )
+      ),
+      receivables: prev.library.receivables.map(rec => {
+        if (rec.linkedShootId !== id) return rec;
+        const { linkedShootId: _removed, ...rest } = rec;
+        return rest;
+      }),
     },
     updatedAt: Date.now()
   }));

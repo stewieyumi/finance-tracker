@@ -157,7 +157,14 @@ export function applyReceivableEdit(
         newFrequency === "By Date"
           ? ""
           : newStartMonth,
-      ...(rawEndMonth ? { endMonth: rawEndMonth } : {})
+      ...(rawEndMonth ? { endMonth: rawEndMonth } : {}),
+      ...(() => {
+        const nextLink =
+          editForm.linkedShootId !== undefined
+            ? String(editForm.linkedShootId).trim()
+            : String(item.linkedShootId ?? "").trim();
+        return nextLink ? { linkedShootId: nextLink } : {};
+      })()
     };
 
     return updatedReceivable;

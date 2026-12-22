@@ -1,6 +1,6 @@
 import React, { useId, useRef } from "react";
 import { Plus, X } from "lucide-react";
-import { ReceivableCategory, ReceivableFrequency } from "../types/finance";
+import { ReceivableCategory, ReceivableFrequency, Shoot } from "../types/finance";
 import { formatOrdinal } from "../utils/displayHelpers";
 import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
@@ -15,12 +15,14 @@ export interface NewReceivableForm {
   biMonthlyDays: number[];
   monthlyDay: number;
   date: string;
+  linkedShootId?: string;
 }
 
 interface ReceivableAddModalProps {
   newReceivable: NewReceivableForm;
   categoriesList: string[];
   allWallets: { id: string; label: string }[];
+  availableShoots?: Shoot[];
   onChange: React.Dispatch<React.SetStateAction<NewReceivableForm>>;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -31,6 +33,7 @@ export default function ReceivableAddModal({
   newReceivable,
   categoriesList,
   allWallets,
+  availableShoots = [],
   onChange,
   onClose,
   onSubmit,
@@ -260,6 +263,29 @@ export default function ReceivableAddModal({
                   onChange={(e) => onChange({ ...newReceivable, date: e.target.value })}
                   className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-emerald-500"
                 />
+              </div>
+            )}
+
+            {availableShoots.filter(s => s.status !== "Cancelled").length > 0 && (
+              <div className="col-span-1 sm:col-span-2">
+                <label htmlFor={`${formId}-linked-gig`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
+                  Linked Gig / Task (Optional)
+                </label>
+                <select
+                  id={`${formId}-linked-gig`}
+                  value={newReceivable.linkedShootId || ""}
+                  onChange={(e) => onChange({ ...newReceivable, linkedShootId: e.target.value })}
+                  className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-emerald-500"
+                >
+                  <option value="">None</option>
+                  {availableShoots
+                    .filter(s => s.status !== "Cancelled")
+                    .map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}{s.date ? ` (${s.date})` : ""}
+                      </option>
+                    ))}
+                </select>
               </div>
             )}
           </div>

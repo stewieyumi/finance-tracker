@@ -641,6 +641,7 @@ export function useReceivableActions({
     monthlyDay?: number;
     date?: string;
     wallet?: string;
+    linkedShootId?: string;
   }) => {
     if (receivable.frequency === "By Date" && receivable.date?.trim() && !isValidDateKey(receivable.date)) {
       showToast("Please enter a valid date for this inflow.");
@@ -671,7 +672,8 @@ export function useReceivableActions({
         biMonthlyDays: receivable.frequency === "Bi-monthly" ? receivable.biMonthlyDays || [15, 30] : [],
         monthlyDay: receivable.frequency === "Monthly" ? receivable.monthlyDay || 15 : undefined,
         date: receivable.frequency === "By Date" ? receivable.date || "" : "",
-        startMonth: frequency === "By Date" ? "" : selectedMonth
+        startMonth: frequency === "By Date" ? "" : selectedMonth,
+        ...(receivable.linkedShootId?.trim() ? { linkedShootId: receivable.linkedShootId.trim() } : {})
       };
       return {
         ok: true,
@@ -781,5 +783,39 @@ export function useReceivableActions({
     }
   };
 
-  return { addReceivable, toggleReceivableStatus, addPayment, markFinalPayDone, deleteReceivable };
+  const linkReceivableToShoot = (receivableId: string, shootId: string | undefined) => {
+    const cleanShootId = shootId?.trim() || "";
+    const outcome = executeTransition<ReceivableActionTransitionResult>(prev => {
+      const target = prev.library.receivables.find(item => item.id === receivableId);
+      if (!target) return { ok: false, error: "Inflow not found.", data: prev };
+      if (cleanShootId && !prev.library.shoots.some(s => s.id === cleanShootId)) {
+        return { ok: false, error: "Selected gig was not found.", data: prev };
+      }
+      const nextReceivables = prev.library.receivables.map(item => {
+        if (item.id !== receivableId) return item;
+        if (!cleanShootId) {
+          const { linkedShootId: _removed, ...rest } = item;
+          return rest;
+        }
+        return { ...item, linkedShootId: cleanShootId };
+      });
+      return {
+        ok: true,
+        data: {
+          ...prev,
+          library: { ...prev.library, receivables: nextReceivables },
+          updatedAt: Date.now(),
+        },
+        message: cleanShootId ? `Linked ${target.name} to gig.` : `Unlinked ${target.name}.`,
+      };
+    });
+
+    if (outcome.ok) {
+      if (outcome.message) showToast(outcome.message);
+    } else {
+      showToast(outcome.error);
+    }
+  };
+
+  return { addReceivable, toggleReceivableStatus, addPayment, markFinalPayDone, linkReceivableToShoot, deleteReceivable };
 }

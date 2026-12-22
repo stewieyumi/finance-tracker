@@ -1,10 +1,12 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Camera, Check, Circle, Edit2, Save, Trash2, Plus, Filter, ChevronDown, Calendar, X, CalendarPlus, Upload, RefreshCw, FileText, Share2 } from "lucide-react";
-import { Shoot, ShootCategory, ShootStatus, EditFormData } from "../types/finance";
+import { ArrowDownLeft, Camera, Check, Circle, Edit2, Save, Trash2, Plus, Filter, ChevronDown, Calendar, X, CalendarPlus, Upload, RefreshCw, FileText, Share2, Link2, Unlink } from "lucide-react";
+import { CustomWallet, Receivable, ReceivableCategory, ReceivableFrequency, ReceivableViewModel, Shoot, ShootCategory, ShootStatus, EditFormData } from "../types/finance";
+import type { LinkedInflowDraft } from "../hooks/useShootActions";
+import { formatCompactMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { exportGigToCalendar } from "../utils/calendarExport";
 import { GIG_BOOKING_STATUSES, GIG_CALENDAR_GROUPS, getGigCalendarGroup } from "../utils/gigStatus";
 import { Modal } from "./ui/Modal";
-import { ShootAddModal } from "./ShootAddModal";
+import { NewShootForm, ShootAddModal } from "./ShootAddModal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 import { syncShootsToNotion } from "../utils/notionSync";
 
@@ -15,9 +17,16 @@ interface ShootsTableProps {
   gigsLabel?: string;
   gigCategories?: string[];
   activeShoots: Shoot[];
+  activeReceivables?: ReceivableViewModel[];
+  allReceivables?: Receivable[];
+  customWallets?: CustomWallet[];
+  defaultWallet?: string;
   selectedMonth: string;
   onToggleCompletion: (id: string) => void;
-  onAddShoot: (shoot: { title: string; date: string; category: ShootCategory; status: ShootStatus }) => void;
+  onAddShoot: (shoot: { title: string; date: string; category: ShootCategory; status: ShootStatus; linkedInflow?: LinkedInflowDraft }) => void;
+  onLinkReceivableToShoot?: (receivableId: string, shootId: string | undefined) => void;
+  onAddReceivable?: (rec: { name: string; amount: number; amountUnspecified?: boolean; category: ReceivableCategory; frequency: ReceivableFrequency; biMonthlyDays?: number[]; monthlyDay?: number; date?: string; wallet?: string; linkedShootId?: string }) => void;
+  onJumpToInflows?: () => void;
   onDeleteShoot: (id: string) => void;
   onSaveEdit: (category: "shoots") => void;
   editingId: string | null;
@@ -46,19 +55,85 @@ const getLocalToday = () => {
 };
 
 export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
-  calendarSync, canSyncNotion = false, onChangeStatus, gigsLabel, gigCategories, activeShoots, selectedMonth, onToggleCompletion, onAddShoot, onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
+  calendarSync, canSyncNotion = false, onChangeStatus, gigsLabel, gigCategories, activeShoots,
+  activeReceivables = [], allReceivables, customWallets = [], defaultWallet, selectedMonth,
+  onToggleCompletion, onAddShoot, onLinkReceivableToShoot, onAddReceivable, onJumpToInflows,
+  onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
   onImportNotes, onExportNotes
 }) => {
   const categoriesList = gigCategories?.length ? gigCategories : ["Solo Shoot", "Assistant", "Video Edit", "Event", "Commercial", "Other"];
   const filterList = ["All", ...categoriesList];
+  const initialWallet = useMemo(() => {
+    if (defaultWallet && customWallets.some(w => w.id === defaultWallet)) return defaultWallet;
+    return customWallets[0]?.id || "main";
+  }, [defaultWallet, customWallets]);
 
   const [calendarGig, setCalendarGig] = useState<Shoot | null>(null);
   const [isAdding, setIsAdding] = useState(false);
-  const [newShoot, setNewShoot] = useState({ title: "", date: "", category: "Solo Shoot" as ShootCategory, status: "Confirmed" as ShootStatus });
+  const [newShoot, setNewShoot] = useState<NewShootForm>({ title: "", date: "", category: "Solo Shoot" as ShootCategory, status: "Confirmed" as ShootStatus, createLinkedInflow: false, inflowAmount: "", inflowWallet: initialWallet });
+  const [linkSelectId, setLinkSelectId] = useState("");
+  const [quickLinkAmount, setQuickLinkAmount] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"All" | ShootCategory>("All");
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const todayStr = getLocalToday();
+
+  const mergedReceivables = useMemo(() => {
+    const activeById = new Map(activeReceivables.map(r => [r.id, r]));
+    const source = allReceivables?.length ? allReceivables : activeReceivables;
+    return source.map(rec => {
+      const live = activeById.get(rec.id);
+      return {
+        id: rec.id,
+        name: rec.name,
+        amount: rec.amount,
+        amountUnspecified: rec.amountUnspecified,
+        linkedShootId: rec.linkedShootId,
+        amountReceived: live?.amountReceived ?? 0,
+        collected: live?.collected ?? false,
+        inCurrentMonth: Boolean(live),
+      };
+    });
+  }, [activeReceivables, allReceivables]);
+
+  const linkedInflowsByShoot = useMemo(() => {
+    const map = new Map<string, typeof mergedReceivables>();
+    for (const rec of mergedReceivables) {
+      if (!rec.linkedShootId) continue;
+      const list = map.get(rec.linkedShootId) ?? [];
+      list.push(rec);
+      map.set(rec.linkedShootId, list);
+    }
+    return map;
+  }, [mergedReceivables]);
+
+  const renderLinkedInflowPill = (shootId: string) => {
+    const linked = linkedInflowsByShoot.get(shootId);
+    if (!linked || linked.length === 0) return null;
+    const allCollected = linked.every(r => r.collected);
+    const anyPartial = !allCollected && linked.some(r => r.amountReceived > 0 || r.collected);
+    const hasKnownAmount = linked.some(r => !r.amountUnspecified && r.amount > 0);
+    const totalAmount = linked.reduce((sum, r) => sum + (r.amountUnspecified ? 0 : r.amount), 0);
+    const statusLabel = allCollected ? "Received" : anyPartial ? "Partial" : "Pending";
+    const chipClass = allCollected ? "chip-emerald" : anyPartial ? "chip-cyan" : "chip-amber";
+    const amountLabel = hasKnownAmount ? formatCompactMoney(totalAmount) : "TBD";
+    const prefix = linked.length > 1 ? `${linked.length} inflows · ` : "";
+
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onJumpToInflows?.();
+        }}
+        title="View linked inflow in Inflows"
+        className={`inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-110 ${chipClass}`}
+      >
+        <ArrowDownLeft size={9} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{prefix}{amountLabel} · {statusLabel}</span>
+      </button>
+    );
+  };
 
   const [isSyncingNotion, setIsSyncingNotion] = useState(false);
   const [syncStatus, setSyncStatus] = useState<{
@@ -128,13 +203,40 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
     e.preventDefault();
     const title = newShoot.title.trim();
     if (!title) return;
-    onAddShoot({ title, date: newShoot.date, category: newShoot.category, status: newShoot.status });
-    setNewShoot({ title: "", date: "", category: "Solo Shoot", status: "Confirmed" });
+    let linkedInflow: LinkedInflowDraft | undefined;
+    if (newShoot.createLinkedInflow) {
+      const rawAmt = (newShoot.inflowAmount || "").trim();
+      const parsedAmt = rawAmt ? roundMoney(Number(rawAmt)) : 0;
+      linkedInflow = {
+        amount: Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : 0,
+        amountUnspecified: !rawAmt || !Number.isFinite(parsedAmt) || parsedAmt <= 0,
+        wallet: newShoot.inflowWallet || initialWallet,
+        startMonth: selectedMonth,
+      };
+    }
+    onAddShoot({
+      title,
+      date: newShoot.date,
+      category: newShoot.category,
+      status: newShoot.status,
+      ...(linkedInflow ? { linkedInflow } : {}),
+    });
+    setNewShoot({ title: "", date: "", category: "Solo Shoot", status: "Confirmed", createLinkedInflow: false, inflowAmount: "", inflowWallet: initialWallet });
     setIsAdding(false);
   };
 
-  const handleStartEdit = (shoot: Shoot) => { setEditingId(shoot.id); setEditForm({ ...shoot }); };
-  const handleCancelEdit = () => { setEditingId(null); setEditForm({}); };
+  const handleStartEdit = (shoot: Shoot) => {
+    setEditingId(shoot.id);
+    setEditForm({ ...shoot });
+    setLinkSelectId("");
+    setQuickLinkAmount("");
+  };
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditForm({});
+    setLinkSelectId("");
+    setQuickLinkAmount("");
+  };
 
   const statusSelect = (shoot: Shoot) => (
     <label className="relative shrink-0" onClick={event => event.stopPropagation()}>
@@ -269,6 +371,7 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="chip-amber px-1.5 py-0.2 rounded font-medium">{shoot.category}</span>
                   {shoot.date && (shoot.date === todayStr ? <span className="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-1.5 py-[1px] rounded font-bold uppercase tracking-wider text-[9px] ml-1">Due Today</span> : <span>• {formatShortDate(shoot.date)}</span>)}
+                  {renderLinkedInflowPill(shoot.id)}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
@@ -325,13 +428,16 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
                   </button>
                 </td>
                 <td className="py-3 px-4 text-primary font-medium">
-                  <button
-                    type="button"
-                    onClick={() => onToggleCompletion(shoot.id)}
-                    className={`privacy-blur text-left ${shoot.completed ? "line-through text-faint" : "hover:text-amber-400 transition-colors"} focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded`}
-                  >
-                    {shoot.title}
-                  </button>
+                  <div className="min-w-0 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleCompletion(shoot.id)}
+                      className={`privacy-blur block text-left ${shoot.completed ? "line-through text-faint" : "hover:text-amber-400 transition-colors"} focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 rounded`}
+                    >
+                      {shoot.title}
+                    </button>
+                    {renderLinkedInflowPill(shoot.id)}
+                  </div>
                 </td>
                 <td className="py-3 px-4 text-center whitespace-nowrap">
                   {shoot.date ? (shoot.date === todayStr ? <span className="inline-flex items-center gap-1 text-rose-400 font-bold text-[10px] bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-md shadow-[0_0_10px_rgba(244,63,94,0.1)]"><Calendar size={10} className="text-rose-400" />DUE TODAY</span> : <span className="inline-flex items-center gap-1 text-secondary font-mono text-[11px]"><Calendar size={10} className="text-faint" />{formatShortDate(shoot.date)}</span>) : <span className="text-disabled">—</span>}
@@ -408,6 +514,125 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
                   </select>
                 </div>
               </div>
+              {(onLinkReceivableToShoot || onAddReceivable) && editingId && (() => {
+                const linkedList = linkedInflowsByShoot.get(editingId) ?? [];
+                const linkableCandidates = mergedReceivables.filter(r => r.linkedShootId !== editingId);
+                return (
+                  <div className="rounded-2xl border border-subtle bg-surface-sunken p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <Link2 size={13} className="text-emerald-400" aria-hidden="true" />
+                        Linked Inflows ({linkedList.length})
+                      </span>
+                      {linkedList.length > 0 && onJumpToInflows && (
+                        <button
+                          type="button"
+                          onClick={() => { handleCancelEdit(); onJumpToInflows(); }}
+                          className="text-[11px] font-semibold text-emerald-400 hover:underline"
+                        >
+                          Open Inflows
+                        </button>
+                      )}
+                    </div>
+
+                    {linkedList.length > 0 ? (
+                      <ul className="space-y-1.5">
+                        {linkedList.map(rec => (
+                          <li key={rec.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-low px-2.5 py-2 text-xs">
+                            <div className="min-w-0">
+                              <span className="block truncate font-semibold text-strong">{rec.name}</span>
+                              <span className="text-[11px] text-muted font-mono">
+                                {rec.amountUnspecified ? "TBD" : formatCompactMoney(rec.amount)} · {rec.collected ? "Received" : rec.amountReceived > 0 ? "Partial" : "Pending"}
+                              </span>
+                            </div>
+                            {onLinkReceivableToShoot && (
+                              <button
+                                type="button"
+                                onClick={() => onLinkReceivableToShoot(rec.id, undefined)}
+                                aria-label={`Unlink ${rec.name}`}
+                                className="inline-flex items-center gap-1 rounded-lg bg-fill px-2 py-1 text-[11px] text-muted hover:bg-fill-strong hover:text-primary shrink-0"
+                              >
+                                <Unlink size={11} aria-hidden="true" /> Unlink
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[11px] text-muted">No inflows linked yet. Link an existing payment or create one below.</p>
+                    )}
+
+                    {onLinkReceivableToShoot && linkableCandidates.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label="Link existing inflow"
+                          value={linkSelectId}
+                          onChange={(e) => setLinkSelectId(e.target.value)}
+                          className="min-h-9 min-w-0 flex-1 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-xs text-primary outline-none focus:border-emerald-500"
+                        >
+                          <option value="">Link existing inflow…</option>
+                          {linkableCandidates.map(r => (
+                            <option key={r.id} value={r.id}>
+                              {r.name} ({r.amountUnspecified ? "TBD" : formatCompactMoney(r.amount)})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!linkSelectId}
+                          onClick={() => {
+                            if (!linkSelectId) return;
+                            onLinkReceivableToShoot(linkSelectId, editingId);
+                            setLinkSelectId("");
+                          }}
+                          className="min-h-9 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40 shrink-0"
+                        >
+                          Link
+                        </button>
+                      </div>
+                    )}
+
+                    {onAddReceivable && (
+                      <div className="flex items-center gap-1.5 pt-1 border-t border-subtle">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          placeholder={`New inflow (${getCurrencySymbol()} optional)`}
+                          aria-label="New linked inflow amount"
+                          value={quickLinkAmount}
+                          onChange={(e) => setQuickLinkAmount(e.target.value)}
+                          className="min-h-9 min-w-0 flex-1 rounded-xl border border-strong bg-surface-input px-2.5 py-1.5 text-xs font-mono text-strong outline-none focus:border-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = quickLinkAmount.trim();
+                            const amt = trimmed ? roundMoney(Number(trimmed)) : 0;
+                            const isUnspecified = !trimmed || !Number.isFinite(amt) || amt <= 0;
+                            const dateStr = String(editForm.date || "").trim();
+                            onAddReceivable({
+                              name: String(editForm.title || "Gig Payment").trim(),
+                              amount: isUnspecified ? 0 : amt,
+                              amountUnspecified: isUnspecified || undefined,
+                              category: editForm.category === "Video Edit" ? "Edit" : "Shoot",
+                              frequency: dateStr ? "By Date" : "No Specific Date",
+                              date: dateStr || undefined,
+                              wallet: initialWallet,
+                              linkedShootId: editingId,
+                            });
+                            setQuickLinkAmount("");
+                          }}
+                          className="min-h-9 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong shrink-0 inline-flex items-center gap-1"
+                        >
+                          <Plus size={12} aria-hidden="true" /> Create Inflow
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex items-center gap-2 pt-4 border-t border-inverse/[0.04]">
                 <button onClick={() => { onDeleteShoot(editingId); handleCancelEdit(); }} className="p-3.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 rounded-xl transition flex items-center justify-center shadow-sm"><Trash2 size={16} /></button>
                 <button onClick={() => { onSaveEdit("shoots"); handleCancelEdit(); }} className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-semibold py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-amber-900/20 transition active:scale-[0.98]"><Save size={16} /> Save Changes</button>
@@ -423,6 +648,7 @@ export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
           newShoot={newShoot}
           setNewShoot={setNewShoot}
           categoriesList={categoriesList}
+          allWallets={customWallets}
           onSubmit={handleAddSubmit}
           onCancel={() => setIsAdding(false)}
         />

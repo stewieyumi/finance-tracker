@@ -779,4 +779,31 @@ describe("final-pay partial settlement", () => {
       collected: false,
     });
   });
+
+  it("links and unlinks an inflow to a gig without mutating wallets or logs", () => {
+    const rec = createReceivable({ id: "rec-gig-link", name: "Brand Shoot Pay" });
+    const initial = createTestData();
+    initial.library = {
+      ...initial.library,
+      receivables: [rec],
+      shoots: [{ id: "shoot-1", title: "Brand Shoot", date: "2026-09-18", category: "Commercial", status: "Confirmed", completed: false }],
+    };
+    const harness = createStateHarness(initial);
+    const showToast = vi.fn();
+    const { result } = renderHook(() =>
+      useReceivableActions({
+        globalData: harness.state,
+        setGlobalData: harness.setGlobalData,
+        selectedMonth: "September 2026",
+        showToast,
+      })
+    );
+
+    act(() => result.current.linkReceivableToShoot("rec-gig-link", "shoot-1"));
+    expect(harness.state.library.receivables[0].linkedShootId).toBe("shoot-1");
+    expect(harness.state.wallets).toEqual(initial.wallets);
+
+    act(() => result.current.linkReceivableToShoot("rec-gig-link", undefined));
+    expect(harness.state.library.receivables[0].linkedShootId).toBeUndefined();
+  });
 });
