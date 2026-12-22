@@ -12,7 +12,8 @@ import {
   Receipt,
   Search,
   BookOpen,
-  Download
+  Download,
+  PieChart
 } from "lucide-react";
 import { reconcileDebt } from "../utils/debtReconciliation";
 import { TransactionHistoryItem, UnifiedFinanceData } from "../types/finance";
@@ -21,6 +22,7 @@ import { compareTransactionsNewestFirst, confirmedTransactionMonth, formatHistor
 import { downloadTransactionCsv } from "../utils/transactionCsv";
 import { formatPHP } from "../utils/currency";
 import { Modal } from "./ui/Modal";
+import { CategorySpendingBreakdown, type CategorySpendingItem } from "./CategorySpendingBreakdown";
 
 export interface TransactionHistoryModalProps {
   isOpen: boolean;
@@ -83,6 +85,8 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
   const [exportError, setExportError] = useState("");
   const [showDateRange, setShowDateRange] = useState(false);
+  const [showCategoryBreakdown, setShowCategoryBreakdown] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const invalidRange = Boolean(fromDate && toDate && fromDate > toDate);
@@ -112,6 +116,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const clearAllFilters = () => {
     setSelectedMonth("ALL");
     setSelectedType("all");
+    setSelectedCategory(null);
     setSearchQuery("");
     setFromDate("");
     setToDate("");
@@ -120,7 +125,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   // Reset pagination limit when filters or sort change
   useEffect(() => {
     setDisplayLimit(PAGE_SIZE);
-  }, [selectedMonth, selectedType, sortOrder, searchQuery, fromDate, toDate]);
+  }, [selectedMonth, selectedType, selectedCategory, sortOrder, searchQuery, fromDate, toDate]);
 
   // Derive unique months (YYYY-MM) present in transactions, sorted newest first
   const availableMonths = useMemo(() => {
@@ -175,15 +180,57 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
     return counts;
   }, [scopedTransactions]);
 
-  // Apply type filter and active sort order
-  const filteredTransactions = useMemo(() => {
-    const typed = scopedTransactions.filter(tx => {
+  // Apply type filter before category breakdown & sorting
+  const typedTransactions = useMemo(() => {
+    return scopedTransactions.filter(tx => {
       if (selectedType === "transfer") return Boolean(tx.isTransfer);
       if (selectedType !== "all") return !tx.isTransfer && tx.type === selectedType;
       return true;
     });
-    return sortTransactions(typed, sortOrder);
-  }, [scopedTransactions, selectedType, sortOrder]);
+  }, [scopedTransactions, selectedType]);
+
+  // Category spending breakdown for currently filtered outflow transactions (excludes internal transfers)
+  const categoryBreakdown = useMemo(() => {
+    const totals = new Map<string, { cents: number; count: number }>();
+    let totalCents = 0;
+    for (const tx of typedTransactions) {
+      if (tx.isTransfer || tx.amount >= 0) continue;
+      const cents = Math.round(Math.abs(tx.amount) * 100);
+      if (!Number.isSafeInteger(cents) || cents <= 0) continue;
+      const category = tx.category || (tx.type === "bill" ? "Commitments" : "Other");
+      const prev = totals.get(category) ?? { cents: 0, count: 0 };
+      totals.set(category, { cents: prev.cents + cents, count: prev.count + 1 });
+      totalCents += cents;
+    }
+    const items: CategorySpendingItem[] = Array.from(totals.entries())
+      .map(([category, info]) => ({
+        category,
+        amount: info.cents / 100,
+        count: info.count,
+        filterable: true,
+      }))
+      .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
+    return { items, total: totalCents / 100 };
+  }, [typedTransactions]);
+
+  const activeCategory = useMemo(() => {
+    if (!selectedCategory) return null;
+    return categoryBreakdown.items.some(item => item.category === selectedCategory)
+      ? selectedCategory
+      : null;
+  }, [categoryBreakdown.items, selectedCategory]);
+
+  // Apply category filter and active sort order
+  const filteredTransactions = useMemo(() => {
+    const narrowed = activeCategory
+      ? typedTransactions.filter(tx => {
+          if (tx.isTransfer || tx.amount >= 0) return false;
+          const category = tx.category || (tx.type === "bill" ? "Commitments" : "Other");
+          return category === activeCategory;
+        })
+      : typedTransactions;
+    return sortTransactions(narrowed, sortOrder);
+  }, [typedTransactions, activeCategory, sortOrder]);
 
   // Summary calculations for filtered view
   const summary = useMemo(() => {
@@ -201,7 +248,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
   const visibleTransactions = filteredTransactions.slice(0, displayLimit);
   const hasMore = filteredTransactions.length > displayLimit;
-  const hasActiveFilters = Boolean(selectedMonth !== "ALL" || selectedType !== "all" || searchQuery || fromDate || toDate);
+  const hasActiveFilters = Boolean(selectedMonth !== "ALL" || selectedType !== "all" || activeCategory || searchQuery || fromDate || toDate);
   const rangeSummaryLabel = fromDate && toDate
     ? (fromDate === toDate ? formatShortDay(fromDate) : `${formatShortDay(fromDate)} – ${formatShortDay(toDate)}`)
     : fromDate
@@ -472,22 +519,55 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
           )}
         </div>
 
-        {/* Sort & Reset Toolbar */}
-        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-2.5 pb-1.5 sm:px-5 text-xs">
-          <label className="flex items-center gap-1.5 text-muted">
-            <ArrowUpDown size={13} aria-hidden="true" className="shrink-0" />
-            <select
-              aria-label="Sort transactions"
-              value={sortOrder}
-              onChange={e => setSortOrder(e.target.value as HistorySort)}
-              className="rounded-lg border border-subtle bg-surface-input px-2.5 py-1 text-xs font-medium text-primary outline-none focus:border-blue-500 cursor-pointer"
-            >
-              <option value="newest" className="bg-surface-modal">Newest first</option>
-              <option value="oldest" className="bg-surface-modal">Oldest first</option>
-              <option value="highest" className="bg-surface-modal">Highest amount</option>
-              <option value="lowest" className="bg-surface-modal">Lowest amount</option>
-            </select>
-          </label>
+        {/* Sort, Category Breakdown & Reset Toolbar */}
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 pt-2.5 pb-1.5 sm:px-5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-muted">
+              <ArrowUpDown size={13} aria-hidden="true" className="shrink-0" />
+              <select
+                aria-label="Sort transactions"
+                value={sortOrder}
+                onChange={e => setSortOrder(e.target.value as HistorySort)}
+                className="rounded-lg border border-subtle bg-surface-input px-2.5 py-1 text-xs font-medium text-primary outline-none focus:border-blue-500 cursor-pointer"
+              >
+                <option value="newest" className="bg-surface-modal">Newest first</option>
+                <option value="oldest" className="bg-surface-modal">Oldest first</option>
+                <option value="highest" className="bg-surface-modal">Highest amount</option>
+                <option value="lowest" className="bg-surface-modal">Lowest amount</option>
+              </select>
+            </label>
+            {categoryBreakdown.items.length > 0 && categoryBreakdown.total > 0 && (
+              <button
+                type="button"
+                aria-expanded={showCategoryBreakdown}
+                onClick={() => setShowCategoryBreakdown(prev => !prev)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                  showCategoryBreakdown || activeCategory
+                    ? "border-blue-500/40 bg-blue-500/15 text-blue-400"
+                    : "border-subtle bg-surface-input text-muted hover:text-primary"
+                }`}
+              >
+                <PieChart size={12} aria-hidden="true" />
+                <span>By category ({categoryBreakdown.items.length})</span>
+                <ChevronDown
+                  size={12}
+                  aria-hidden="true"
+                  className={`transition-transform duration-200 ${showCategoryBreakdown ? "rotate-180" : ""}`}
+                />
+              </button>
+            )}
+            {activeCategory && (
+              <button
+                type="button"
+                aria-label={`Clear ${activeCategory} filter`}
+                onClick={() => setSelectedCategory(null)}
+                className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-400 transition hover:bg-blue-500/25"
+              >
+                <span>{activeCategory}</span>
+                <X size={11} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           {hasActiveFilters && (
             <button
               type="button"
@@ -508,6 +588,29 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
           style={historyListHeight !== undefined ? { height: historyListHeight } : undefined}
           className="history-sheet-list overflow-y-auto overscroll-contain px-4 pb-4 pt-1.5 sm:px-5 sm:pb-5 space-y-2.5"
         >
+          {showCategoryBreakdown && categoryBreakdown.items.length > 0 && categoryBreakdown.total > 0 && (
+            <section
+              aria-label="Spending by category"
+              className="rounded-2xl border border-subtle bg-surface-sunken p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-primary">Outflows by category</span>
+                <span className="privacy-blur font-mono font-bold text-strong">
+                  {formatPHP(categoryBreakdown.total)}
+                </span>
+              </div>
+              <CategorySpendingBreakdown
+                items={categoryBreakdown.items}
+                total={categoryBreakdown.total}
+                activeCategory={activeCategory}
+                onSelectCategory={setSelectedCategory}
+                ariaLabel="Transaction history spending by category"
+              />
+              <p className="text-[11px] text-muted">
+                Tap a category to filter the list below. Internal transfers are excluded.
+              </p>
+            </section>
+          )}
           {historyLoans.length > 0 && (
             <details className="rounded-xl border border-subtle bg-surface-sunken p-3 text-xs">
               <summary className="cursor-pointer font-semibold text-primary">Payment history details ({historyLoans.length})</summary>

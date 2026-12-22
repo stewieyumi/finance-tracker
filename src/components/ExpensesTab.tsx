@@ -3,7 +3,7 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronDown, ChevronRight, BookOpen, FileText, Share2, PieChart } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2 } from "lucide-react";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
@@ -28,7 +28,6 @@ import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { findPossibleDuplicateExpense, readReceiptDraft } from "../utils/receiptDraft";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
-import { CategorySpendingBreakdown, getCategoryBarColor, type CategorySpendingItem } from "./CategorySpendingBreakdown";
 
 const EXPENSE_CATEGORIES: ExpenseCategory[] = ["Food & Dining", "Transport", "Utilities", "Laundry & Home", "Shopping", "Other"];
 
@@ -289,52 +288,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   const monthFeeTotal = roundMoney(monthFeeTransactions.reduce((sum, tx) => sum + tx.transferFee!, 0));
   const monthTotal = roundMoney(monthExpenses.reduce((total, expense) => total + expense.amount, 0) + monthFeeTotal);
 
-  const [showCategoryBreakdown, setShowCategoryBreakdown] = useState(false);
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
   const shortcutState = evaluateShortcutMeta(shortcutMeta, undefined, renderedAt);
   const showQuickExpenseBanner = Boolean(onOpenQuickExpenseSetup) && shortcutState.status !== "ready";
-
-  const monthCategoryItems = useMemo<CategorySpendingItem[]>(() => {
-    const totals = new Map<string, { amount: number; count: number }>();
-    for (const exp of monthExpenses) {
-      const key = exp.category || "Other";
-      const prev = totals.get(key) ?? { amount: 0, count: 0 };
-      totals.set(key, {
-        amount: roundMoney(prev.amount + exp.amount),
-        count: prev.count + 1,
-      });
-    }
-    const items: CategorySpendingItem[] = Array.from(totals.entries()).map(([category, info]) => ({
-      category,
-      amount: info.amount,
-      count: info.count,
-      filterable: true,
-    }));
-    if (monthFeeTotal > 0) {
-      items.push({
-        category: "Transfer fees",
-        amount: monthFeeTotal,
-        count: monthFeeTransactions.length,
-        filterable: false,
-      });
-    }
-    return items.sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
-  }, [monthExpenses, monthFeeTotal, monthFeeTransactions.length]);
-
-  const activeCategoryFilter = useMemo(() => {
-    if (!selectedCategoryFilter) return null;
-    return expenses.some(exp => (exp.category || "Other") === selectedCategoryFilter)
-      ? selectedCategoryFilter
-      : null;
-  }, [expenses, selectedCategoryFilter]);
-
-  const visibleExpenses = useMemo(
-    () =>
-      activeCategoryFilter
-        ? expenses.filter(exp => (exp.category || "Other") === activeCategoryFilter)
-        : expenses,
-    [expenses, activeCategoryFilter]
-  );
 
   return (
     <>
@@ -410,76 +365,6 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               </button>
             )}
           </div>
-
-          {monthCategoryItems.length > 0 && monthTotal > 0 && (
-            <div className="mt-3 border-t border-subtle pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  aria-expanded={showCategoryBreakdown}
-                  onClick={() => setShowCategoryBreakdown(prev => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary transition hover:text-blue-400"
-                >
-                  <PieChart size={13} aria-hidden="true" className="text-blue-400" />
-                  <span>By category ({monthCategoryItems.length})</span>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className={`text-muted transition-transform duration-200 ${showCategoryBreakdown ? "rotate-180" : ""}`}
-                  />
-                </button>
-                {activeCategoryFilter && (
-                  <button
-                    type="button"
-                    aria-label={`Clear ${activeCategoryFilter} filter`}
-                    onClick={() => setSelectedCategoryFilter(null)}
-                    className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-400 transition hover:bg-blue-500/25"
-                  >
-                    <span>{activeCategoryFilter}</span>
-                    <X size={11} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              {!showCategoryBreakdown && (
-                <div
-                  aria-hidden="true"
-                  className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-fill"
-                >
-                  {monthCategoryItems.map((item, index) => (
-                    <span
-                      key={item.category}
-                      className={getCategoryBarColor(item.category, index)}
-                      style={{ width: `${Math.max(0, Math.min(100, (item.amount / monthTotal) * 100))}%` }}
-                    />
-                  ))}
-                </div>
-              )}
-
-              <div
-                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                  showCategoryBreakdown ? "mt-2.5 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-                }`}
-              >
-                <div className="overflow-hidden">
-                  {showCategoryBreakdown && (
-                    <div className="space-y-1.5">
-                      <CategorySpendingBreakdown
-                        items={monthCategoryItems}
-                        total={monthTotal}
-                        activeCategory={activeCategoryFilter}
-                        onSelectCategory={setSelectedCategoryFilter}
-                        ariaLabel={`${selectedMonth} spending by category`}
-                      />
-                      <p className="px-2 text-[11px] text-muted">
-                        Tap a category to filter Recent Transactions below.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
         </section>
 
         <section id="expense-entry" aria-labelledby="expense-entry-title" tabIndex={-1} className="scroll-mt-4 rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
@@ -516,21 +401,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
 
         {/* Recent Expenses Ledger */}
         <div className="rounded-2xl bg-surface p-3 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex items-center gap-2">
-              <h2 data-guide-target="recent-expenses" className="text-sm font-semibold text-primary">Recent Transactions</h2>
-              {activeCategoryFilter && (
-                <button
-                  type="button"
-                  aria-label={`Remove ${activeCategoryFilter} filter`}
-                  onClick={() => setSelectedCategoryFilter(null)}
-                  className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-400 transition hover:bg-blue-500/25"
-                >
-                  <span>{activeCategoryFilter} ({visibleExpenses.length})</span>
-                  <X size={11} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+          <div className="flex items-center justify-between mb-4">
+            <h2 data-guide-target="recent-expenses" className="text-sm font-semibold text-primary">Recent Transactions</h2>
             <span className="privacy-blur text-xs text-muted">All time: {formatPHP(totalSpent)}</span>
           </div>
 
@@ -538,14 +410,10 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
           <div ref={expenseListRef} role="region" aria-label="Recent expenses" tabIndex={0}
             style={{ height: expenseListHeight ?? "40dvh" }}
             className="overflow-y-auto overscroll-contain rounded-xl bg-surface-low divide-y divide-subtle">
-            {visibleExpenses.length === 0 ? (
-              <div className="py-8 text-center text-faint text-xs italic">
-                {activeCategoryFilter
-                  ? `No expenses logged under ${activeCategoryFilter}.`
-                  : "No expenses logged yet. Tap scan or manual to start tracking."}
-              </div>
+            {expenses.length === 0 ? (
+              <div className="py-8 text-center text-faint text-xs italic">No expenses logged yet. Tap scan or manual to start tracking.</div>
             ) : (
-              visibleExpenses.map(exp => {
+              expenses.map(exp => {
                 // Format the raw YYYY-MM-DD date into a cleaner format (e.g., "Sep 16, 2026")
                 const formattedDate = formatTransactionDateTime(exp.date, exp.loggedAt);
 
