@@ -9,13 +9,16 @@ interface ReceivableMobileRowProps {
   rec: ReceivableViewModel;
   walletLabel?: string;
   customPayAmount: string;
+  markFinalOnAdd?: boolean;
   paydayChoice?: React.ReactNode;
   payPopoverId: string | null;
   onToggleStatus: (rec: ReceivableViewModel) => void;
   onTogglePaymentPopover: (id: string) => void;
   onEdit: (rec: ReceivableViewModel) => void;
   onCustomPayAmountChange: (value: string) => void;
+  onMarkFinalOnAddChange?: (checked: boolean) => void;
   onCustomPaySubmit: (rec: ReceivableViewModel) => void;
+  onMarkFinalPayDone?: (rec: ReceivableViewModel) => void;
   onClosePaymentPopover: () => void;
 }
 
@@ -23,18 +26,25 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
   rec,
   walletLabel,
   customPayAmount,
+  markFinalOnAdd = false,
   paydayChoice,
   payPopoverId,
   onToggleStatus,
   onTogglePaymentPopover,
   onEdit,
   onCustomPayAmountChange,
+  onMarkFinalOnAddChange,
   onCustomPaySubmit,
+  onMarkFinalPayDone,
   onClosePaymentPopover,
 }) => {
   const isBiMonthly = rec.frequency === "Bi-monthly";
+  const isFinalMonth =
+    (rec.frequency === "Monthly" || rec.frequency === "Bi-monthly") &&
+    Boolean(rec.endMonth && rec.endMonth === rec.targetMonthForDue);
   const received = rec.amountReceived || 0;
   const isPartial = !rec.collected && received > 0;
+  const isSettledFinalPartial = Boolean(rec.collected && rec.settledFinal && received < rec.amount);
 
   return (
     <div
@@ -84,10 +94,14 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
                 rec.collected ? "text-emerald-400" : "text-strong"
               }`}
             >
-              {rec.amountUnspecified ? "—" : formatPHP(rec.amount)}
+              {rec.amountUnspecified ? "—" : formatPHP(isSettledFinalPartial ? received : rec.amount)}
             </span>
 
-            {isPartial ? (
+            {isSettledFinalPartial ? (
+              <div className="text-[9px] text-muted font-mono mt-0.5">
+                Final pay (of {formatPHP(rec.amount)})
+              </div>
+            ) : isPartial ? (
               <div className="space-y-0.5 mt-0.5">
                 <div className="text-[10px] text-emerald-400 font-mono font-medium">
                   {formatPHP(received)} received
@@ -151,6 +165,7 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
             <ReceivablePaymentActions
               rec={rec}
               onTogglePaymentPopover={onTogglePaymentPopover}
+              onMarkFinalPayDone={onMarkFinalPayDone}
               onEdit={onEdit}
               variant="mobile"
             />
@@ -160,37 +175,63 @@ export const ReceivableMobileRow: React.FC<ReceivableMobileRowProps> = ({
         {payPopoverId === rec.id && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="mt-2 pt-2 border-t border-strong/60 flex flex-wrap items-center gap-1.5"
+            className="mt-2 pt-2 border-t border-strong/60 space-y-2"
           >
-            {paydayChoice}
-            <input
-              type="number"
-              inputMode="decimal"
-              placeholder={`${getCurrencySymbol()} Amount`}
-              value={customPayAmount}
-              onChange={(e) => onCustomPayAmountChange(e.target.value)}
-              className="w-24 bg-surface-input border border-strong rounded px-2 py-1 text-xs text-strong font-mono outline-none"
-            />
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onCustomPaySubmit(rec);
-              }}
-              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold"
-            >
-              Add
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClosePaymentPopover();
-              }}
-              className="p-1 text-muted hover:text-strong"
-            >
-              <X size={12} />
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {paydayChoice}
+              <input
+                type="number"
+                inputMode="decimal"
+                placeholder={`${getCurrencySymbol()} Amount`}
+                value={customPayAmount}
+                onChange={(e) => onCustomPayAmountChange(e.target.value)}
+                className="w-24 bg-surface-input border border-strong rounded px-2 py-1 text-xs text-strong font-mono outline-none"
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCustomPaySubmit(rec);
+                }}
+                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold whitespace-nowrap"
+              >
+                {isFinalMonth && markFinalOnAdd ? "Add & Done" : "Add"}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClosePaymentPopover();
+                }}
+                aria-label="Close payment popover"
+                className="p-1 text-muted hover:text-strong ml-auto"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            {isFinalMonth && onMarkFinalOnAddChange && (
+              <label className="flex items-center gap-2 text-xs text-secondary cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={markFinalOnAdd}
+                  onChange={(e) => onMarkFinalOnAddChange(e.target.checked)}
+                  className="h-4 w-4 rounded border-strong accent-emerald-500 cursor-pointer"
+                />
+                <span>Mark done (final pay)</span>
+              </label>
+            )}
+            {isFinalMonth && isPartial && onMarkFinalPayDone && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMarkFinalPayDone(rec);
+                }}
+                className="w-full min-h-9 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-500 hover:bg-amber-500/20 transition"
+              >
+                Mark {formatCompactMoney(received)} as final pay done
+              </button>
+            )}
           </div>
         )}
       </div>

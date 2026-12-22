@@ -9,7 +9,9 @@ import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeH
 import { getFinanceAuth } from "../utils/financeAuth";
 import {
   evaluateShortcutMeta,
+  readShortcutUsage,
   readStoredShortcutMeta,
+  resolveShortcutBannerState,
   SHORTCUT_META_EVENT,
   SHORTCUT_META_KEY,
   StoredShortcutMeta,
@@ -112,7 +114,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
 
   useEffect(() => {
     if (!onOpenQuickExpenseSetup || !shortcutOwner || !hasShortcutSession) return;
-    if (readStoredShortcutMeta(shortcutOwner)) return;
+    const existingMeta = readStoredShortcutMeta(shortcutOwner);
+    if (existingMeta?.setupCompleted || existingMeta?.expiresAt) return;
     const currentAuth = getFinanceAuth();
     if (!currentAuth.headers["X-Finance-Session"]) return;
     const controller = new AbortController();
@@ -126,7 +129,9 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
       .then(result => {
         if (!result || controller.signal.aborted || getFinanceAuth().key !== currentAuth.key) return;
         if (result.connected && typeof result.expiresAt === "number") {
+          const latest = readStoredShortcutMeta(currentAuth.key);
           const nextMeta: StoredShortcutMeta = {
+            ...(latest ?? {}),
             owner: currentAuth.key,
             expiresAt: result.expiresAt,
             walletSelection: result.walletSelection,
@@ -289,7 +294,22 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   const monthTotal = roundMoney(monthExpenses.reduce((total, expense) => total + expense.amount, 0) + monthFeeTotal);
 
   const shortcutState = evaluateShortcutMeta(shortcutMeta, undefined, renderedAt);
-  const showQuickExpenseBanner = Boolean(onOpenQuickExpenseSetup) && shortcutState.status !== "ready";
+  const shortcutUsage = useMemo(() => readShortcutUsage(globalData), [globalData]);
+  const shortcutBanner = resolveShortcutBannerState(shortcutState, shortcutMeta, shortcutUsage, renderedAt);
+  const showQuickExpenseBanner = Boolean(onOpenQuickExpenseSetup) && shortcutBanner.visible;
+
+  const handleDismissShortcutBanner = () => {
+    const ownerKey = shortcutOwner || "default";
+    const latest = readStoredShortcutMeta(ownerKey);
+    const nextMeta: StoredShortcutMeta = {
+      ...(latest ?? {}),
+      owner: ownerKey,
+      bannerDismissedAt: Date.now(),
+      bannerDismissedStatus: shortcutBanner.mode,
+    };
+    writeStoredShortcutMeta(nextMeta);
+    setShortcutMeta(nextMeta);
+  };
 
   return (
     <>
@@ -297,52 +317,73 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
       <GuideButton screen="expenses" name="Expenses" inPageHeader />
 
         {showQuickExpenseBanner && (
-          <button
-            type="button"
-            onClick={onOpenQuickExpenseSetup}
-            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm transition hover:brightness-95 dark:hover:brightness-110 ${
-              shortcutState.status === "expired"
+          <div
+            role="region"
+            aria-label="Quick Expense shortcut reminder"
+            className={`flex w-full items-center gap-2 rounded-2xl border pr-2 shadow-sm transition ${
+              shortcutBanner.mode === "expired"
                 ? "border-rose-500/30 bg-rose-500/10"
-                : shortcutState.status === "expiring-soon"
+                : shortcutBanner.mode === "expiring-soon"
                   ? "border-amber-500/30 bg-amber-500/10"
                   : "border-blue-500/25 bg-blue-500/10"
             }`}
           >
-            <span className="flex min-w-0 items-center gap-3">
-              <span
-                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                  shortcutState.status === "expired"
-                    ? "bg-rose-500/15 text-rose-500"
-                    : shortcutState.status === "expiring-soon"
-                      ? "bg-amber-500/15 text-amber-500"
-                      : "bg-blue-600 text-white"
-                }`}
-              >
-                <Zap size={16} aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-strong">
-                  {shortcutState.status === "expired"
-                    ? "Renew Quick Expense"
-                    : shortcutState.status === "expiring-soon"
-                      ? `Quick Expense expires in ${shortcutState.daysLeft} ${shortcutState.daysLeft === 1 ? "day" : "days"}`
-                      : shortcutState.status === "update-available"
-                        ? "Update Quick Expense Shortcut"
-                        : "Set up Quick Expense"}
+            <button
+              type="button"
+              onClick={onOpenQuickExpenseSetup}
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl py-3 pl-4 pr-1 text-left transition hover:brightness-95 dark:hover:brightness-110"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <span
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                    shortcutBanner.mode === "expired"
+                      ? "bg-rose-500/15 text-rose-500"
+                      : shortcutBanner.mode === "expiring-soon"
+                        ? "bg-amber-500/15 text-amber-500"
+                        : "bg-blue-600 text-white"
+                  }`}
+                >
+                  <Zap size={16} aria-hidden="true" />
                 </span>
-                <span className="block text-xs text-muted">
-                  {shortcutState.status === "expired"
-                    ? "Your shortcut key expired. Tap to set up a fresh 90-day key."
-                    : shortcutState.status === "expiring-soon"
-                      ? "Tap to renew for 90 days—your existing shortcut key keeps working."
-                      : shortcutState.status === "update-available"
-                        ? "A new 3-in-1 iPhone Shortcut (Expense, Transfer & Add Money) is available. Tap to install."
-                        : "Log expenses, transfers, or added money in 1 tap from your iPhone."}
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-strong">
+                    {shortcutBanner.mode === "expired"
+                      ? "Renew Quick Expense"
+                      : shortcutBanner.mode === "expiring-soon"
+                        ? `Quick Expense expires in ${shortcutState.daysLeft} ${shortcutState.daysLeft === 1 ? "day" : "days"}`
+                        : shortcutBanner.mode === "update-available"
+                          ? "Update Quick Expense Shortcut"
+                          : shortcutBanner.mode === "unused"
+                            ? "Try your Quick Expense Shortcut"
+                            : "Set up Quick Expense"}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {shortcutBanner.mode === "expired"
+                      ? "Your shortcut key expired. Tap to set up a fresh 90-day key."
+                      : shortcutBanner.mode === "expiring-soon"
+                        ? "Tap to renew for 90 days—your existing shortcut key keeps working."
+                        : shortcutBanner.mode === "update-available"
+                          ? "A new 3-in-1 iPhone Shortcut (Expense, Transfer & Add Money) is available. Tap to install."
+                          : shortcutBanner.mode === "unused"
+                            ? shortcutBanner.daysSinceLastUse !== null
+                              ? `Not used in ${shortcutBanner.daysSinceLastUse} days. Tap to check your iPhone trigger or refresh wallets.`
+                              : "No shortcut entries logged yet. Tap to finish setup or check your iPhone trigger."
+                            : "Log expenses, transfers, or added money in 1 tap from your iPhone."}
+                  </span>
                 </span>
               </span>
-            </span>
-            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
-          </button>
+              <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissShortcutBanner}
+              aria-label="Dismiss Quick Expense reminder"
+              title="Close (reminds again later if unused)"
+              className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition hover:bg-fill hover:text-primary"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
         )}
 
         <section aria-labelledby="expenses-month" className="rounded-2xl border border-subtle bg-surface-elevated p-4 shadow-sm sm:p-5">

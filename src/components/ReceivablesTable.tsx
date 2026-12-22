@@ -20,7 +20,8 @@ interface ReceivablesTableProps {
   activeReceivables: ReceivableViewModel[];
   selectedMonth: string;
   onToggleStatus: (rec: ReceivableViewModel) => void;
-  onAddPayment: (rec: ReceivableViewModel, amt: number, paydayDay?: number) => void;
+  onAddPayment: (rec: ReceivableViewModel, amt: number, paydayDay?: number, markAsFinal?: boolean) => void;
+  onMarkFinalPayDone?: (rec: ReceivableViewModel) => void;
   onAddReceivable: (rec: { name: string; amount: number; amountUnspecified?: boolean; category: ReceivableCategory; frequency: ReceivableFrequency; biMonthlyDays?: number[]; monthlyDay?: number; date?: string; wallet?: string; }) => void;
   onDeleteReceivable: (id: string) => void;
   onSaveEdit: (category: "receivables") => void;
@@ -35,7 +36,7 @@ interface ReceivablesTableProps {
 
 export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
   inflowsLabel, inflowCategories, walletLabels, defaultWallet, customWallets, activeReceivables, selectedMonth,
-  onToggleStatus, onAddPayment, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
+  onToggleStatus, onAddPayment, onMarkFinalPayDone, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
   onImportNotes, onExportNotes
 }) => {
   const categoriesList = inflowCategories?.length ? inflowCategories : ["Salary", "Shoot", "Edit", "Payment", "Other"];
@@ -55,6 +56,7 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
   const [payPopoverId, setPayPopoverId] = useState<string | null>(null);
   const [customPayAmount, setCustomPayAmount] = useState<string>("");
   const [customPayday, setCustomPayday] = useState("");
+  const [markFinalOnAdd, setMarkFinalOnAdd] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -129,19 +131,34 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
       onAddPayment(rec, rec.amountReceived > 0 ? remaining : firstAmount);
     }
   };
+  const isFinalMonthRec = (rec: ReceivableViewModel) =>
+    (rec.frequency === "Monthly" || rec.frequency === "Bi-monthly") &&
+    Boolean(rec.endMonth && rec.endMonth === rec.targetMonthForDue);
+
   const handleCustomPaySubmit = (rec: ReceivableViewModel) => {
     const amount = Number(customPayAmount);
     if (!Number.isFinite(amount) || amount <= 0) return;
+    const shouldMarkFinal = markFinalOnAdd && isFinalMonthRec(rec);
     if (customPayday && rec.frequency === "Bi-monthly") {
-      onAddPayment(rec, amount, Number(customPayday));
+      if (shouldMarkFinal) onAddPayment(rec, amount, Number(customPayday), true);
+      else onAddPayment(rec, amount, Number(customPayday));
     } else {
-      onAddPayment(rec, amount);
+      if (shouldMarkFinal) onAddPayment(rec, amount, undefined, true);
+      else onAddPayment(rec, amount);
     }
     setPayPopoverId(null);
   };
+  const handleMarkFinalPayDone = onMarkFinalPayDone
+    ? (rec: ReceivableViewModel) => {
+        setPayPopoverId(null);
+        onMarkFinalPayDone(rec);
+      }
+    : undefined;
   const togglePaymentPopover = (id: string) => {
+    const target = activeReceivables.find(rec => rec.id === id);
     setCustomPayAmount("");
     setCustomPayday("");
+    setMarkFinalOnAdd(Boolean(target && isFinalMonthRec(target)));
     setPayPopoverId(current => current === id ? null : id);
   };
   const renderPaydayChoice = (rec: ReceivableViewModel) => {
@@ -252,13 +269,16 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
               rec={rec}
               walletLabel={rec.wallet ? allWallets.find(w => w.id === rec.wallet)?.label : undefined}
               customPayAmount={customPayAmount}
+              markFinalOnAdd={markFinalOnAdd}
               paydayChoice={payPopoverId === rec.id ? renderPaydayChoice(rec) : null}
               payPopoverId={payPopoverId}
               onToggleStatus={handlePaymentStatus}
               onTogglePaymentPopover={togglePaymentPopover}
               onEdit={handleStartEdit}
               onCustomPayAmountChange={setCustomPayAmount}
+              onMarkFinalOnAddChange={setMarkFinalOnAdd}
               onCustomPaySubmit={handleCustomPaySubmit}
+              onMarkFinalPayDone={handleMarkFinalPayDone}
               onClosePaymentPopover={() => setPayPopoverId(null)}
             />
           ))}
@@ -286,13 +306,16 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
                 rec={rec}
                 walletLabel={rec.wallet ? allWallets.find(w => w.id === rec.wallet)?.label : undefined}
                 customPayAmount={customPayAmount}
+                markFinalOnAdd={markFinalOnAdd}
                 paydayChoice={payPopoverId === rec.id ? renderPaydayChoice(rec) : null}
                 payPopoverId={payPopoverId}
                 onToggleStatus={handlePaymentStatus}
                 onTogglePaymentPopover={togglePaymentPopover}
                 onEdit={handleStartEdit}
                 onCustomPayAmountChange={setCustomPayAmount}
+                onMarkFinalOnAddChange={setMarkFinalOnAdd}
                 onCustomPaySubmit={handleCustomPaySubmit}
+                onMarkFinalPayDone={handleMarkFinalPayDone}
                 onClosePaymentPopover={() => setPayPopoverId(null)}
               />
             ))}

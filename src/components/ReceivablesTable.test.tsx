@@ -360,3 +360,66 @@ describe("one-time no-date inflow controls", () => {
     expect(handlers.setEditingId).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("final-pay partial mark-done controls", () => {
+  it("defaults Mark done (final pay) checked in +₱ popover on final-month inflows and passes markAsFinal", () => {
+    const rec = createReceivable({
+      id: "rec-final",
+      name: "Final Salary",
+      amount: 30000,
+      frequency: "Bi-monthly",
+      biMonthlyDays: [15, 30],
+      endMonth: "September 2026",
+      targetMonthForDue: "September 2026",
+    });
+    const { onAddPayment } = renderReceivablesTable([rec]);
+    const desktopRow = screen.getByTestId("receivable-desktop-row-rec-final");
+
+    fireEvent.click(within(desktopRow).getByRole("button", { name: "+₱" }));
+    const checkbox = within(desktopRow).getByRole("checkbox", { name: /mark done \(final pay\)/i });
+    expect(checkbox).toBeChecked();
+
+    fireEvent.change(within(desktopRow).getByPlaceholderText("+₱"), { target: { value: "12500" } });
+    fireEvent.click(within(desktopRow).getByRole("button", { name: "Add & Done" }));
+    expect(onAddPayment).toHaveBeenCalledWith(rec, 12500, undefined, true);
+  });
+
+  it("shows a Done button for already-partially-received final-month inflows", () => {
+    const rec = createReceivable({
+      id: "rec-partial-final",
+      name: "Final Salary",
+      amount: 30000,
+      frequency: "Bi-monthly",
+      biMonthlyDays: [15, 30],
+      amountReceived: 12500,
+      collected: false,
+      endMonth: "September 2026",
+      targetMonthForDue: "September 2026",
+    });
+    const onMarkFinalPayDone = vi.fn();
+    renderReceivablesTable([rec], { onMarkFinalPayDone });
+
+    const desktopRow = screen.getByTestId("receivable-desktop-row-rec-partial-final");
+    fireEvent.click(within(desktopRow).getByRole("button", { name: /mark final salary final pay done/i }));
+    expect(onMarkFinalPayDone).toHaveBeenCalledWith(rec);
+  });
+
+  it("displays the actual received amount and regular salary note when settled as final pay", () => {
+    const rec = createReceivable({
+      id: "rec-settled-final",
+      name: "Final Salary",
+      amount: 30000,
+      frequency: "Bi-monthly",
+      amountReceived: 12500,
+      collected: true,
+      settledFinal: true,
+      endMonth: "September 2026",
+      targetMonthForDue: "September 2026",
+    });
+    renderReceivablesTable([rec]);
+
+    const desktopRow = screen.getByTestId("receivable-desktop-row-rec-settled-final");
+    expect(within(desktopRow).getByText("₱12,500.00")).toBeInTheDocument();
+    expect(within(desktopRow).getByText(/Final pay \(of ₱30,000\.00\)/)).toBeInTheDocument();
+  });
+});

@@ -54,7 +54,8 @@ interface OperationsTabProps {
   onResetMonthOverride: (billId: string) => void;
 
   onToggleReceivableStatus: (rec: ReceivableViewModel) => void;
-  onAddPayment: (rec: ReceivableViewModel, amount: number, paydayDay?: number) => void;
+  onAddPayment: (rec: ReceivableViewModel, amount: number, paydayDay?: number, markAsFinal?: boolean) => void;
+  onMarkFinalPayDone?: (rec: ReceivableViewModel) => void;
   onAddReceivable: (rec: {
     name: string;
     amount: number;
@@ -117,6 +118,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
 
   onToggleReceivableStatus,
   onAddPayment,
+  onMarkFinalPayDone,
   onAddReceivable,
   onDeleteReceivable,
   onSaveReceivableEdit,
@@ -225,6 +227,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               selectedMonth={selectedMonth}
               onToggleStatus={onToggleReceivableStatus}
               onAddPayment={onAddPayment}
+              onMarkFinalPayDone={onMarkFinalPayDone}
               onAddReceivable={onAddReceivable}
               onDeleteReceivable={onDeleteReceivable}
               onSaveEdit={() => onSaveReceivableEdit()}

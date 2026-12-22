@@ -144,7 +144,10 @@ export function QuickExpenseShortcutSetup({
           expiresAt: result.expiresAt,
           walletSelection: result.walletSelection,
           setupCompleted: currentMeta?.setupCompleted,
+          setupCompletedAt: currentMeta?.setupCompletedAt,
           shortcutVersion: currentMeta?.shortcutVersion,
+          bannerDismissedAt: currentMeta?.bannerDismissedAt,
+          bannerDismissedStatus: currentMeta?.bannerDismissedStatus,
         };
         writeStoredShortcutMeta(nextMeta);
         setStoredMeta(nextMeta);
@@ -158,7 +161,10 @@ export function QuickExpenseShortcutSetup({
           const nextMeta: StoredShortcutMeta = {
             owner: auth.key,
             setupCompleted: true,
+            setupCompletedAt: currentMeta.setupCompletedAt,
             shortcutVersion: currentMeta.shortcutVersion,
+            bannerDismissedAt: currentMeta.bannerDismissedAt,
+            bannerDismissedStatus: currentMeta.bannerDismissedStatus,
           };
           writeStoredShortcutMeta(nextMeta);
           setStoredMeta(nextMeta);
@@ -206,6 +212,7 @@ export function QuickExpenseShortcutSetup({
       expiresAt: connection?.connected ? connection.expiresAt : (currentMeta?.expiresAt ?? storedMeta?.expiresAt),
       walletSelection: connection?.connected ? connection.walletSelection : (currentMeta?.walletSelection ?? storedMeta?.walletSelection),
       setupCompleted: currentMeta?.setupCompleted ?? storedMeta?.setupCompleted,
+      setupCompletedAt: currentMeta?.setupCompletedAt ?? storedMeta?.setupCompletedAt ?? Date.now(),
       shortcutVersion: CURRENT_SHORTCUT_VERSION,
     };
     writeStoredShortcutMeta(nextMeta);
@@ -219,6 +226,7 @@ export function QuickExpenseShortcutSetup({
         expiresAt: connection?.connected ? connection.expiresAt : storedMeta?.expiresAt,
         walletSelection: connection?.connected ? connection.walletSelection : storedMeta?.walletSelection,
         setupCompleted: true,
+        setupCompletedAt: Date.now(),
         shortcutVersion: CURRENT_SHORTCUT_VERSION,
       };
       writeStoredShortcutMeta(nextMeta);

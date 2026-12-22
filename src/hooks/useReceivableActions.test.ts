@@ -625,3 +625,158 @@ describe("received-income guidance callback", () => {
     expect(offered).not.toHaveBeenCalled();
   });
 });
+
+describe("final-pay partial settlement", () => {
+  it("records a custom partial amount, marks final pay done, and supports Undo/Redo and full reversal", () => {
+    const rec = createReceivable({
+      id: "rec-salary-final",
+      name: "Main Job Salary",
+      amount: 30000,
+      frequency: "Bi-monthly",
+      biMonthlyDays: [15, 30],
+      startMonth: "August 2026",
+      endMonth: "September 2026",
+      targetMonthForDue: "September 2026",
+    });
+    const initial = createTestData();
+    initial.library = { ...initial.library, receivables: [rec] };
+    initial.logs = {
+      "August 2026": { recsCollected: { [rec.id]: { amountReceived: 30000, collected: true } } },
+    };
+    const harness = createStateHarness(initial);
+    const showToast = vi.fn<(message: string, action?: { label: string; onClick: () => void }) => void>();
+    const { result } = renderHook(() =>
+      useReceivableActions({
+        globalData: harness.state,
+        setGlobalData: harness.setGlobalData,
+        selectedMonth: "September 2026",
+        showToast,
+      })
+    );
+
+    act(() => result.current.addPayment(rec, 12500, undefined, true));
+    expect(harness.state.wallets.maya).toBe(17500);
+    expect(harness.state.logs["September 2026"].recsCollected?.[rec.id]).toEqual({
+      amountReceived: 12500,
+      collected: true,
+      settledFinal: true,
+    });
+
+    const undoAction = showToast.mock.lastCall?.[1];
+    expect(undoAction?.label).toBe("Undo");
+    act(() => undoAction?.onClick());
+    expect(harness.state.wallets.maya).toBe(5000);
+    expect(harness.state.logs["September 2026"].recsCollected?.[rec.id]).toEqual({
+      amountReceived: 0,
+      collected: false,
+    });
+
+    const redoAction = showToast.mock.lastCall?.[1];
+    expect(redoAction?.label).toBe("Redo");
+    act(() => redoAction?.onClick());
+    expect(harness.state.wallets.maya).toBe(17500);
+    expect(harness.state.logs["September 2026"].recsCollected?.[rec.id]).toEqual({
+      amountReceived: 12500,
+      collected: true,
+      settledFinal: true,
+    });
+
+    act(() =>
+      result.current.toggleReceivableStatus({
+        ...rec,
+        amountReceived: 12500,
+        collected: true,
+        settledFinal: true,
+      })
+    );
+    expect(harness.state.wallets.maya).toBe(5000);
+    expect(harness.state.logs["September 2026"].recsCollected?.[rec.id]).toEqual({
+      amountReceived: 0,
+      collected: false,
+    });
+  });
+
+  it("rejects markAsFinal when the inflow is not in its final month", () => {
+    const rec = createReceivable({
+      id: "rec-regular",
+      amount: 30000,
+      frequency: "Monthly",
+      startMonth: "August 2026",
+      targetMonthForDue: "September 2026",
+    });
+    const initial = createTestData();
+    initial.library = { ...initial.library, receivables: [rec] };
+    initial.logs = {
+      "August 2026": { recsCollected: { [rec.id]: { amountReceived: 30000, collected: true } } },
+    };
+    const harness = createStateHarness(initial);
+    const showToast = vi.fn();
+    const { result } = renderHook(() =>
+      useReceivableActions({
+        globalData: harness.state,
+        setGlobalData: harness.setGlobalData,
+        selectedMonth: "September 2026",
+        showToast,
+      })
+    );
+
+    act(() => result.current.addPayment(rec, 12500, undefined, true));
+    expect(harness.state.wallets.maya).toBe(5000);
+    expect(harness.state.logs["September 2026"]?.recsCollected?.[rec.id]).toBeUndefined();
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/final month/i));
+  });
+
+  it("marks an already-partially-received final-month inflow done with zero wallet mutation and supports Undo", () => {
+    const rec = createReceivable({
+      id: "rec-partial-final",
+      name: "Outgoing Salary",
+      amount: 30000,
+      frequency: "Bi-monthly",
+      biMonthlyDays: [15, 30],
+      startMonth: "August 2026",
+      endMonth: "September 2026",
+      targetMonthForDue: "September 2026",
+    });
+    const initial = createTestData();
+    initial.library = { ...initial.library, receivables: [rec] };
+    initial.logs = {
+      "August 2026": { recsCollected: { [rec.id]: { amountReceived: 30000, collected: true } } },
+    };
+    const harness = createStateHarness(initial);
+    const showToast = vi.fn<(message: string, action?: { label: string; onClick: () => void }) => void>();
+    const { result } = renderHook(() =>
+      useReceivableActions({
+        globalData: harness.state,
+        setGlobalData: harness.setGlobalData,
+        selectedMonth: "September 2026",
+        showToast,
+      })
+    );
+
+    act(() => result.current.addPayment(rec, 15000, 15));
+    expect(harness.state.wallets.maya).toBe(20000);
+
+    act(() =>
+      result.current.markFinalPayDone({
+        ...rec,
+        amountReceived: 15000,
+        collected: false,
+      })
+    );
+    expect(harness.state.wallets.maya).toBe(20000);
+    expect(harness.state.logs["September 2026"].recsCollected?.[rec.id]).toEqual({
+      amountReceived: 15000,
+      collected: true,
+      settledFinal: true,
+    });
+
+    const undoAction = showToast.mock.lastCall?.[1];
+    expect(undoAction?.label).toBe("Undo");
+    act(() => undoAction?.onClick());
+    expect(harness.state.wallets.maya).toBe(20000);
+    expect(harness.state.logs["September 2026"].recsCollected?.[rec.id]).toEqual({
+      amountReceived: 15000,
+      collected: false,
+    });
+  });
+});

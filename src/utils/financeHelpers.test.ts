@@ -219,6 +219,17 @@ describe("Receivable State Transitions", () => {
     expect(isCollected).toBe(true);
     expect(remaining).toBe(0);
   });
+
+  it("Final-pay partial settlement: settledFinal + collected marks partial amount done with 0 remaining", () => {
+    expect(getReceivableStatus(30000, 12500, true, true)).toEqual({
+      isCollected: true,
+      remaining: 0,
+    });
+    expect(getReceivableStatus(30000, 12500, true, false)).toEqual({
+      isCollected: false,
+      remaining: 17500,
+    });
+  });
 });
 describe("getDefaultWalletId", () => {
   it("uses the configured default wallet when it exists", () => {

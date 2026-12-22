@@ -83,6 +83,7 @@ export function applyReceiptReplay(
     entry.paydayDay !== receipt.paydayDay ||
     status.amountReceived !== expected.amountReceived ||
     status.collected !== expected.collected ||
+    Boolean(status.settledFinal) !== Boolean(expected.settledFinal) ||
     monthLog.paymentDates?.[id] !== expectedDate
   ) {
     return { ok: false, error: "This receipt changed. Review the current inflow before trying again.", data: prev };
@@ -332,12 +333,20 @@ export function applyReceivableStatusToggle(
   };
 }
 
+function isFinalMonthReceivable(receivable: Receivable, targetMonth: string): boolean {
+  return (
+    (receivable.frequency === "Monthly" || receivable.frequency === "Bi-monthly") &&
+    Boolean(receivable.endMonth && isInflowMonth(receivable.endMonth) && receivable.endMonth === targetMonth)
+  );
+}
+
 export function applyAddPayment(
   prev: UnifiedFinanceData,
   receivable: ReceivableViewModel,
   amount: number,
   selectedMonth: string,
-  paydayDay?: number
+  paydayDay?: number,
+  markAsFinal = false
 ): ReceivableActionTransitionResult {
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, error: "Invalid payment amount.", data: prev };
@@ -359,6 +368,10 @@ export function applyAddPayment(
 
   if (!isCurrentReceivable(prev, receivable, selectedMonth)) {
     return { ok: false, error: "This inflow changed. Review its current details before collecting.", data: prev };
+  }
+
+  if (markAsFinal && !isFinalMonthReceivable(receivable, targetMonth)) {
+    return { ok: false, error: "Only inflows in their final month can be marked done with a custom amount.", data: prev };
   }
 
   let requested = amount;
@@ -406,16 +419,25 @@ export function applyAddPayment(
     ...(paydayDay === undefined ? {} : { paydayDay })
   };
 
+  const isPartialFinal = markAsFinal && newAmount < receivableAmount;
+  const nextStatus: ReceiptStatus = {
+    amountReceived: newAmount,
+    collected: markAsFinal || newAmount >= receivableAmount,
+    ...(isPartialFinal ? { settledFinal: true } : {})
+  };
+
   const change: ReceiptChange = {
     receivable,
     targetMonth,
     receipt: settlement,
     before: currentRecord,
-    after: { amountReceived: newAmount, collected: newAmount >= receivableAmount },
+    after: nextStatus,
     previousPaymentDate: monthLog.paymentDates?.[receivable.id]
   };
 
-  const message = `Recorded ${formatCompactMoney(amountDelta)} in ${targetWallet}.`;
+  const message = isPartialFinal
+    ? `Recorded ${formatCompactMoney(amountDelta)} in ${targetWallet} and marked final pay done.`
+    : `Recorded ${formatCompactMoney(amountDelta)} in ${targetWallet}.`;
 
   return {
     ok: true,
@@ -433,7 +455,7 @@ export function applyAddPayment(
           paymentDates: { ...(monthLog.paymentDates || {}), [receivable.id]: todayStr },
           recsCollected: {
             ...(monthLog.recsCollected || {}),
-            [receivable.id]: { amountReceived: newAmount, collected: newAmount >= receivableAmount }
+            [receivable.id]: nextStatus
           }
         }
       },
@@ -442,6 +464,106 @@ export function applyAddPayment(
     action: "paid",
     change,
     message
+  };
+}
+
+export function applyMarkFinalPayDone(
+  prev: UnifiedFinanceData,
+  receivable: ReceivableViewModel,
+  selectedMonth: string
+): ReceivableActionTransitionResult {
+  const targetMonth = receivable.targetMonthForDue || selectedMonth;
+  const monthLog = prev.logs?.[targetMonth];
+  const currentRecord = monthLog?.recsCollected?.[receivable.id] || { amountReceived: 0, collected: false };
+  const currentAmount = Math.max(0, parseFloat(String(currentRecord.amountReceived)) || 0);
+
+  if (
+    roundMoney(currentAmount) !== roundMoney(receivable.amountReceived) ||
+    currentRecord.collected !== receivable.collected
+  ) {
+    return { ok: false, error: "This receipt changed. Review the current amount before trying again.", data: prev };
+  }
+
+  if (!isCurrentReceivable(prev, receivable, selectedMonth)) {
+    return { ok: false, error: "This inflow changed. Review its current details before collecting.", data: prev };
+  }
+
+  if (!isFinalMonthReceivable(receivable, targetMonth)) {
+    return { ok: false, error: "Only inflows in their final month can be marked done with a partial amount.", data: prev };
+  }
+
+  if (currentRecord.collected) {
+    return { ok: false, error: "This inflow is already marked received.", data: prev };
+  }
+
+  if (currentAmount <= 0) {
+    return { ok: false, error: "Record the received amount first before marking final pay done.", data: prev };
+  }
+
+  const receivableAmount = Math.max(0, parseFloat(String(receivable.amount)) || 0);
+  const nextStatus: ReceiptStatus = {
+    amountReceived: roundMoney(currentAmount),
+    collected: true,
+    ...(currentAmount < receivableAmount ? { settledFinal: true } : {})
+  };
+
+  return {
+    ok: true,
+    data: {
+      ...prev,
+      logs: {
+        ...prev.logs,
+        [targetMonth]: {
+          ...monthLog,
+          recsCollected: {
+            ...(monthLog?.recsCollected || {}),
+            [receivable.id]: nextStatus
+          }
+        }
+      },
+      updatedAt: Date.now()
+    },
+    action: "collected",
+    message: `Marked ${receivable.name} final pay done (${formatCompactMoney(currentAmount)} received).`
+  };
+}
+
+export function applyUndoFinalPayDone(
+  prev: UnifiedFinanceData,
+  targetMonth: string,
+  receivableId: string,
+  expectedAmount: number
+): ReceivableActionTransitionResult {
+  const monthLog = prev.logs?.[targetMonth];
+  const currentRecord = monthLog?.recsCollected?.[receivableId];
+  if (
+    !monthLog ||
+    !currentRecord ||
+    roundMoney(currentRecord.amountReceived) !== roundMoney(expectedAmount) ||
+    !currentRecord.collected ||
+    !currentRecord.settledFinal
+  ) {
+    return { ok: false, error: "This receipt changed. Review the current inflow before trying again.", data: prev };
+  }
+
+  return {
+    ok: true,
+    data: {
+      ...prev,
+      logs: {
+        ...prev.logs,
+        [targetMonth]: {
+          ...monthLog,
+          recsCollected: {
+            ...monthLog.recsCollected,
+            [receivableId]: { amountReceived: roundMoney(expectedAmount), collected: false }
+          }
+        }
+      },
+      updatedAt: Date.now()
+    },
+    action: "replayed_undo",
+    message: "Final pay reopened."
   };
 }
 
@@ -586,9 +708,9 @@ export function useReceivableActions({
     }
   };
 
-  const addPayment = (receivable: ReceivableViewModel, amount: number, paydayDay?: number) => {
+  const addPayment = (receivable: ReceivableViewModel, amount: number, paydayDay?: number, markAsFinal = false) => {
     const outcome = executeTransition(prev =>
-      applyAddPayment(prev, receivable, amount, selectedMonth, paydayDay)
+      applyAddPayment(prev, receivable, amount, selectedMonth, paydayDay, markAsFinal)
     );
 
     if (!outcome.ok) {
@@ -598,6 +720,33 @@ export function useReceivableActions({
 
     if (outcome.message) {
       showReceiptRecorded(outcome.message, outcome.change);
+    }
+  };
+
+  const markFinalPayDone = (receivable: ReceivableViewModel) => {
+    const targetMonth = receivable.targetMonthForDue || selectedMonth;
+    const expectedAmount = roundMoney(receivable.amountReceived);
+    const outcome = executeTransition(prev =>
+      applyMarkFinalPayDone(prev, receivable, selectedMonth)
+    );
+
+    if (!outcome.ok) {
+      showToast(outcome.error);
+      return;
+    }
+
+    if (outcome.message) {
+      showToast(outcome.message, {
+        label: "Undo",
+        paymentId: `final-${receivable.id}-${targetMonth}`,
+        description: `Final pay done for ${receivable.name}`,
+        onClick: () => {
+          const undoOutcome = executeTransition(prev =>
+            applyUndoFinalPayDone(prev, targetMonth, receivable.id, expectedAmount)
+          );
+          showToast(undoOutcome.ok ? (undoOutcome.message || "Final pay reopened.") : undoOutcome.error);
+        }
+      });
     }
   };
 
@@ -632,5 +781,5 @@ export function useReceivableActions({
     }
   };
 
-  return { addReceivable, toggleReceivableStatus, addPayment, deleteReceivable };
+  return { addReceivable, toggleReceivableStatus, addPayment, markFinalPayDone, deleteReceivable };
 }

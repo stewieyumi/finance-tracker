@@ -603,10 +603,15 @@ export function hasPaydayExecutionOnDate(
 export function getReceivableStatus(
   amount: number,
   amountReceived: number,
-  isManuallyCollected: boolean
+  isManuallyCollected: boolean,
+  isSettledFinal = false
 ) {
   const safeAmount = Math.max(0, amount || 0);
   const safeReceived = Math.max(0, amountReceived || 0);
+
+  if (isSettledFinal && isManuallyCollected) {
+    return { isCollected: true, remaining: 0 };
+  }
 
   const remaining = Math.max(0, safeAmount - safeReceived);
   const isCollected =

@@ -91,6 +91,7 @@ export interface ReceivableViewModel extends Receivable {
   paydayReceived?: Record<number, number>;
   amountReceived: number;
   collected: boolean;
+  settledFinal?: boolean;
   targetMonthForDue: string;
   needsDate?: boolean;
   needsScheduleReview?: boolean;
@@ -158,6 +159,8 @@ export interface MonthLog {
     [receivableId: string]: {
       amountReceived: number;
       collected: boolean;
+      /** True when a final-month inflow was explicitly closed with a custom/partial payout. */
+      settledFinal?: boolean;
     };
   };
   paymentDates?: Record<string, string>;

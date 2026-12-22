@@ -463,4 +463,29 @@ describe("Quick Expense setup reminder banner", () => {
     expect(onOpenLedger).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "Log Expense" })).not.toBeInTheDocument();
   });
+
+  it("allows closing the Quick Expense reminder banner without opening setup and re-shows when unused past cooldown", () => {
+    stubStorage();
+    vi.spyOn(financeAuth, "getFinanceAuth").mockReturnValue({ key: "session:u4", sub: "u4", headers: {} });
+    const onOpenSetup = vi.fn();
+    writeStoredShortcutMeta({
+      owner: "session:u4",
+      setupCompleted: true,
+      expiresAt: Date.now() + 30 * 86400000,
+    });
+
+    render(
+      <ExpensesTab
+        globalData={createTestData()}
+        setGlobalData={vi.fn()}
+        showToast={vi.fn()}
+        onOpenQuickExpenseSetup={onOpenSetup}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /Update Quick Expense Shortcut/i })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss Quick Expense reminder" }));
+    expect(onOpenSetup).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Update Quick Expense Shortcut/i })).not.toBeInTheDocument();
+  });
 });

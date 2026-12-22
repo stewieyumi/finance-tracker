@@ -609,6 +609,7 @@ const {
   addReceivable: handleAddReceivable,
   toggleReceivableStatus,
   addPayment,
+  markFinalPayDone,
   deleteReceivable
 } = useReceivableActions({
   globalData,
@@ -1597,6 +1598,7 @@ const copySummaryToClipboard = async () => {
             onResetMonthOverride={resetMonthOverride}
             onToggleReceivableStatus={toggleReceivableStatus}
             onAddPayment={addPayment}
+            onMarkFinalPayDone={markFinalPayDone}
             onAddReceivable={handleAddReceivable}
             onDeleteReceivable={deleteReceivable}
             onSaveReceivableEdit={saveReceivableEdit}

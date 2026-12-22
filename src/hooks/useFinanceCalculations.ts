@@ -120,7 +120,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
             if (!log) return false;
             const parsedAmt = parseFloat(String(r.amount)) || 0;
             const parsedRec = parseFloat(String(log.amountReceived)) || 0;
-            return getReceivableStatus(parsedAmt, parsedRec, !!log.collected).isCollected;
+            return getReceivableStatus(parsedAmt, parsedRec, !!log.collected, !!log.settledFinal).isCollected;
           });
 
           if (settledMonth) {
@@ -149,13 +149,13 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
         const log = globalData.logs?.[scheduledMonth]?.recsCollected?.[r.id];
         const parsedAmount = parseFloat(String(r.amount)) || 0;
         const parsedReceived = parseFloat(String(log?.amountReceived)) || 0;
-        let { isCollected } = getReceivableStatus(parsedAmount, parsedReceived, !!log?.collected);
+        let { isCollected } = getReceivableStatus(parsedAmount, parsedReceived, !!log?.collected, !!log?.settledFinal);
 
         if (!isCollected) {
           const anyCollected = Object.keys(globalData.logs || {}).some(m => {
             const mLog = globalData.logs?.[m]?.recsCollected?.[r.id];
             if (!mLog) return false;
-            return getReceivableStatus(parsedAmount, parseFloat(String(mLog.amountReceived)) || 0, !!mLog.collected).isCollected;
+            return getReceivableStatus(parsedAmount, parseFloat(String(mLog.amountReceived)) || 0, !!mLog.collected, !!mLog.settledFinal).isCollected;
           });
           if (anyCollected) {
             isCollected = true;
@@ -202,7 +202,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
             if (!log) return false;
             const parsedAmt = parseFloat(String(r.amount)) || 0;
             const parsedRec = parseFloat(String(log.amountReceived)) || 0;
-            return getReceivableStatus(parsedAmt, parsedRec, !!log.collected).isCollected;
+            return getReceivableStatus(parsedAmt, parsedRec, !!log.collected, !!log.settledFinal).isCollected;
           });
           targetMonthForDue = settledMonth || selectedMonth;
         }
@@ -231,7 +231,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
       const parsedAmount = parseFloat(String(r.amount)) || 0;
       const parsedReceived = parseFloat(String(log.amountReceived)) || 0;
       
-      const { isCollected } = getReceivableStatus(parsedAmount, parsedReceived, log.collected);
+      const { isCollected } = getReceivableStatus(parsedAmount, parsedReceived, log.collected, !!log.settledFinal);
       const amountReceived = Math.max(0, parsedReceived);
 
       return {
@@ -245,6 +245,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
           }, {}),
         amountReceived,
         collected: isCollected,
+        ...(log.settledFinal ? { settledFinal: true } : {}),
         targetMonthForDue,
         needsDate: isByDate && !hasValidDate
       };
