@@ -396,3 +396,46 @@ it("toggles Date range expansion state cleanly without closing the disclosure el
   fireEvent.click(summary);
   expect(summary).toHaveAttribute("aria-expanded", "false");
 });
+
+it("shows outflows by category inside Transaction History and filters rows when a category is tapped", () => {
+  render(
+    <TransactionHistoryModal
+      isOpen
+      onClose={vi.fn()}
+      transactions={[
+        ...mockTransactions,
+        {
+          id: "tx-transfer",
+          title: "Move to Savings",
+          amount: -5000,
+          date: "2026-09-12",
+          type: "expense",
+          isTransfer: true,
+          category: "Transfer",
+          wallet: "main",
+        },
+      ]}
+    />,
+  );
+
+  const toggle = screen.getByRole("button", { name: /By category \(2\)/i });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+  const breakdown = screen.getByRole("region", { name: "Spending by category" });
+  expect(within(breakdown).getByText("Food & Dining")).toBeInTheDocument();
+  expect(within(breakdown).getByText("Utilities")).toBeInTheDocument();
+  // Internal transfer is excluded from category spending breakdown
+  expect(within(breakdown).queryByText("Transfer")).not.toBeInTheDocument();
+
+  // Clicking Food & Dining filters the transaction list below
+  fireEvent.click(within(breakdown).getByRole("button", { name: /Food & Dining/i }));
+  const list = screen.getByRole("region", { name: "History transactions" });
+  expect(within(list).getByText("Grocery Store")).toBeInTheDocument();
+  expect(within(list).queryByText("Internet Bill")).not.toBeInTheDocument();
+
+  // Clear filter brings back Internet Bill
+  fireEvent.click(screen.getByRole("button", { name: "Clear Food & Dining filter" }));
+  expect(within(list).getByText("Internet Bill")).toBeInTheDocument();
+});

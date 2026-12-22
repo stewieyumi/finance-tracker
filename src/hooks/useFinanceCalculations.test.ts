@@ -674,6 +674,67 @@ describe("Finance Calculations", () => {
       expect(sepFound?.amountReceived).toBe(0);
       expect(sepFound?.targetMonthForDue).toBe("September 2026");
     });
+
+    it("treats a partial final-pay salary marked settledFinal as collected without carrying over to next month", () => {
+      const data: UnifiedFinanceData = {
+        ...baseData,
+        library: {
+          ...baseData.library,
+          receivables: [
+            {
+              id: "rec-last-pay",
+              name: "Last Job Salary",
+              amount: 30000,
+              frequency: "Bi-monthly",
+              biMonthlyDays: [15, 30],
+              startMonth: "August 2026",
+              endMonth: "September 2026",
+              wallet: "main",
+            },
+          ],
+        },
+        logs: {
+          "August 2026": {
+            recsCollected: {
+              "rec-last-pay": { amountReceived: 30000, collected: true },
+            },
+          },
+          "September 2026": {
+            recsCollected: {
+              "rec-last-pay": { amountReceived: 12500, collected: true, settledFinal: true },
+            },
+            receivableSettlements: {
+              "rec-last-pay": [
+                {
+                  id: "rcpt-final-1",
+                  receivedAt: "2026-09-15T08:00:00Z",
+                  amount: 12500,
+                  wallet: "main",
+                  walletCredit: 12500,
+                },
+              ],
+            },
+          },
+        },
+      };
+
+      const { result: sepResult } = renderHook(() =>
+        useFinanceCalculations(data, "September 2026")
+      );
+      const sepFound = sepResult.current.activeReceivables.find(r => r.id === "rec-last-pay");
+      expect(sepFound).toBeDefined();
+      expect(sepFound?.collected).toBe(true);
+      expect(sepFound?.settledFinal).toBe(true);
+      expect(sepFound?.amountReceived).toBe(12500);
+      expect(sepResult.current.totalPendingReceivables).toBe(0);
+      expect(sepResult.current.monthIncomeCollected).toBe(12500);
+
+      const { result: octResult } = renderHook(() =>
+        useFinanceCalculations(data, "October 2026")
+      );
+      expect(octResult.current.activeReceivables.find(r => r.id === "rec-last-pay")).toBeUndefined();
+      expect(octResult.current.totalPendingReceivables).toBe(0);
+    });
   });
 
 });
