@@ -439,7 +439,7 @@ function extractAmount(text: string): ExtractedAmount | null {
   return { amount: chosen.amount, sign: chosen.sign, rest };
 }
 
-function guessExpenseCategory(text: string): ExpenseCategory {
+export function guessExpenseCategory(text: string): ExpenseCategory {
   const lower = text.toLowerCase();
   if (/\b(coffee|cafe|starbucks|lunch|dinner|breakfast|brunch|food|meal|snack|jollibee|mcdo|mcdonalds|kfc|grabfood|foodpanda|milktea|milk tea|grocer|groceries|supermarket|market|bakery|restaurant|resto|samgyup|ramen|pizza|burger|chicken|rice|water|drinks|merienda|eating|dining)\b/.test(lower)) {
     return "Food & Dining";

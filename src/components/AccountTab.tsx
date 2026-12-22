@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React, { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2, Download, ShieldAlert } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2, Download, ShieldAlert, FileSpreadsheet } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 import type { BackupReminderStatus } from "../utils/backupReminder";
 import { LegalDocsModal, type LegalDocTab } from "./LegalDocsModal";
@@ -15,6 +15,7 @@ interface AccountTabProps {
   onGoogleError: () => void;
   onOpenSettings: () => void;
   onImportNotes?: () => void;
+  onImportCsv?: () => void;
   onExportNotes?: () => void;
   onExportBackup?: () => void;
   backupStatus?: BackupReminderStatus;
@@ -39,6 +40,7 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   onGoogleError,
   onOpenSettings,
   onImportNotes,
+  onImportCsv,
   onExportNotes,
   onExportBackup,
   backupStatus,
@@ -90,6 +92,12 @@ export const AccountTab: React.FC<AccountTabProps> = ({
               </button>
             )}
           </div>
+        )}
+        {onImportCsv && (
+          <button type="button" onClick={onImportCsv} className="mt-2.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
+            <FileSpreadsheet size={15} className="text-emerald-400" aria-hidden="true" />
+            <span>Import Bank / E-Wallet CSV</span>
+          </button>
         )}
         {onOpenWhatsNew && (
           <button type="button" onClick={onOpenWhatsNew} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">

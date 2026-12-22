@@ -3,7 +3,7 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2 } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet } from "lucide-react";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
@@ -46,6 +46,7 @@ interface ExpensesTabProps {
   onOpenLedger?: () => void;
   onOpenQuickExpenseSetup?: () => void;
   onImportNotes?: () => void;
+  onImportCsv?: () => void;
   onExportNotes?: () => void;
 }
 
@@ -63,6 +64,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   onOpenLedger,
   onOpenQuickExpenseSetup,
   onImportNotes,
+  onImportCsv,
   onExportNotes,
   selectedMonth = getMonthKey(new Date())
 }) => {
@@ -424,15 +426,20 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               <span className="text-xs text-muted">Type or paste your purchase details.</span>
             </button>
           </div>
-          {(onImportNotes || onExportNotes) && (
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+          {(onImportNotes || onImportCsv || onExportNotes) && (
+            <div className="mt-2.5 flex flex-wrap gap-2">
               {onImportNotes && (
-                <button type="button" onClick={onImportNotes} aria-label="Import expenses from Notes" className="min-h-10 rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                <button type="button" onClick={onImportNotes} aria-label="Import expenses from Notes" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
                   <FileText size={13} aria-hidden="true" /> Import Notes
                 </button>
               )}
+              {onImportCsv && (
+                <button type="button" onClick={onImportCsv} aria-label="Import bank or e-wallet CSV" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                  <FileSpreadsheet size={13} aria-hidden="true" /> Import CSV
+                </button>
+              )}
               {onExportNotes && (
-                <button type="button" onClick={onExportNotes} aria-label="Export expenses to Notes" className="min-h-10 rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                <button type="button" onClick={onExportNotes} aria-label="Export expenses to Notes" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
                   <Share2 size={13} aria-hidden="true" /> Export Notes
                 </button>
               )}
