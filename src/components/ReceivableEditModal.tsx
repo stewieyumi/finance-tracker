@@ -11,6 +11,7 @@ import {
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { getMonthKey } from "../utils/dateHelpers";
 import { formatOrdinal } from "../utils/displayHelpers";
+import { formatPHP, getCurrencySymbol } from "../utils/currency";
 import {
   calculateDeductionAmount,
   calculateNetSalary,
@@ -161,9 +162,9 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                 htmlFor="gross-amount-input"
                 className="text-[10px] text-faint uppercase font-semibold mb-1.5 block"
               >
-                {editForm.frequency === "Bi-monthly" ? "Gross Monthly Amount (₱)" : "Gross Amount (₱)"}
+                {editForm.frequency === "Bi-monthly" ? `Gross Monthly Amount (${getCurrencySymbol()})` : `Gross Amount (${getCurrencySymbol()})`}
               </label>
-              <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">₱</span>
+              <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">{getCurrencySymbol()}</span>
               <input
                 ref={amountRef}
                 id="gross-amount-input"
@@ -421,7 +422,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
           <details className="group bg-surface-sunken border border-inverse/[0.05] rounded-2xl p-4">
             <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-primary [&::-webkit-details-marker]:hidden">
               <span>Deductions ({currentDeductions.length})</span>
-              <span className="flex min-w-0 items-center gap-2"><span className="privacy-blur break-all font-mono text-muted">{editForm.amountUnspecified ? "—" : `-₱${totalDeductions.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" /></span>
+              <span className="flex min-w-0 items-center gap-2"><span className="privacy-blur break-all font-mono text-muted">{editForm.amountUnspecified ? "—" : `-${formatPHP(totalDeductions)}`}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" /></span>
             </summary>
             <div className="mt-3 space-y-2">
               <div className="flex items-center justify-between">
@@ -469,7 +470,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                         aria-label="Deduction type"
                         className="col-span-2 min-w-0 w-full bg-surface-input border border-strong rounded-lg px-2 py-1.5 text-xs text-strong outline-none focus:border-emerald-500 cursor-pointer min-[375px]:col-span-1"
                       >
-                        <option value="fixed">Fixed ₱</option>
+                        <option value="fixed">Fixed {getCurrencySymbol()}</option>
                         <option value="percentage">Percent</option>
                       </select>
                       <div className="min-w-0">
@@ -514,7 +515,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     data-testid="receivable-gross-display"
                     className="text-xs font-mono font-bold text-strong mt-0.5"
                   >
-                    {editForm.amountUnspecified ? "—" : `₱${currentGross.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    {editForm.amountUnspecified ? "—" : formatPHP(currentGross)}
                   </div>
                 </div>
                 <div>
@@ -525,7 +526,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     data-testid="receivable-deductions-display"
                     className="text-xs font-mono font-bold text-negative mt-0.5"
                   >
-                    {editForm.amountUnspecified ? "—" : `-₱${totalDeductions.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    {editForm.amountUnspecified ? "—" : `-${formatPHP(totalDeductions)}`}
                   </div>
                 </div>
                 <div>
@@ -536,7 +537,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     data-testid="receivable-net-display"
                     className="text-xs font-mono font-bold text-positive mt-0.5"
                   >
-                    {editForm.amountUnspecified ? "—" : `₱${netAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    {editForm.amountUnspecified ? "—" : formatPHP(netAmount)}
                   </div>
                 </div>
               </div>

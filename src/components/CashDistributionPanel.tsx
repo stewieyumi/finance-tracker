@@ -6,7 +6,7 @@ import { applyBudgetDistribution } from '../utils/budgetDistribution';
 import { budgetCash } from '../utils/budgeting';
 import { buildDistributionPresets, type DistributionPresetId } from '../utils/distributionPresets';
 import { expenseCents } from '../utils/expenseChanges';
-import { formatPHP } from '../utils/currency';
+import { formatPHP, getCurrencySymbol } from '../utils/currency';
 import { generateId } from '../utils/idHelpers';
 import { entryDialogStyles } from './ui/dialogStyles';
 
@@ -95,12 +95,12 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
         ...(receiptContext ? { receipt: receiptContext } : {}),
       }, data.wallets));
       if (!outcome.ok) { setError(outcome.error || 'Distribution failed.'); return; }
-      setDone(true); onSaved(mode === 'received' ? 'Income recorded and allocated. Unassigned: ₱0.00.' : 'Cash allocated. Unassigned: ₱0.00.');
+      setDone(true); onSaved(mode === 'received' ? `Income recorded and allocated. Unassigned: ${formatPHP(0)}.` : `Cash allocated. Unassigned: ${formatPHP(0)}.`);
     } finally { busy.current = false; }
   };
 
   return <form aria-label="Distribute money" onSubmit={execute} className="space-y-4">
-    <p className="text-xs leading-relaxed text-muted">Allocate an actual amount. Every peso needs a destination, including money you keep in the source wallet.</p>
+    <p className="text-xs leading-relaxed text-muted">Allocate an actual amount. Every amount needs a destination, including money you keep in the source wallet.</p>
     {receiptContext && <p role="status" className="rounded-xl bg-fill p-3 text-xs text-primary">This receipt is already in your wallet. This step only moves existing cash.</p>}
     <fieldset disabled={done} className="min-w-0 space-y-3">
       <div className="space-y-2">
@@ -217,7 +217,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
             <option value="">Choose a wallet</option>{cash.wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.label}</option>)}
           </select><p className="privacy-blur mt-1 break-words text-xs text-muted">Current balance: {formatPHP(sourceBalance)}</p>
         </div>
-        <div><label htmlFor={`${formId}-amount`} className="mb-1 block text-xs text-muted">{mode === 'received' ? 'Amount received (₱)' : 'Amount to allocate (₱)'}</label>
+        <div><label htmlFor={`${formId}-amount`} className="mb-1 block text-xs text-muted">{mode === 'received' ? `Amount received (${getCurrencySymbol()})` : `Amount to allocate (${getCurrencySymbol()})`}</label>
           <input id={`${formId}-amount`} required type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} className={inputClass} />
         </div>
       </div>
@@ -251,10 +251,10 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
     <div role="status" aria-live="polite" className="rounded-xl border border-subtle bg-surface-low p-3 text-xs">
       <div className="flex flex-wrap justify-between gap-2"><span>Total allocated</span><span className="privacy-blur font-mono">{Number.isFinite(allocatedCents) ? formatPHP(allocatedCents / 100) : 'Review amounts'}</span></div>
       <div className={`mt-2 flex flex-wrap justify-between gap-2 font-semibold ${unassigned === 0 && amountCents ? 'text-positive' : 'text-warning'}`}><span>{unassigned < 0 ? 'Overallocated' : 'Unassigned'}</span><span className="privacy-blur font-mono">{Number.isFinite(unassigned) ? formatPHP(Math.abs(unassigned)) : 'Review amounts'}</span></div>
-      {unassigned !== 0 && <p className="mt-2 text-muted">Assign the remainder or reduce allocations until Unassigned is ₱0.00.</p>}
+      {unassigned !== 0 && <p className="mt-2 text-muted">Assign the remainder or reduce allocations until Unassigned is {formatPHP(0)}.</p>}
     </div>
     {error && <p role="alert" className="text-xs text-negative">{error}</p>}
-    {done ? <div className="space-y-2"><p role="status" className="text-sm font-semibold text-positive">Distribution recorded. Unassigned: ₱0.00.</p><button type="button" onClick={() => {
+    {done ? <div className="space-y-2"><p role="status" className="text-sm font-semibold text-positive">Distribution recorded. Unassigned: {formatPHP(0)}.</p><button type="button" onClick={() => {
       executionId.current = generateId('budget-distribution'); setDone(false); setPreset('custom'); setShowBreakdown(false); setReceiptContext(undefined); setAmount(''); setAllocations({}); setName(''); setError('');
     }} className={entryDialogStyles.primary}>New allocation</button></div> : <button data-guide-target="payday-save" type="submit" disabled={!canDistribute} className={`${entryDialogStyles.primary} w-full`}>{mode === 'received' ? 'Record income & distribute' : 'Distribute existing cash'}</button>}
     <p className="text-[11px] leading-relaxed text-muted">Records tracking entries here; use your bank or wallet app for actual money transfers. Income is only added in the “New income received” flow.</p>

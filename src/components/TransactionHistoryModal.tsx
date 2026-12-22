@@ -19,6 +19,7 @@ import { TransactionHistoryItem, UnifiedFinanceData } from "../types/finance";
 import { formatMonthYear } from "../utils/dateHelpers";
 import { compareTransactionsNewestFirst, confirmedTransactionMonth, formatHistoryDate, formatTransactionDateTime, transactionDay, transactionMonth } from "../utils/transactionDates";
 import { downloadTransactionCsv } from "../utils/transactionCsv";
+import { formatPHP } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 
 export interface TransactionHistoryModalProps {
@@ -448,13 +449,13 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
                 <span className="text-[10px] text-faint block uppercase">In</span>
                 <span className="privacy-blur font-bold font-mono text-emerald-500">
-                  +₱{summary.inflows.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  +{formatPHP(summary.inflows)}
                 </span>
               </div>
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
                 <span className="text-[10px] text-faint block uppercase">Out</span>
                 <span className="privacy-blur font-bold font-mono text-strong">
-                  −₱{summary.outflows.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  −{formatPHP(summary.outflows)}
                 </span>
               </div>
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
@@ -464,8 +465,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                     summary.net >= 0 ? "text-emerald-500" : "text-rose-500"
                   }`}
                 >
-                  {summary.net >= 0 ? "+" : "−"}₱
-                  {Math.abs(summary.net).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {summary.net >= 0 ? "+" : "−"}{formatPHP(Math.abs(summary.net))}
                 </span>
               </div>
             </div>
@@ -588,10 +588,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                               tx.amount > 0 ? "text-emerald-500" : "text-strong"
                             }`}
                           >
-                            {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}₱
-                            {Math.abs(tx.amount).toLocaleString("en-US", {
-                              minimumFractionDigits: 2
-                            })}
+                            {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}{formatPHP(Math.abs(tx.amount))}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">

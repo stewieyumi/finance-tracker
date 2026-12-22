@@ -2,14 +2,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import {
   DEFAULT_CURRENCY_CODE,
+  formatCompactMoney,
   formatMoney,
   formatPHP,
   getActiveCurrency,
   getCurrencySymbol,
   setActiveCurrency,
 } from "./currency";
+import { buildBillIcsEvent } from "./calendarExport";
 import { formatFinanceNotesExport } from "./notesExport";
 import { parseFinanceNotes } from "./notesImport";
+import { buildFinancialSummary } from "./summaryHelpers";
+import { deriveNotifications } from "../hooks/useNotifications";
 import { isValidFinanceBackup } from "./validationHelpers";
 
 describe("currency & locale formatting", () => {
@@ -71,5 +75,50 @@ describe("currency & locale formatting", () => {
     expect(parsed.wallets[0]).toMatchObject({ label: "Checking", balance: 2500 });
     expect(parsed.bills[0]).toMatchObject({ name: "Rent", amount: 1200, dueDay: "1" });
     expect(parsed.expenses[0]).toMatchObject({ merchant: "Coffee", amount: 5.5 });
+  });
+
+  it("formats compact money, financial summaries, notifications, and ICS calendar events in the active currency", () => {
+    setActiveCurrency("USD");
+    expect(formatCompactMoney(1500)).toBe("$1,500");
+    expect(formatCompactMoney(-42.5)).toBe("-$42.5");
+
+    const usdData = {
+      ...structuredClone(INITIAL_UNIFIED_DATA),
+      wallets: { main: 4200 },
+      settings: {
+        ...INITIAL_UNIFIED_DATA.settings,
+        currency: "USD",
+        locale: "en-US",
+        defaultWallet: "main",
+        customWallets: [{ id: "main", label: "Checking" }],
+      },
+      library: {
+        ...INITIAL_UNIFIED_DATA.library,
+        bills: [{ id: "b1", name: "Internet", amount: 80, dueDay: "10", type: "Bill" as const, wallet: "main", startMonth: "December 2026" }],
+      },
+    };
+
+    const summary = buildFinancialSummary({
+      activeBills: [{ ...usdData.library.bills[0], baseAmount: 80, paid: false, targetMonthForDue: "December 2026", daysLeft: -2, isOverridden: false }],
+      activeReceivables: [],
+      globalData: usdData,
+      selectedMonth: "December 2026",
+      totalLiquid: 4200,
+      totalUnpaidCommitments: 80,
+      overdueBills: [],
+      targetMilestoneFund: 10000,
+      fundProgressPercent: "42.0",
+    });
+    expect(summary).toContain("TOTAL WALLET CASH: $4,200.00");
+    expect(summary).toContain("TOTAL UNPAID BILLS: $80.00");
+    expect(summary).not.toContain("₱");
+
+    const notifications = deriveNotifications(usdData, new Date(2026, 11, 12));
+    expect(notifications.some(n => n.message.includes("$80"))).toBe(true);
+    expect(notifications.every(n => !n.message.includes("₱"))).toBe(true);
+
+    const ics = buildBillIcsEvent(usdData.library.bills[0], "December 2026");
+    expect(ics).toContain("Bill Due: Internet ($80.00)");
+    expect(ics).not.toContain("₱");
   });
 });

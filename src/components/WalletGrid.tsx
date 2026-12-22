@@ -4,7 +4,7 @@ import { Plus, X, CreditCard, CheckCircle2, PiggyBank, Pencil, ChevronLeft, Chev
 import { entryDialogStyles } from './ui/dialogStyles';
 import { WalletState, CustomWallet, WalletMutationHandler, WalletMutationOutcome, AppSettings } from '../types/finance';
 import { readWalletSavings } from "../utils/walletSavings";
-import { formatPHP } from "../utils/currency";
+import { formatPHP, getCurrencySymbol } from "../utils/currency";
 import { parseWalletBalance } from '../utils/financeHelpers';
 
 interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; }
@@ -262,7 +262,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
             <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside part or all of this wallet for savings. This reduces spending guidance without moving money or blocking actual expenses and transfers." : editMode === "add" ? "Add money to this wallet and record it in Transaction History." : "Set the current balance to match your bank, e-wallet, or cash on hand. Quick Add Income adds money to the existing balance and logs it in History."}</p>
             <form onSubmit={handleSave} className="space-y-6">
               <div className="relative flex items-center justify-center bg-surface-lowest border border-strong rounded-2xl p-5 focus-within:border-blue-500/50 transition-colors shadow-inner">
-                <span className="absolute left-5 text-faint font-mono text-xl">₱</span>
+                <span className="absolute left-5 text-faint font-mono text-xl">{getCurrencySymbol()}</span>
                 <input ref={balanceInputRef} aria-label={editMode === "savings" ? "Savings amount" : editMode === "add" ? "Amount to add" : "Balance"} aria-describedby={`${balanceFormId}-help${error ? ` ${balanceFormId}-error` : ''}`} aria-invalid={Boolean(error)} type="number" inputMode="decimal" step="0.01" value={editValue} onChange={e => { setEditValue(e.target.value); setError(""); }} className="bg-transparent text-center text-3xl font-bold font-mono outline-none w-full text-strong" placeholder="0.00" />
               </div>
               {editMode === "add" && (

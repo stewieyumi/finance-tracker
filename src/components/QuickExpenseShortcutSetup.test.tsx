@@ -163,3 +163,25 @@ it("walks beginners through the 3-step setup modal, marks setup done, and reopen
   fireEvent.click(screen.getByRole("button", { name: "Set up again / Update shortcut" }));
   expect(screen.getByRole("navigation", { name: "Setup steps" })).toBeVisible();
 });
+
+it("shows an Update badge and update prompt for users on an older shortcut version, clearing once updated", async () => {
+  const longActive = { ...active, expiresAt: Date.now() + 30 * 86400000 };
+  window.localStorage.setItem(
+    "ft_shortcut_meta_v1",
+    JSON.stringify({ owner: "session:a", setupCompleted: true, expiresAt: longActive.expiresAt })
+  );
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(longActive)));
+
+  render(<QuickExpenseShortcutSetup globalData={data} settingsRow />);
+  expect(screen.getByRole("button", { name: /Quick Expense/ })).toHaveTextContent("Update");
+
+  fireEvent.click(screen.getByRole("button", { name: /Quick Expense/ }));
+  expect(await screen.findByText("New Apple Shortcut available")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: /Update shortcut now/i }));
+  expect(screen.getByRole("link", { name: "Add to Apple Shortcuts" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("link", { name: "Add to Apple Shortcuts" }));
+  fireEvent.click(screen.getByRole("button", { name: /Close shortcut setup/i }));
+  expect(screen.getByRole("button", { name: /Quick Expense/ })).toHaveTextContent("Set up");
+});

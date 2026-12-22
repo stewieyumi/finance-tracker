@@ -1,5 +1,6 @@
 import React from "react";
 import { FUND_MILESTONES } from "../constants/config";
+import { getActiveCurrency } from "../utils/currency";
 
 interface MilestoneProgressBarProps {
   currentBalance?: number;
@@ -17,6 +18,7 @@ export const MilestoneProgressBar: React.FC<MilestoneProgressBarProps> = React.m
   const hasGoal = !!goalName && targetFund > 0;
   const percentage = hasGoal ? Math.min(100, Math.max(0, (currentBalance / targetFund) * 100)) : 0;
   const fundProgressPercent = percentage.toFixed(1);
+  const currency = getActiveCurrency();
 
   return (
     <div
@@ -35,9 +37,9 @@ export const MilestoneProgressBar: React.FC<MilestoneProgressBarProps> = React.m
           </span>
         </div>
         <div className="flex items-baseline gap-1.5">
-          <span className="text-xs text-faint font-mono">₱</span>
+          <span className="text-xs text-faint font-mono">{currency.symbol}</span>
           <span className="text-sm sm:text-base font-bold text-strong font-mono tracking-tight">
-            {currentBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+            {currentBalance.toLocaleString(currency.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-[11px] font-semibold font-mono chip-blue px-2 py-0.5 rounded-full ml-1">
             {fundProgressPercent}%
@@ -65,7 +67,7 @@ export const MilestoneProgressBar: React.FC<MilestoneProgressBarProps> = React.m
               }`}
               style={{ left: `${leftPct}%`, transform: `translateX(${translate})` }}
             >
-              {m >= 1000 ? `${(m / 1000).toLocaleString("en-US")}k` : m}
+              {m >= 1000 ? `${(m / 1000).toLocaleString(currency.locale)}k` : m}
             </span>
           );
         })}

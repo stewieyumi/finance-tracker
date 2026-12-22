@@ -326,4 +326,52 @@ describe("inclusive first setup", () => {
       expect.objectContaining({ name: "Shared trip Japan", amount: 3000, dueDay: "15", type: "Bill" }),
     ]);
   });
+
+  it("instructs users to check their balances, lets them enter starting balances for default and new wallets, and rejects negative values", () => {
+    const onComplete = vi.fn();
+    render(
+      <OnboardingWizard
+        globalData={structuredClone(INITIAL_UNIFIED_DATA)}
+        onComplete={onComplete}
+        onSkip={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
+
+    expect(screen.getByText(/check your real balances first/i)).toBeInTheDocument();
+
+    // Enter balances on existing starter wallets
+    fireEvent.change(screen.getByLabelText("Wallet 1 balance"), { target: { value: "12500.5" } });
+    fireEvent.change(screen.getByLabelText("Wallet 2 balance"), { target: { value: "25000" } });
+
+    // Reject negative balance before proceeding
+    fireEvent.change(screen.getByLabelText("Wallet 3 balance"), { target: { value: "-50" } });
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/valid starting balance/i);
+
+    // Fix wallet 3 balance and add a 4th wallet with an initial balance
+    fireEvent.change(screen.getByLabelText("Wallet 3 balance"), { target: { value: "1200" } });
+    fireEvent.change(screen.getByLabelText("New wallet name"), { target: { value: "GCash" } });
+    fireEvent.change(screen.getByLabelText("New wallet balance"), { target: { value: "3450.25" } });
+    fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
+
+    expect(screen.getByText("₱42,150.75")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
+    expect(screen.getByText("Starting Cash:")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
+
+    expect(onComplete).toHaveBeenCalledOnce();
+    const saved: UnifiedFinanceData = onComplete.mock.calls[0][0];
+    const gcash = saved.settings?.customWallets?.find(w => w.label === "GCash");
+    expect(gcash).toBeDefined();
+    expect(saved.wallets.main).toBe(12500.5);
+    expect(saved.wallets.savings).toBe(25000);
+    expect(saved.wallets.cash).toBe(1200);
+    expect(saved.wallets[gcash!.id]).toBe(3450.25);
+  });
 });

@@ -13,7 +13,7 @@ import {
   UnifiedFinanceData,
 } from "../types/finance";
 import { getMonthKey, isValidDateKey, isValidTwiceMonthlySchedule, parseMonthKey } from "../utils/dateHelpers";
-import { formatPHP, roundMoney } from "../utils/currency";
+import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
 import { findPossibleDuplicateExpense, readReceiptDraft } from "../utils/receiptDraft";
@@ -382,10 +382,10 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2 min-w-0">
                   <label htmlFor={`${formId}-amount`} className="mb-1 block text-[10px] font-semibold uppercase text-faint">
-                    Amount (₱)
+                    Amount ({getCurrencySymbol()})
                   </label>
                   <div className="relative">
-                    <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">₱</span>
+                    <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">{getCurrencySymbol()}</span>
                     <input
                       id={`${formId}-amount`}
                       type="number"

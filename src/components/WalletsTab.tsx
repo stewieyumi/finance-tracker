@@ -3,7 +3,7 @@ import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
 import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2 } from 'lucide-react';
 import { UnifiedFinanceData, CustomWallet, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
-import { formatPHP } from '../utils/currency';
+import { formatPHP, getCurrencySymbol } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 import { enabledSavingsWalletIds, readWalletSavings, walletSavingsTotals } from "../utils/walletSavings";
 import { WalletGrid } from './WalletGrid';
@@ -239,7 +239,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
                 onClick={() => onCommit(id, 0)}
                 className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500"
               >
-                Repair {id} to ₱0
+                Repair {id} to {getCurrencySymbol()}0
               </button>
             ))}
           </div>
@@ -325,7 +325,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
             <div>
               <label htmlFor={`${formId}-name`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Account Name</label>
               <WalletNameInput id={`${formId}-name`} ref={nameInputRef} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : `${formId}-balance-help`} type="text" suggestions={WALLET_NAME_SUGGESTIONS} placeholder="e.g., BPI, GCash, Vault..." value={walletName} onValueChange={value => { setWalletName(value); setNameError(''); }} autoFocus className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-base text-strong outline-none focus:border-emerald-500 sm:text-xs" required />
-              <p id={`${formId}-balance-help`} className="mt-1 text-xs text-muted">{editingId ? 'Updating the name or color keeps the current balance.' : 'New wallets start at ₱0. Set the current balance from the wallet list after saving.'}</p>
+              <p id={`${formId}-balance-help`} className="mt-1 text-xs text-muted">{editingId ? 'Updating the name or color keeps the current balance.' : `New wallets start at ${getCurrencySymbol()}0. Set the current balance from the wallet list after saving.`}</p>
               {nameError && <p id={`${formId}-name-error`} role="alert" className="mt-1 text-xs text-negative">{nameError}</p>}
             </div>
             <div><p id={`${formId}-colors`} className="text-[10px] text-faint uppercase font-semibold mb-2 block">Accent Color</p>

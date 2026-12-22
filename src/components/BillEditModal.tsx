@@ -4,6 +4,7 @@ import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { BillType, BillViewModel, CustomWallet, EditFormData } from "../types/finance";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
+import { getCurrencySymbol } from "../utils/currency";
 
 interface BillEditModalProps {
   editingId: string;
@@ -64,8 +65,8 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
               </div>
               <p id={`${formId}-scope-help`} className="text-xs text-muted">{editScope === "monthOnly" ? "This month only leaves your default amount unchanged." : "Default Base updates your recurring amount. Monthly overrides stay separate."}</p>
               <div>
-                <label htmlFor={`${formId}-amount`} className="mb-1.5 block text-[10px] font-semibold uppercase text-faint">Amount (₱)</label>
-                <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">₱</span>
+                <label htmlFor={`${formId}-amount`} className="mb-1.5 block text-[10px] font-semibold uppercase text-faint">Amount ({getCurrencySymbol()})</label>
+                <div className="relative"><span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-faint">{getCurrencySymbol()}</span>
                   <input ref={amountRef} id={`${formId}-amount`} aria-describedby={`${formId}-scope-help`} type="number" inputMode="decimal" step="0.01" value={editForm.amount ?? ""} onChange={(e) => { const val = e.target.value === "" ? undefined : parseFloat(e.target.value); setEditForm(prev => ({ ...prev, amount: val, ...(editScope === "monthOnly" ? { monthAmount: val } : { baseAmount: val }) })); }} placeholder="0.00" className={entryDialogStyles.amount} />
                 </div>
               </div>

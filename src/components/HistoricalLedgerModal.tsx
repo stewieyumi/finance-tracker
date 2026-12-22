@@ -5,7 +5,7 @@ import { compareTransactionsNewestFirst, formatTransactionDateTime, transactionD
 import { generateId } from '../utils/idHelpers';
 import { Modal } from './ui/Modal';
 import { entryDialogStyles } from './ui/dialogStyles';
-import { formatPHP } from '../utils/currency';
+import { formatCompactMoney, formatPHP, getCurrencySymbol } from '../utils/currency';
 import type { ReceiptTransferDraft } from './ReceiptReview';
 import { getDefaultTransferWallets, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 
@@ -610,7 +610,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                         <div className="text-[10px] text-faint mt-0.5">{formatTransactionDateTime(tx.date, tx.createdAt)} • {tx.type.toUpperCase()}{tx.postingMode === 'history-only' ? ' • HISTORY ONLY' : ''}</div>
                       </div>
                       <div className={`text-xs font-mono font-bold ${tx.type === 'income' ? 'text-emerald-400' : tx.type === 'expense' ? 'text-strong' : 'text-blue-400'}`}>
-                        {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}₱{tx.amount.toLocaleString()}
+                        {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}{formatCompactMoney(tx.amount)}
                       </div>
                     </div>
                     <div className="flex items-center justify-between mt-3 pt-3 border-t border-inverse/[0.02]">
@@ -655,7 +655,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                 <div>
                   <label htmlFor={`${formId}-amount`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Amount</label>
                   <div className="relative">
-                    {isWalletTransfer && <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">₱</span>}
+                    {isWalletTransfer && <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-mono text-lg text-muted">{getCurrencySymbol()}</span>}
                     <input id={`${formId}-amount`} type="number" inputMode="decimal" step="0.01" min={isWalletTransfer ? '0.01' : undefined} required value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} className={isWalletTransfer ? entryDialogStyles.amount : 'w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-emerald-500 font-mono'} placeholder="0.00" />
                   </div>
                 </div>
@@ -686,7 +686,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
               </div>
               {form.type === 'transfer' && !showFee && <button type="button" onClick={() => setShowFee(true)} className="min-h-11 text-xs text-muted underline">Add transfer fee</button>}
               {form.type === 'transfer' && showFee && <>
-                <label className="block text-xs text-muted" htmlFor={`${formId}-fee`}>Transfer fee (₱)
+                <label className="block text-xs text-muted" htmlFor={`${formId}-fee`}>Transfer fee ({getCurrencySymbol()})
                   <input id={`${formId}-fee`} type="number" inputMode="decimal" min="0" step="0.01" value={form.transferFee} onChange={e => setForm({ ...form, transferFee: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 text-xs text-primary" />
                 </label>
                 {Number.isFinite(Number(form.amount)) && Number.isFinite(Number(form.transferFee)) && <p className="text-xs text-muted">Total from source: <span className="privacy-blur font-mono">{formatPHP((Math.round(Number(form.amount) * 100) + Math.round(Number(form.transferFee) * 100)) / 100)}</span></p>}

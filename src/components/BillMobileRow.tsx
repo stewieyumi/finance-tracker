@@ -1,6 +1,7 @@
 import React from "react";
 import { Check, Circle, Edit2 } from "lucide-react";
 import { BillViewModel, CustomWallet } from "../types/finance";
+import { formatPHP } from "../utils/currency";
 import { formatDaysRemaining } from "../utils/dateHelpers";
 import { LoanProgressBadge } from "./LoanProgressBadge";
 
@@ -75,10 +76,7 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
             bill.paid ? "text-blue-400" : "text-strong"
           }`}
         >
-          ₱
-          {bill.amount.toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-          })}
+          {formatPHP(bill.amount)}
         </span>
       </div>
 

@@ -6,6 +6,7 @@ import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { getDefaultExpenseWalletId } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
 import {
+  CURRENT_SHORTCUT_VERSION,
   evaluateShortcutMeta,
   readStoredShortcutMeta,
   StoredShortcutMeta,
@@ -143,6 +144,7 @@ export function QuickExpenseShortcutSetup({
           expiresAt: result.expiresAt,
           walletSelection: result.walletSelection,
           setupCompleted: currentMeta?.setupCompleted,
+          shortcutVersion: currentMeta?.shortcutVersion,
         };
         writeStoredShortcutMeta(nextMeta);
         setStoredMeta(nextMeta);
@@ -153,7 +155,11 @@ export function QuickExpenseShortcutSetup({
       } else if (!result.connected) {
         const currentMeta = readStoredShortcutMeta(auth.key);
         if (currentMeta?.setupCompleted) {
-          const nextMeta: StoredShortcutMeta = { owner: auth.key, setupCompleted: true };
+          const nextMeta: StoredShortcutMeta = {
+            owner: auth.key,
+            setupCompleted: true,
+            shortcutVersion: currentMeta.shortcutVersion,
+          };
           writeStoredShortcutMeta(nextMeta);
           setStoredMeta(nextMeta);
         } else {
@@ -192,6 +198,20 @@ export function QuickExpenseShortcutSetup({
     void request();
   };
 
+  const markShortcutUpdated = () => {
+    if (!owner) return;
+    const currentMeta = readStoredShortcutMeta(owner);
+    const nextMeta: StoredShortcutMeta = {
+      owner,
+      expiresAt: connection?.connected ? connection.expiresAt : (currentMeta?.expiresAt ?? storedMeta?.expiresAt),
+      walletSelection: connection?.connected ? connection.walletSelection : (currentMeta?.walletSelection ?? storedMeta?.walletSelection),
+      setupCompleted: currentMeta?.setupCompleted ?? storedMeta?.setupCompleted,
+      shortcutVersion: CURRENT_SHORTCUT_VERSION,
+    };
+    writeStoredShortcutMeta(nextMeta);
+    setStoredMeta(nextMeta);
+  };
+
   const finishSetup = () => {
     if (owner) {
       const nextMeta: StoredShortcutMeta = {
@@ -199,6 +219,7 @@ export function QuickExpenseShortcutSetup({
         expiresAt: connection?.connected ? connection.expiresAt : storedMeta?.expiresAt,
         walletSelection: connection?.connected ? connection.walletSelection : storedMeta?.walletSelection,
         setupCompleted: true,
+        shortcutVersion: CURRENT_SHORTCUT_VERSION,
       };
       writeStoredShortcutMeta(nextMeta);
       setStoredMeta(nextMeta);
@@ -211,10 +232,15 @@ export function QuickExpenseShortcutSetup({
     setStep(1);
   };
 
+  const startShortcutUpdate = () => {
+    setView("wizard");
+    setStep(2);
+  };
+
   const wallets = Object.keys(globalData.wallets).filter(id => !globalData.settings?.archivedWallets?.some(wallet => wallet.id === id));
   const walletLabel = (id: string) => globalData.settings?.customWallets?.find(wallet => wallet.id === id)?.label ?? globalData.settings?.walletLabels?.[id] ?? id;
   const effectiveExpiresAt = connection?.connected ? connection.expiresAt : storedMeta?.expiresAt;
-  const { isExpired, isExpiringSoon, daysLeft, isMarkedDone } = evaluateShortcutMeta(storedMeta, effectiveExpiresAt, renderedAt);
+  const { isExpired, isExpiringSoon, daysLeft, isMarkedDone, needsUpdate } = evaluateShortcutMeta(storedMeta, effectiveExpiresAt, renderedAt);
   const currentTrigger = TRIGGER_GUIDES[triggerTab];
 
   const moreOptionsDetails = (
@@ -298,6 +324,22 @@ export function QuickExpenseShortcutSetup({
                 <p className="text-xs text-muted">Need to reconnect, update your shortcut, or change your trigger? Run setup again anytime.</p>
               )}
             </div>
+
+            {needsUpdate && !isExpired && (
+              <div role="note" className="space-y-2 rounded-2xl border border-blue-500/35 bg-blue-500/10 p-3.5 text-xs">
+                <p className="font-semibold text-strong">New Apple Shortcut available</p>
+                <p className="leading-relaxed text-muted">
+                  We created an updated 3-in-1 iPhone Shortcut supporting Expense, Transfer, and Add Money. Install the new version to stay up to date—your existing key keeps working.
+                </p>
+                <button
+                  type="button"
+                  onClick={startShortcutUpdate}
+                  className={`${entryDialogStyles.primary} w-full`}
+                >
+                  <Download size={15} aria-hidden="true" /> Update shortcut now
+                </button>
+              </div>
+            )}
 
             {effectiveExpiresAt && !isExpired && (
               <button
@@ -393,13 +435,13 @@ export function QuickExpenseShortcutSetup({
               <div className="space-y-4">
                 <div className="space-y-3 rounded-2xl border border-subtle bg-surface p-3.5">
                   <p className="text-xs leading-relaxed text-muted">Install the 3-in-1 shortcut on your iPhone, then paste your key when Apple Shortcuts asks.</p>
-                  <a href={ICLOUD_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" className={`${entryDialogStyles.primary} w-full text-center`}><Download size={15} /> Add to Apple Shortcuts</a>
+                  <a href={ICLOUD_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" onClick={markShortcutUpdated} className={`${entryDialogStyles.primary} w-full text-center`}><Download size={15} /> Add to Apple Shortcuts</a>
                   <p className="text-xs text-muted">Opens Apple Shortcuts directly. Switch back to Finance Tracker when done—you’ll stay right here.</p>
                   <div className="space-y-1.5 pt-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">What to tap on iPhone</p>
                     <PathPills steps={["Add to Apple Shortcuts", "Set Up Shortcut", "Paste key", "Add Shortcut"]} />
                   </div>
-                  <a href={SHORTCUT_FILE_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center text-xs font-medium text-muted underline hover:text-primary">Download .shortcut file instead</a>
+                  <a href={SHORTCUT_FILE_URL} download={SHORTCUT_FILENAME} target="_blank" rel="noopener noreferrer" onClick={markShortcutUpdated} className="inline-flex min-h-9 items-center text-xs font-medium text-muted underline hover:text-primary">Download .shortcut file instead</a>
                 </div>
 
                 {status && <p role="status" className="text-xs text-primary">{status}</p>}
@@ -457,9 +499,11 @@ export function QuickExpenseShortcutSetup({
       ? { label: "Expired", cls: "bg-rose-500/15 text-rose-500" }
       : isExpiringSoon
         ? { label: `Renew (${daysLeft}d)`, cls: "bg-amber-500/15 text-amber-500" }
-        : isMarkedDone
-          ? { label: "Set up", cls: "bg-emerald-500/15 text-emerald-500" }
-          : { label: "iPhone", cls: "bg-fill text-muted" };
+        : needsUpdate
+          ? { label: "Update", cls: "bg-blue-500/15 text-blue-400" }
+          : isMarkedDone
+            ? { label: "Set up", cls: "bg-emerald-500/15 text-emerald-500" }
+            : { label: "iPhone", cls: "bg-fill text-muted" };
 
     return (
       <>
@@ -490,18 +534,20 @@ export function QuickExpenseShortcutSetup({
 
   return <div className="space-y-3">
     <p>Record an <strong>Expense</strong>, <strong>Transfer</strong>, or <strong>Add Money</strong> straight from your iPhone. The shortcut asks which wallet to use each time.</p>
-    {(isExpired || isExpiringSoon) && (
-      <div role="note" className={`rounded-xl border p-3 text-xs ${isExpired ? "border-rose-500/30 bg-rose-500/10 text-primary" : "border-amber-500/30 bg-amber-500/10 text-primary"}`}>
+    {(isExpired || isExpiringSoon || needsUpdate) && (
+      <div role="note" className={`rounded-xl border p-3 text-xs ${isExpired ? "border-rose-500/30 bg-rose-500/10 text-primary" : isExpiringSoon ? "border-amber-500/30 bg-amber-500/10 text-primary" : "border-blue-500/30 bg-blue-500/10 text-primary"}`}>
         {isExpired ? (
           <p><strong>Shortcut key expired.</strong> Tap <strong>Automatic saving</strong> to copy a new key, then update your Apple Shortcut in 3 steps.</p>
-        ) : (
+        ) : isExpiringSoon ? (
           <p><strong>Reminder:</strong> Your shortcut key expires in {daysLeft} {daysLeft === 1 ? "day" : "days"}. Tap <strong>Automatic saving</strong> → <strong>Refresh wallets &amp; renew</strong> to extend 90 days with the <strong>same key</strong>.</p>
+        ) : (
+          <p><strong>New Apple Shortcut available.</strong> We updated the iPhone shortcut to support Expense, Transfer, and Add Money. Tap <strong>Add to Apple Shortcuts</strong> to install the new version—your existing key keeps working.</p>
         )}
       </div>
     )}
     <div className="flex flex-wrap gap-2">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={openModal} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-500"><Link2 size={14} /> Automatic saving</button>
-      <a href={ICLOUD_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" aria-describedby="shortcut-return-help" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Download size={15} /> Add to Apple Shortcuts</a>
+      <a href={ICLOUD_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" onClick={markShortcutUpdated} aria-describedby="shortcut-return-help" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Download size={15} /> Add to Apple Shortcuts</a>
     </div>
     <p id="shortcut-return-help" className="text-xs text-muted">Opens Apple Shortcuts directly on iPhone. Switch back to Finance Tracker when done—you’ll stay right here.</p>
     <details className="rounded-xl border border-subtle p-3">

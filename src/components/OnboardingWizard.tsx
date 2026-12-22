@@ -17,6 +17,7 @@ import {
   FileText,
   PiggyBank,
   Calendar,
+  Info,
 } from "lucide-react";
 import {
   UnifiedFinanceData,
@@ -27,6 +28,7 @@ import {
   DeductionType,
 } from "../types/finance";
 import { calculateNetSalary, parseWalletBalance } from "../utils/financeHelpers";
+import { formatCompactMoney, formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { normalizePaydayDays } from "../utils/dateHelpers";
 import { generateId } from "../utils/idHelpers";
 import { expenseCents } from "../utils/expenseChanges";
@@ -106,6 +108,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     .filter(([, amount]) => typeof amount === "number" && amount > 0)
     .map(([id]) => id);
   const [wallets, setWallets] = useState<CustomWallet[]>(initialWallets);
+  const [walletBalances, setWalletBalances] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    initialWallets.forEach(w => {
+      const existing = globalData.wallets?.[w.id];
+      const parsed = existing !== undefined ? parseWalletBalance(existing) : null;
+      if (parsed?.isValid && parsed.balance > 0) {
+        initial[w.id] = String(parsed.balance);
+      } else {
+        initial[w.id] = "";
+      }
+    });
+    return initial;
+  });
+  const [walletBalanceError, setWalletBalanceError] = useState("");
   const [savingsWalletIds, setSavingsWalletIds] = useState<string[]>(() => {
     const explicit = globalData.settings?.savingsWalletIds;
     if (Array.isArray(explicit)) {
@@ -117,6 +133,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     return [...new Set([...(fallback ? [fallback] : []), ...reservedSavingsIds])];
   });
   const [newWalletLabel, setNewWalletLabel] = useState("");
+  const [newWalletBalance, setNewWalletBalance] = useState("");
   const [newWalletSavings, setNewWalletSavings] = useState(false);
 
   // Step 4: Optional Commitments
@@ -176,16 +193,30 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const handleAddWallet = () => {
     const trimmed = newWalletLabel.trim();
     if (!trimmed) return;
+    const rawBalance = newWalletBalance.trim();
+    if (rawBalance !== "") {
+      const parsed = Number(rawBalance);
+      if (expenseCents(parsed) === null) {
+        setWalletBalanceError(`Enter a valid balance of ${formatPHP(0)} or more (up to 2 decimal places) for "${trimmed}".`);
+        return;
+      }
+    }
     const newId = `w_${Date.now()}`;
     setWallets(prev => [
       ...prev,
       { id: newId, label: trimmed, color: "text-purple-400" },
     ]);
+    setWalletBalances(prev => ({
+      ...prev,
+      [newId]: rawBalance,
+    }));
     if (newWalletSavings) {
       setSavingsWalletIds(prev => (prev.includes(newId) ? prev : [...prev, newId]));
     }
     setNewWalletLabel("");
+    setNewWalletBalance("");
     setNewWalletSavings(false);
+    setWalletBalanceError("");
   };
 
   const handleRemoveWallet = (id: string) => {
@@ -199,12 +230,43 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       }
     }
     setWallets(prev => prev.filter(w => w.id !== id));
+    setWalletBalances(prev => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     setSavingsWalletIds(prev => prev.filter(item => item !== id));
+    setWalletBalanceError("");
     if (milestoneWallet === id) {
       const remaining = wallets.filter(w => w.id !== id);
       if (remaining[0]) setMilestoneWallet(remaining[0].id);
     }
   };
+
+  const validateWalletBalances = (): boolean => {
+    for (const w of wallets) {
+      const raw = (walletBalances[w.id] ?? "").trim();
+      if (raw === "") continue;
+      const numeric = Number(raw);
+      if (expenseCents(numeric) === null) {
+        setWalletBalanceError(
+          `Enter a valid starting balance of ${formatPHP(0)} or more (up to 2 decimal places) for "${w.label || "Wallet"}".`
+        );
+        return false;
+      }
+    }
+    setWalletBalanceError("");
+    return true;
+  };
+
+  const totalStartingCash = roundMoney(
+    wallets.reduce((sum, w) => {
+      const raw = (walletBalances[w.id] ?? "").trim();
+      if (raw === "") return sum;
+      const cents = expenseCents(Number(raw));
+      return cents !== null ? sum + cents / 100 : sum;
+    }, 0)
+  );
 
   const handleAddDraftCommitment = () => {
     const trimmed = newBillName.trim();
@@ -215,7 +277,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       return;
     }
     if (expenseCents(numeric) === null || numeric <= 0) {
-      setBillError("Enter an amount greater than ₱0.");
+      setBillError(`Enter an amount greater than ${getCurrencySymbol()}0.`);
       return;
     }
     if (!Number.isInteger(dueNum) || dueNum < 1 || dueNum > 31) {
@@ -247,11 +309,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const handleFinish = () => {
     const finalPaydays = paydayPreset === "15_30" ? [15, 30] : customPaydayDays;
 
-    // Build the wallets map, preserving existing balances or initializing to 0
+    // Build the wallets map, saving entered starting balances or preserving existing/0 safely
     const nextWallets = { ...(globalData.wallets || {}) };
     wallets.forEach(w => {
-      if (nextWallets[w.id] === undefined) {
+      const existing = globalData.wallets?.[w.id];
+      const existingParsed = existing !== undefined ? parseWalletBalance(existing) : null;
+      // Never silently overwrite an invalid/corrupted existing balance
+      if (existingParsed && !existingParsed.isValid) {
+        return;
+      }
+      const raw = (walletBalances[w.id] ?? "").trim();
+      if (raw === "") {
         nextWallets[w.id] = 0;
+      } else {
+        const cents = expenseCents(Number(raw));
+        nextWallets[w.id] = cents !== null ? cents / 100 : (nextWallets[w.id] ?? 0);
       }
     });
 
@@ -454,7 +526,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <p className="text-xs text-muted">Plan only your regular pay here. Add variable payments separately in Bills & Income → Inflows. This does not mark any income received.</p>
               <div>
                 <label htmlFor={`${formId}-salary`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">
-                  Gross Salary / Pay Period (₱)
+                  Gross Salary / Pay Period ({getCurrencySymbol()})
                 </label>
                 <input
                   id={`${formId}-salary`}
@@ -563,7 +635,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           }
                           className="col-start-1 row-start-2 min-h-11 w-full min-w-0 bg-surface-input border border-strong rounded-lg px-1.5 py-1.5 text-xs text-strong sm:w-20"
                         >
-                          <option value="fixed">Fixed ₱</option>
+                          <option value="fixed">Fixed {getCurrencySymbol()}</option>
                           <option value="percentage">%</option>
                         </select>
                         <input
@@ -595,7 +667,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="bg-surface-sunken border border-inverse/[0.05] rounded-xl p-3 flex justify-between items-center text-xs">
                   <span className="text-muted">Net Usable Salary:</span>
                   <span className="font-mono font-bold text-positive text-sm">
-                    ₱{netSalary.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    {formatPHP(netSalary)}
                   </span>
                 </div>
               </div>
@@ -634,71 +706,132 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <Wallet size={16} className="text-amber-400" /> Accounts & Wallets
               </h2>
               <p className="text-xs text-muted mt-1">
-                Customize your cash buckets and check which wallet(s) you use for Savings.
+                Name your accounts, enter each wallet’s current balance, and check which wallet(s) you use for Savings.
               </p>
             </div>
 
+            <div className="flex items-start gap-2.5 rounded-2xl border border-blue-500/25 bg-blue-500/10 p-3 text-xs">
+              <Info size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-blue-400" />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-semibold text-strong">Check your real balances first</p>
+                <p className="text-[11px] text-muted">
+                  Open your bank apps, e-wallets, and count cash on hand, then input each current balance below so your dashboard and Safe to Spend start accurately. Leave blank to start at {formatPHP(0)} and update anytime in Wallets.
+                </p>
+              </div>
+            </div>
+
             <div className="space-y-3">
-              <div className="space-y-2 max-h-56 overflow-y-auto">
+              <div className="space-y-2 max-h-64 overflow-y-auto">
                 {wallets.map((w, index) => {
                   const isSavings = savingsWalletIds.includes(w.id);
                   const isLockedSavings = reservedSavingsIds.includes(w.id);
+                  const existingBal = globalData.wallets?.[w.id];
+                  const hasCorruptedExisting =
+                    existingBal !== undefined && !parseWalletBalance(existingBal).isValid;
                   return (
                     <div
                       key={w.id}
-                      className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-surface-sunken border border-inverse/[0.05] sm:flex-nowrap"
+                      className="space-y-2 p-2.5 rounded-xl bg-surface-sunken border border-inverse/[0.05]"
                     >
-                      <span className={`w-2.5 h-2.5 rounded-full ${w.color || "text-blue-400"} bg-current shrink-0`} />
-                      <input
-                        type="text"
-                        aria-label={`Wallet ${index + 1} name`}
-                        value={w.label}
-                        onChange={e => {
-                          const val = e.target.value;
-                          setWallets(prev =>
-                            prev.map(item => (item.id === w.id ? { ...item, label: val } : item))
-                          );
-                        }}
-                        className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-lg px-2.5 py-1.5 text-xs text-strong"
-                      />
-                      <label
-                        className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
-                          isSavings
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
-                            : "border-subtle bg-surface-input text-muted hover:text-primary"
-                        } ${isLockedSavings ? "opacity-80 cursor-not-allowed" : ""}`}
-                        title={isLockedSavings ? "Release this wallet's Savings in Wallets before turning this off." : "Enable Savings reserve in this wallet"}
-                      >
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                        <span className={`w-2.5 h-2.5 rounded-full ${w.color || "text-blue-400"} bg-current shrink-0`} />
                         <input
-                          type="checkbox"
-                          aria-label={`Use ${w.label || `Wallet ${index + 1}`} for Savings`}
-                          checked={isSavings}
-                          disabled={isLockedSavings}
-                          onChange={() => handleToggleSavingsWallet(w.id)}
-                          className="h-3.5 w-3.5 accent-emerald-500"
+                          type="text"
+                          aria-label={`Wallet ${index + 1} name`}
+                          value={w.label}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setWallets(prev =>
+                              prev.map(item => (item.id === w.id ? { ...item, label: val } : item))
+                            );
+                          }}
+                          className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-lg px-2.5 py-1.5 text-xs text-strong"
                         />
-                        <PiggyBank size={13} aria-hidden="true" />
-                        <span>Savings</span>
-                      </label>
-                      {wallets.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label={`Remove wallet ${index + 1}`}
-                          onClick={() => handleRemoveWallet(w.id)}
-                          className="grid size-11 shrink-0 place-items-center text-faint hover:text-rose-400 rounded-lg"
-                          title="Delete wallet"
+                        <label
+                          className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                            isSavings
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+                              : "border-subtle bg-surface-input text-muted hover:text-primary"
+                          } ${isLockedSavings ? "opacity-80 cursor-not-allowed" : ""}`}
+                          title={isLockedSavings ? "Release this wallet's Savings in Wallets before turning this off." : "Enable Savings reserve in this wallet"}
                         >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
+                          <input
+                            type="checkbox"
+                            aria-label={`Use ${w.label || `Wallet ${index + 1}`} for Savings`}
+                            checked={isSavings}
+                            disabled={isLockedSavings}
+                            onChange={() => handleToggleSavingsWallet(w.id)}
+                            className="h-3.5 w-3.5 accent-emerald-500"
+                          />
+                          <PiggyBank size={13} aria-hidden="true" />
+                          <span>Savings</span>
+                        </label>
+                        {wallets.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove wallet ${index + 1}`}
+                            onClick={() => handleRemoveWallet(w.id)}
+                            className="grid size-11 shrink-0 place-items-center text-faint hover:text-rose-400 rounded-lg"
+                            title="Delete wallet"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 pl-4">
+                        <label
+                          htmlFor={`${formId}-wallet-balance-${w.id}`}
+                          className="text-[11px] font-medium text-muted shrink-0"
+                        >
+                          Current balance
+                        </label>
+                        <div className="relative flex-1 min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-xs text-faint"
+                          >
+                            {getCurrencySymbol()}
+                          </span>
+                          <input
+                            id={`${formId}-wallet-balance-${w.id}`}
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            disabled={hasCorruptedExisting}
+                            aria-label={`Wallet ${index + 1} balance`}
+                            placeholder="0.00"
+                            value={walletBalances[w.id] ?? ""}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setWalletBalances(prev => ({ ...prev, [w.id]: val }));
+                              if (walletBalanceError) setWalletBalanceError("");
+                            }}
+                            className="min-h-10 w-full min-w-0 rounded-lg border border-strong bg-surface-input pl-7 pr-2.5 py-1.5 text-base font-mono text-strong sm:text-xs disabled:opacity-50"
+                          />
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
               </div>
 
+              {totalStartingCash > 0 && (
+                <div className="flex items-center justify-between rounded-xl border border-subtle bg-surface-sunken px-3 py-2 text-xs">
+                  <span className="text-muted">Total starting cash</span>
+                  <span className="font-mono font-bold text-positive">{formatPHP(totalStartingCash)}</span>
+                </div>
+              )}
+
+              {walletBalanceError && (
+                <p role="alert" className="text-xs text-negative">
+                  {walletBalanceError}
+                </p>
+              )}
+
               {/* Add New Wallet */}
               <div className="space-y-2 pt-1">
-                <div className="flex gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem_auto]">
                   <input
                     type="text"
                     aria-label="New wallet name"
@@ -711,12 +844,40 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         handleAddWallet();
                       }
                     }}
-                    className="min-h-11 min-w-0 flex-1 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong focus:border-amber-500"
+                    className="min-h-11 min-w-0 w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-base text-strong focus:border-amber-500 sm:text-xs"
                   />
+                  <div className="relative min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-faint"
+                    >
+                      {getCurrencySymbol()}
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      aria-label="New wallet balance"
+                      placeholder="Balance (0.00)"
+                      value={newWalletBalance}
+                      onChange={e => {
+                        setNewWalletBalance(e.target.value);
+                        if (walletBalanceError) setWalletBalanceError("");
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddWallet();
+                        }
+                      }}
+                      className="min-h-11 min-w-0 w-full bg-surface-input border border-strong rounded-xl pl-7 pr-2.5 py-2 text-base font-mono text-strong focus:border-amber-500 sm:text-xs"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={handleAddWallet}
-                    className="px-3 py-2 bg-inverse/[0.05] hover:bg-inverse/[0.1] border border-inverse/[0.08] text-secondary rounded-xl text-xs font-semibold flex items-center gap-1 transition"
+                    className="min-h-11 px-3 py-2 bg-inverse/[0.05] hover:bg-inverse/[0.1] border border-inverse/[0.08] text-secondary rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition"
                   >
                     <Plus size={14} /> Add
                   </button>
@@ -744,6 +905,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  if (!validateWalletBalances()) return;
                   if (!touchedMilestoneWallet) {
                     const preferredSavings = savingsWalletIds.find(id => wallets.some(w => w.id === id));
                     if (preferredSavings) setMilestoneWallet(preferredSavings);
@@ -797,7 +959,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   min="0.01"
                   step="0.01"
                   aria-label="Commitment amount"
-                  placeholder="Amount (₱)"
+                  placeholder={`Amount (${getCurrencySymbol()})`}
                   value={newBillAmount}
                   onChange={e => { setNewBillAmount(e.target.value); if (billError) setBillError(""); }}
                   className="min-h-10 min-w-0 rounded-xl border border-strong bg-surface-input px-3 py-1.5 font-mono text-base text-strong sm:text-xs"
@@ -855,7 +1017,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-strong">{bill.name}</span>
                       <span className="text-[11px] text-muted">
-                        {bill.type} · Due {bill.dueDay} · ₱{bill.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        {bill.type} · Due {bill.dueDay} · {formatPHP(bill.amount)}
                       </span>
                     </div>
                     <button
@@ -919,7 +1081,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
               <div>
                 <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">
-                  Target Amount (₱)
+                  Target Amount ({getCurrencySymbol()})
                 </label>
                 <input
                   type="number"
@@ -1034,7 +1196,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="flex justify-between items-center text-muted">
                   <span>Regular pay per period:</span>
                   <span className="font-mono font-semibold text-strong">
-                    {hasRegularIncome ? `₱${netSalary.toLocaleString("en-US", { minimumFractionDigits: 2 })}` : incomePattern === "irregular" ? "No fixed pay" : "Set up later"}
+                    {hasRegularIncome ? formatPHP(netSalary) : incomePattern === "irregular" ? "No fixed pay" : "Set up later"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted">
@@ -1047,6 +1209,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <span>Wallets:</span>
                   <span className="font-semibold text-strong">
                     {wallets.map(w => w.label).join(", ")}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-muted">
+                  <span>Starting Cash:</span>
+                  <span className="font-mono font-semibold text-strong">
+                    {formatPHP(totalStartingCash)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted">
@@ -1066,7 +1234,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="flex justify-between items-center text-muted">
                   <span>Milestone Goal:</span>
                   <span className="font-semibold text-strong">
-                    {goalName} (₱{targetFund.toLocaleString()})
+                    {goalName} ({formatCompactMoney(targetFund)})
                   </span>
                 </div>
               </div>

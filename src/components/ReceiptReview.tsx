@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ScanResult } from '../hooks/useExpenseScanner';
 import { isValidDateKey } from '../utils/dateHelpers';
-import { formatPHP } from '../utils/currency';
+import { formatPHP, getCurrencySymbol } from '../utils/currency';
 import { entryDialogStyles } from './ui/dialogStyles';
 
 export interface ReceiptTransferDraft {
@@ -45,8 +45,8 @@ export function ReceiptReview({ result, onCancel, onExpense, onTransfer }: Props
       <button type="button" aria-pressed={kind === 'transfer'} onClick={() => { setKind('transfer'); setError(''); }} className={`min-h-11 rounded-xl border p-3 text-xs font-medium ${kind === 'transfer' ? 'border-strong bg-fill-strong text-strong' : 'border-subtle text-muted'}`}>Between my wallets</button>
     </div>
     <div className="grid grid-cols-2 gap-3">
-      <label className="text-xs text-muted">Amount before fee (₱)<input aria-label="Receipt amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 text-primary" /></label>
-      <label className="text-xs text-muted">Fee (₱)<input aria-label="Receipt fee" type="number" inputMode="decimal" min="0" step="0.01" value={fee} placeholder="0 if none" onChange={event => setFee(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 text-primary" /></label>
+      <label className="text-xs text-muted">Amount before fee ({getCurrencySymbol()})<input aria-label="Receipt amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 text-primary" /></label>
+      <label className="text-xs text-muted">Fee ({getCurrencySymbol()})<input aria-label="Receipt fee" type="number" inputMode="decimal" min="0" step="0.01" value={fee} placeholder="0 if none" onChange={event => setFee(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 text-primary" /></label>
       <label className="col-span-2 text-xs text-muted">Payment date<input aria-label="Receipt payment date" type="date" value={date} onChange={event => setDate(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 text-primary" /></label>
     </div>
     {fee === '' && <p className="text-xs text-muted">The fee wasn’t readable. Check your receipt and enter 0 if there was no fee.</p>}

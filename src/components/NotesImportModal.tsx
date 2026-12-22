@@ -102,52 +102,55 @@ const KIND_META: Record<
   },
 };
 
-const IMPORT_MODE_OPTIONS: ReadonlyArray<{
+function getImportModeOptions(sym: string): ReadonlyArray<{
   id: NotesImportMode;
   label: string;
   placeholder: string;
   sample: string;
-}> = [
-  {
-    id: "bills",
-    label: "Commitments",
-    placeholder:
-      "Example:\n- Dorm / Rent ₱6,500 due 5\n- Kuryente ₱3,200 due 18\n- SPayLater ₱1,450 due 15 until Oct 2027\n- Mom ₱5,000",
-    sample: SAMPLE_COMMITMENTS_NOTE,
-  },
-  {
-    id: "inflows",
-    label: "Inflows",
-    placeholder: "Example:\n- Salary ₱25,000 monthly\n- Client shoot ₱8,000 2026-12-20",
-    sample: "- Salary ₱25,000 monthly\n- Client shoot ₱8,000 2026-12-20",
-  },
-  {
-    id: "gigs",
-    label: "Gigs & Tasks",
-    placeholder:
-      "Example:\n- [ ] Brand Product Shoot · 2026-12-20 · Solo Shoot · Confirmed\n- [ ] Wedding Highlight Reel · Video Edit · Pencil\n- [x] Studio Prep Call · 2026-12-18",
-    sample: SAMPLE_GIGS_NOTE,
-  },
-  {
-    id: "expenses",
-    label: "Expenses",
-    placeholder: "Example:\nDec 16\n- Coffee ₱180\n- Groceries ₱1,450\n- Grab ride ₱265",
-    sample: SAMPLE_EXPENSES_NOTE,
-  },
-  {
-    id: "wallets",
-    label: "Wallets",
-    placeholder: "Example:\n- Main Account: ₱12,500\n- Savings: ₱25,000\n- GCash: ₱3,450",
-    sample: "- Main Account: ₱12,500\n- Savings: ₱25,000\n- GCash: ₱3,450\n- Cash On-Hand: ₱1,200",
-  },
-  {
-    id: "auto",
-    label: "Auto (Mixed)",
-    placeholder:
-      "Example:\nBills:\n- Rent ₱8,500 due 5\n\nGigs & Tasks:\n- [ ] Brand Shoot · 2026-12-20 · Confirmed\n\nWallets:\n- GCash: ₱3,500",
-    sample: SAMPLE_FINANCE_NOTE,
-  },
-];
+}> {
+  const localize = (text: string) => (sym === "₱" ? text : text.replace(/₱/g, sym));
+  return [
+    {
+      id: "bills",
+      label: "Commitments",
+      placeholder:
+        `Example:\n- Dorm / Rent ${sym}6,500 due 5\n- Kuryente ${sym}3,200 due 18\n- SPayLater ${sym}1,450 due 15 until Oct 2027\n- Mom ${sym}5,000`,
+      sample: localize(SAMPLE_COMMITMENTS_NOTE),
+    },
+    {
+      id: "inflows",
+      label: "Inflows",
+      placeholder: `Example:\n- Salary ${sym}25,000 monthly\n- Client shoot ${sym}8,000 2026-12-20`,
+      sample: `- Salary ${sym}25,000 monthly\n- Client shoot ${sym}8,000 2026-12-20`,
+    },
+    {
+      id: "gigs",
+      label: "Gigs & Tasks",
+      placeholder:
+        "Example:\n- [ ] Brand Product Shoot · 2026-12-20 · Solo Shoot · Confirmed\n- [ ] Wedding Highlight Reel · Video Edit · Pencil\n- [x] Studio Prep Call · 2026-12-18",
+      sample: SAMPLE_GIGS_NOTE,
+    },
+    {
+      id: "expenses",
+      label: "Expenses",
+      placeholder: `Example:\nDec 16\n- Coffee ${sym}180\n- Groceries ${sym}1,450\n- Grab ride ${sym}265`,
+      sample: localize(SAMPLE_EXPENSES_NOTE),
+    },
+    {
+      id: "wallets",
+      label: "Wallets",
+      placeholder: `Example:\n- Main Account: ${sym}12,500\n- Savings: ${sym}25,000\n- GCash: ${sym}3,450`,
+      sample: `- Main Account: ${sym}12,500\n- Savings: ${sym}25,000\n- GCash: ${sym}3,450\n- Cash On-Hand: ${sym}1,200`,
+    },
+    {
+      id: "auto",
+      label: "Auto (Mixed)",
+      placeholder:
+        `Example:\nBills:\n- Rent ${sym}8,500 due 5\n\nGigs & Tasks:\n- [ ] Brand Shoot · 2026-12-20 · Confirmed\n\nWallets:\n- GCash: ${sym}3,500`,
+      sample: localize(SAMPLE_FINANCE_NOTE),
+    },
+  ];
+}
 
 function localTodayKey(): string {
   const now = new Date();
@@ -226,7 +229,8 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activeModeMeta = IMPORT_MODE_OPTIONS.find(opt => opt.id === mode) ?? IMPORT_MODE_OPTIONS[0];
+  const importModeOptions = getImportModeOptions(getCurrencySymbol());
+  const activeModeMeta = importModeOptions.find(opt => opt.id === mode) ?? importModeOptions[0];
   const currentItem = queue[currentIndex] ?? null;
   const keptItems = queue.filter(item => item.status !== "removed");
   const removedItems = queue.filter(item => item.status === "removed");
@@ -324,7 +328,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
       if (!Number.isFinite(item.amount) || (item.kind === "wallet" ? item.amount < 0 : item.amount <= 0)) {
         return item.kind === "wallet"
           ? "Enter a valid non-negative balance."
-          : "Enter a valid amount greater than ₱0.";
+          : `Enter a valid amount greater than ${getCurrencySymbol()}0.`;
       }
     }
     if (item.kind === "bill") {
@@ -511,7 +515,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                   What are you pasting?
                 </p>
                 <div role="group" aria-labelledby={`${formId}-mode`} className="flex flex-wrap gap-1.5">
-                  {IMPORT_MODE_OPTIONS.map(option => (
+                  {importModeOptions.map(option => (
                     <button
                       key={option.id}
                       type="button"

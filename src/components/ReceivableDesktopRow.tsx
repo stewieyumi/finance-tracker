@@ -1,6 +1,7 @@
 import React from "react";
 import { AlertCircle, Calendar, Check, CreditCard, Hourglass, X } from "lucide-react";
 import { ReceivableViewModel } from "../types/finance";
+import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 
@@ -89,21 +90,21 @@ export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
       >
         <div>
           <div>
-            {rec.amountUnspecified ? "—" : `₱${rec.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+            {rec.amountUnspecified ? "—" : formatPHP(rec.amount)}
           </div>
           {isPartial ? (
             <div className="space-y-0.5 mt-0.5">
               <div className="text-[10px] text-emerald-400 font-mono font-medium">
-                ₱{received.toLocaleString("en-US", { minimumFractionDigits: 2 })} received
+                {formatPHP(received)} received
               </div>
               <div className="text-[9px] text-muted font-mono">
-                ₱{(rec.amount - received).toLocaleString("en-US", { minimumFractionDigits: 2 })} remaining
+                {formatPHP(rec.amount - received)} remaining
               </div>
             </div>
           ) : (
             isBiMonthly && !rec.collected && !rec.amountUnspecified && (
               <div className="text-[9px] text-faint font-mono font-normal">
-                ₱{(rec.amount / 2).toLocaleString()}/payout
+                {formatCompactMoney(rec.amount / 2)}/payout
               </div>
             )
           )}
@@ -192,7 +193,7 @@ export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
             <input
               type="number"
               inputMode="decimal"
-              placeholder="+₱"
+              placeholder={`+${getCurrencySymbol()}`}
               value={customPayAmount}
               onChange={(e) => onCustomPayAmountChange(e.target.value)}
               className="w-20 bg-surface-input border border-strong rounded px-1.5 py-0.5 text-xs text-strong font-mono outline-none text-right"

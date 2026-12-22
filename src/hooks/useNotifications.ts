@@ -2,8 +2,18 @@ import { readIncomeReminders } from "../utils/incomeReminders";
 import { isInflowMonth } from "../utils/noDateInflows";
 import { useMemo, useState, useEffect } from "react";
 import { AppNotification, UnifiedFinanceData } from "../types/finance";
+import { formatCompactMoney } from "../utils/currency";
 import { getMonthKey, parseMonthKey, parseDateKey, getMonthRange } from "../utils/dateHelpers";
 import { transactionDay, transactionTimestamp } from "../utils/transactionDates";
+import { getFinanceAuth } from "../utils/financeAuth";
+import {
+  evaluateShortcutMeta,
+  readStoredShortcutMeta,
+  SHORTCUT_META_EVENT,
+  SHORTCUT_META_KEY,
+  SHORTCUT_UPDATE_NOTIFICATION_ID,
+  type StoredShortcutMeta,
+} from "../utils/shortcutMeta";
 
 export function calculateDaysUntil(
   dueDay: string | number,
@@ -32,9 +42,15 @@ export const NOTIFICATION_GROUPING_THRESHOLD = 3;
 
 export function deriveNotifications(
   globalData: UnifiedFinanceData,
-  currentDate: Date = new Date()
+  currentDate: Date = new Date(),
+  shortcutMeta?: StoredShortcutMeta | null
 ): AppNotification[] {
   const derived: AppNotification[] = [];
+  const fmtMoney = (value: number) =>
+    formatCompactMoney(value, {
+      currency: globalData.settings?.currency,
+      locale: globalData.settings?.locale,
+    });
   const dismissed = globalData.settings?.dismissedNotifications || {};
   const todayMidnight = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
   const currentRealMonthKey = getMonthKey(currentDate);
@@ -75,7 +91,7 @@ export function deriveNotifications(
         id: `overdue_bill_${b.id}_${targetMonthForDue}`,
         type: "overdue_commitment",
         title: `Overdue: ${b.name}`,
-        message: `${b.name} (₱${effectiveAmount.toLocaleString()}) was due ${daysOverdue} day${daysOverdue === 1 ? "" : "s"} ago (${targetMonthForDue}).`,
+        message: `${b.name} (${fmtMoney(effectiveAmount)}) was due ${daysOverdue} day${daysOverdue === 1 ? "" : "s"} ago (${targetMonthForDue}).`,
         amount: effectiveAmount,
         actionRoute: "operations/bills",
         targetId: b.id,
@@ -86,7 +102,7 @@ export function deriveNotifications(
         id: `upcoming_bill_${b.id}_${targetMonthForDue}`,
         type: "upcoming_commitment",
         title: `Upcoming: ${b.name}`,
-        message: `${b.name} (₱${effectiveAmount.toLocaleString()}) is ${dueText}.`,
+        message: `${b.name} (${fmtMoney(effectiveAmount)}) is ${dueText}.`,
         amount: effectiveAmount,
         actionRoute: "operations/bills",
         targetId: b.id,
@@ -108,7 +124,7 @@ export function deriveNotifications(
       id: `upcoming_bills_group_${currentRealMonthKey}`,
       type: "upcoming_commitment",
       title: `${activeUpcomingBills.length} Upcoming Bills`,
-      message: `You have ${activeUpcomingBills.length} bills due within 3 days totaling ₱${totalAmount.toLocaleString()}.`,
+      message: `You have ${activeUpcomingBills.length} bills due within 3 days totaling ${fmtMoney(totalAmount)}.`,
       amount: totalAmount,
       count: activeUpcomingBills.length,
       actionRoute: "operations/bills",
@@ -174,7 +190,7 @@ export function deriveNotifications(
         id: `pending_rec_${r.id}_${targetMonthForDue}`,
         type: "pending_receivable",
         title: `Pending: ${r.name}`,
-        message: `${r.name} (${r.amountUnspecified ? "—" : `₱${r.amount.toLocaleString()}`}) is ${dueText}.`,
+        message: `${r.name} (${r.amountUnspecified ? "—" : fmtMoney(r.amount)}) is ${dueText}.`,
         amount: r.amount,
         actionRoute: "operations/inflows",
         targetId: r.id,
@@ -191,7 +207,7 @@ export function deriveNotifications(
       id: `pending_receivables_group_${currentRealMonthKey}`,
       type: "pending_receivable",
       title: `${activePendingReceivables.length} Pending Inflows`,
-      message: `You have ${activePendingReceivables.length} receivables due now or within 3 days totaling ₱${totalAmount.toLocaleString()}.`,
+      message: `You have ${activePendingReceivables.length} receivables due now or within 3 days totaling ${fmtMoney(totalAmount)}.`,
       amount: totalAmount,
       count: activePendingReceivables.length,
       actionRoute: "operations/inflows",
@@ -245,6 +261,21 @@ export function deriveNotifications(
     }
   }
 
+  // 4. Apple Shortcut Update Notice (when an existing shortcut is on an older template version)
+  if (shortcutMeta) {
+    const shortcutState = evaluateShortcutMeta(shortcutMeta, undefined, currentDate.getTime());
+    if (shortcutState.needsUpdate && !dismissed[SHORTCUT_UPDATE_NOTIFICATION_ID]) {
+      derived.push({
+        id: SHORTCUT_UPDATE_NOTIFICATION_ID,
+        type: "shortcut_update",
+        title: "New Apple Shortcut Available",
+        message:
+          "We released a new 3-in-1 iPhone Shortcut (Expense, Transfer & Add Money). Update your shortcut to get the latest version—your existing key keeps working.",
+        actionRoute: "settings/quick-expense",
+      });
+    }
+  }
+
   // Prevent duplicate IDs
   const seen = new Set<string>();
   return derived.filter(n => {
@@ -259,6 +290,25 @@ export function useNotifications(
   overrideDate?: Date
 ): AppNotification[] {
   const [currentCalendarDate, setCurrentCalendarDate] = useState(() => new Date());
+  const shortcutOwner = getFinanceAuth().key;
+  const [shortcutMeta, setShortcutMeta] = useState<StoredShortcutMeta | null>(() =>
+    readStoredShortcutMeta(shortcutOwner)
+  );
+
+  useEffect(() => {
+    setShortcutMeta(readStoredShortcutMeta(shortcutOwner));
+    if (typeof window === "undefined") return;
+    const syncShortcut = () => setShortcutMeta(readStoredShortcutMeta(shortcutOwner));
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === SHORTCUT_META_KEY) syncShortcut();
+    };
+    window.addEventListener(SHORTCUT_META_EVENT, syncShortcut);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SHORTCUT_META_EVENT, syncShortcut);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [shortcutOwner]);
 
   useEffect(() => {
     if (overrideDate) return;
@@ -319,7 +369,7 @@ export function useNotifications(
   const activeDate = overrideDate ?? currentCalendarDate;
 
   return useMemo(
-    () => deriveNotifications(globalData, activeDate),
-    [globalData, activeDate]
+    () => deriveNotifications(globalData, activeDate, shortcutMeta),
+    [globalData, activeDate, shortcutMeta]
   );
 }
