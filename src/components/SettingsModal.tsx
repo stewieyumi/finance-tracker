@@ -79,6 +79,7 @@ interface SettingsModalProps {
   onOpenCalendarExport?: () => void;
   onDeleteAccount?: () => Promise<void>;
   accountEmail?: string;
+  isGuestMode?: boolean;
 }
 
 const EXPENSE_CATEGORIES = [
@@ -96,7 +97,7 @@ const formatOrdinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onExportNotes, lastBackupLabel, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, isGuestMode = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onExportNotes, lastBackupLabel, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
   const [activeTab, setActiveTab] = useState<SettingsSection>(initialQuickExpense ? "general" : initialTab);
   const [sectionSearch, setSectionSearch] = useState("");
   const [quickExpenseCopyStatus, setQuickExpenseCopyStatus] = useState("");
@@ -846,11 +847,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 <dl className={settingsGroup}>
                   <div className={settingsRow}>
                     <dt className="text-sm text-primary">Endpoint</dt>
-                    <dd className="font-mono text-xs text-muted">/api/sync</dd>
+                    <dd className="font-mono text-xs text-muted">{isGuestMode ? "Local device storage" : "/api/sync"}</dd>
                   </div>
                   <div className={settingsRow}>
                     <dt className="text-sm text-primary">Authentication</dt>
-                    <dd className="text-xs text-muted">Google sign-in</dd>
+                    <dd className="text-xs text-muted">{isGuestMode ? "Local-only mode" : "Google sign-in"}</dd>
                   </div>
                   <div className={settingsRow}>
                     <dt className="text-sm text-primary">Local liquid cash</dt>
@@ -863,10 +864,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 <p className="mt-2 break-all font-mono text-xs text-muted">{debugLog || "No network action triggered yet."}</p>
               </details>
 
-              <div className="grid grid-cols-2 gap-2 pt-2">
-                <button data-guide-target="cloud-actions" onClick={onForcePush} className="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 border border-blue-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"><Cloud size={13} /> Push Data</button>
-                <button onClick={onForcePull} className="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 border border-emerald-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"><Database size={13} /> Pull Data</button>
-              </div>
+              {isGuestMode ? (
+                <p className="rounded-xl border border-subtle bg-surface px-3.5 py-2.5 font-sans text-xs leading-relaxed text-muted">
+                  Cloud sync is off in local mode. Sign in with Google on the Account tab anytime to sync across devices; JSON and Notes backups below work locally too.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 pt-2">
+                  <button data-guide-target="cloud-actions" onClick={onForcePush} className="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 border border-blue-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"><Cloud size={13} /> Push Data</button>
+                  <button onClick={onForcePull} className="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 border border-emerald-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"><Database size={13} /> Pull Data</button>
+                </div>
+              )}
               
               <section aria-labelledby="settings-backups">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 font-sans">

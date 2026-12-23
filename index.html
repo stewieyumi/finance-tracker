@@ -65,6 +65,9 @@
           const sessionRaw = localStorage.getItem("ft_app_session");
           const sub = sessionRaw ? JSON.parse(sessionRaw)?.profile?.sub : null;
           if (sub) saved = localStorage.getItem("ft_master_data_v1_" + sub);
+          if (!saved && localStorage.getItem("ft_guest_mode_v1") === "1") {
+            saved = localStorage.getItem("ft_master_data_v1___local_guest__");
+          }
           if (!saved) saved = localStorage.getItem("ft_master_data_v1");
           const data = saved ? JSON.parse(saved) : null;
           const theme = data?.settings?.theme || "dark";
