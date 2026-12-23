@@ -1,14 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
-import { ShieldCheck, Cloud, UserMinus, Wallet, Calendar, Target } from 'lucide-react';
+import { ShieldCheck, Cloud, UserMinus, Wallet, Calendar, Target, HardDrive } from 'lucide-react';
 import { LegalDocsModal, type LegalDocTab } from './LegalDocsModal';
 
 interface LandingPageProps {
   onGoogleSuccess: (res: { credential?: string }) => void;
+  onContinueAsGuest?: () => void;
+  hasExistingGuestData?: boolean;
   signInError?: string;
 }
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signInError }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onGoogleSuccess,
+  onContinueAsGuest,
+  hasExistingGuestData = false,
+  signInError,
+}) => {
   const [lastProfile, setLastProfile] = useState<any>(null);
   const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
 
@@ -53,6 +60,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signI
               <button onClick={handleSwitchAccount} className="flex items-center gap-2 text-xs text-faint hover:text-strong transition font-medium py-1">
                 <UserMinus size={14} /> Log into another account
               </button>
+              {onContinueAsGuest && (
+                <button
+                  type="button"
+                  onClick={onContinueAsGuest}
+                  className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-subtle bg-fill px-4 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+                >
+                  <HardDrive size={14} aria-hidden="true" className="text-blue-400" />
+                  {hasExistingGuestData ? 'Continue in local mode' : 'Try without signing in'}
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -103,6 +120,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGoogleSuccess, signI
               <div className="google-sign-in-frame">
                 <GoogleLogin onSuccess={onGoogleSuccess} onError={() => alert('Google Sign-In Failed')} theme="filled_black" shape="pill" size="large" text="continue_with" />
               </div>
+
+              {onContinueAsGuest && (
+                <div className="w-full space-y-1.5 text-center">
+                  <button
+                    type="button"
+                    onClick={onContinueAsGuest}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-subtle bg-fill px-4 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+                  >
+                    <HardDrive size={15} aria-hidden="true" className="text-blue-400" />
+                    {hasExistingGuestData ? 'Continue in local mode' : 'Try without signing in'}
+                  </button>
+                  <p className="text-[11px] text-muted">
+                    Saves privately on this device. Sign in with Google anytime to sync.
+                  </p>
+                </div>
+              )}
 
               <div className="w-full h-[1px] bg-inverse/[0.05]" />
 

@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React, { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2, Download, ShieldAlert, FileSpreadsheet } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2, Download, ShieldAlert, FileSpreadsheet, HardDrive, Trash2 } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 import type { BackupReminderStatus } from "../utils/backupReminder";
 import { LegalDocsModal, type LegalDocTab } from "./LegalDocsModal";
@@ -10,6 +10,9 @@ import { formatPHP } from "../utils/currency";
 
 interface AccountTabProps {
   googleUser: any;
+  isGuestMode?: boolean;
+  onExitGuestMode?: () => void;
+  onClearGuestData?: () => void;
   onGoogleLogout: () => void;
   onGoogleSuccess: (credentialResponse: any) => void;
   onGoogleError: () => void;
@@ -35,6 +38,9 @@ interface AccountTabProps {
 
 export const AccountTab: React.FC<AccountTabProps> = ({
   googleUser,
+  isGuestMode = false,
+  onExitGuestMode,
+  onClearGuestData,
   onGoogleLogout,
   onGoogleSuccess,
   onGoogleError,
@@ -70,9 +76,40 @@ export const AccountTab: React.FC<AccountTabProps> = ({
               <div className="text-[10px] text-muted mb-2">{googleUser.email}</div>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-2 w-full">
-              <div className="text-xs text-muted text-center mb-2">Sign in to sync your data securely.</div>
+            <div className="flex flex-col items-center gap-2.5 w-full">
+              {isGuestMode && (
+                <span className="inline-flex items-center gap-1.5 rounded-full chip-blue px-2.5 py-1 text-[11px] font-semibold">
+                  <HardDrive size={12} aria-hidden="true" /> Local-only mode (this device)
+                </span>
+              )}
+              <div className="text-xs text-muted text-center mb-1">
+                {isGuestMode
+                  ? "Your finances are saved privately in this browser. Sign in with Google anytime to back up and sync across devices."
+                  : "Sign in to sync your data securely."}
+              </div>
               <GoogleLogin onSuccess={onGoogleSuccess} onError={onGoogleError} theme="filled_black" shape="pill" />
+              {isGuestMode && (onExitGuestMode || onClearGuestData) && (
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  {onExitGuestMode && (
+                    <button
+                      type="button"
+                      onClick={onExitGuestMode}
+                      className="min-h-9 rounded-lg px-2.5 text-xs font-medium text-muted transition hover:bg-fill hover:text-primary"
+                    >
+                      Back to sign-in screen
+                    </button>
+                  )}
+                  {onClearGuestData && (
+                    <button
+                      type="button"
+                      onClick={onClearGuestData}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-rose-400 transition hover:bg-rose-500/10"
+                    >
+                      <Trash2 size={12} aria-hidden="true" /> Clear local data
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

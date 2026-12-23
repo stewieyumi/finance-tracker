@@ -94,3 +94,46 @@ test('inflow cancellation preserves data and name-only entry remains editable', 
   await page.keyboard.press('Escape');
   await expect(edit).toBeHidden();
 });
+
+test('local guest mode works without signing in, persists locally, and never calls cloud sync', async ({ page }) => {
+  let syncCalls = 0;
+  await page.route('https://accounts.google.com/gsi/client', route =>
+    route.fulfill({ contentType: 'application/javascript', body: '/* Stubbed GSI for browser test */' })
+  );
+  await page.route('**/api/sync**', route => {
+    syncCalls += 1;
+    return route.abort();
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try without signing in' }).click();
+  await page.getByRole('button', { name: 'Skip setup' }).click();
+
+  await expect(page.getByRole('button', { name: 'Connection status: Local' })).toBeVisible();
+  const skipGuide = async () => {
+    const btn = page.getByRole('button', { name: 'Skip guide' });
+    if (await btn.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)) {
+      await btn.click();
+    }
+  };
+  await skipGuide();
+  await navigate(page, 'Wallets');
+  await skipGuide();
+  await page.getByRole('button', { name: /Main Account/ }).first().click();
+  const balance = page.getByRole('dialog', { name: 'Edit Balance' });
+  await balance.getByRole('spinbutton', { name: 'Balance' }).fill('1500');
+  await balance.getByRole('button', { name: 'Save Balance' }).click();
+  await expect(page.getByRole('region', { name: 'Total Wallet Balance' })).toContainText('₱1,500.00');
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Connection status: Local' })).toBeVisible();
+  await navigate(page, 'Wallets');
+  await expect(page.getByRole('region', { name: 'Total Wallet Balance' })).toContainText('₱1,500.00');
+
+  await navigate(page, 'Account');
+  await skipGuide();
+  await expect(page.getByText('Local-only mode (this device)')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to sign-in screen' }).click();
+  await expect(page.getByRole('button', { name: 'Continue in local mode' })).toBeVisible();
+  expect(syncCalls).toBe(0);
+});

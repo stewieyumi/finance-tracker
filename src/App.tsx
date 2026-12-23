@@ -29,6 +29,17 @@ import { migrateBaseWallets, migrateLegacyBills } from "./utils/financeMigration
 import { useCloudSync, notifyAuthTokenChanged } from "./hooks/useCloudSync";
 import { clearAccountLocalData } from "./utils/accountData";
 import { deleteAppAccount, endAppSession, getFinanceSubject, getLegacyToken, readAppSession, startAppSession, LEGACY_TOKEN_KEY, SESSION_STORAGE_KEY } from "./utils/financeAuth";
+import {
+  clearGuestData,
+  GUEST_MODE_KEY,
+  GUEST_OWNER_ID,
+  hasSavedGuestData,
+  hasSubstantiveGuestData,
+  isGuestModeActive,
+  loadGuestData,
+  saveGuestData,
+  setGuestModeActive,
+} from "./utils/guestMode";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { usePullToRefresh } from "./hooks/usePullToRefresh";
 import { useFinanceCalculations } from "./hooks/useFinanceCalculations";
@@ -226,18 +237,33 @@ export default function App() {
   const [distributionDraft, setDistributionDraft] = useState<{ owner: string; receipt: ReceivedIncomeDraft } | null>(null);
   const [contextGuideOpen, setContextGuideOpen] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState<boolean>(false);
+  const [isGuestMode, setIsGuestMode] = useState<boolean>(() => !getFinanceSubject() && isGuestModeActive());
+  const isGuestModeRef = useRef<boolean>(isGuestMode);
+  isGuestModeRef.current = isGuestMode;
+  const [pendingGuestMigration, setPendingGuestMigration] = useState<{
+    targetSub: string;
+    snapshot: UnifiedFinanceData;
+  } | null>(null);
+  const getActiveOwnerSub = useCallback(
+    () => getFinanceSubject() ?? (isGuestModeRef.current ? GUEST_OWNER_ID : null),
+    []
+  );
   const [dataOwnerSub, setDataOwnerSub] = useState<string | null>(() =>
-    getFinanceSubject()
+    getFinanceSubject() ?? (isGuestModeActive() ? GUEST_OWNER_ID : null)
   );
-  const [globalData, setGlobalData] = useState<UnifiedFinanceData>(() =>
-    safeLoadAll(getFinanceSubject())
-  );
+  const [globalData, setGlobalData] = useState<UnifiedFinanceData>(() => {
+    const authSub = getFinanceSubject();
+    if (authSub) return safeLoadAll(authSub);
+    return isGuestModeActive() ? loadGuestData() : INITIAL_UNIFIED_DATA;
+  });
+  const latestDataRef = useRef<UnifiedFinanceData>(globalData);
+  latestDataRef.current = globalData;
   const handleSetGlobalData = useCallback(
     (action: React.SetStateAction<UnifiedFinanceData>) => {
-      setDataOwnerSub(getFinanceSubject());
+      setDataOwnerSub(getActiveOwnerSub());
       setGlobalData(action);
     },
-    []
+    [getActiveOwnerSub]
   );
   setActiveCurrency(globalData?.settings?.currency, globalData?.settings?.locale);
   useTheme(globalData?.settings);
@@ -245,11 +271,30 @@ export default function App() {
     React.Dispatch<React.SetStateAction<UnifiedFinanceData>>
   >(handleSetGlobalData);
 
+  const commitGuestSnapshot = useCallback((nextRaw: UnifiedFinanceData, updatedAt: number): UnifiedFinanceData => {
+    const nextData: UnifiedFinanceData = { ...nextRaw, updatedAt };
+    latestDataRef.current = nextData;
+    saveGuestData(nextData);
+    setDataOwnerSub(GUEST_OWNER_ID);
+    setGlobalData(nextData);
+    return nextData;
+  }, []);
+
   const syncedSetGlobalData = useCallback(
     (action: React.SetStateAction<UnifiedFinanceData>) => {
+      if (!getFinanceSubject() && isGuestModeRef.current) {
+        const current = latestDataRef.current;
+        const nextRaw = typeof action === "function"
+          ? (action as (prev: UnifiedFinanceData) => UnifiedFinanceData)(current)
+          : action;
+        if (!nextRaw || nextRaw === current) return;
+        const monotonic = Math.max(Date.now(), typeof current.updatedAt === "number" ? current.updatedAt : 0);
+        commitGuestSnapshot(nextRaw, monotonic);
+        return;
+      }
       commitDataChangeRef.current(action);
     },
-    []
+    [commitGuestSnapshot]
   );
 
   const commitDataTransitionRef = useRef<
@@ -262,6 +307,20 @@ export default function App() {
     <T extends { ok: boolean; data: UnifiedFinanceData }>(
       transition: (prev: UnifiedFinanceData) => T
     ): T => {
+      if (!getFinanceSubject() && isGuestModeRef.current) {
+        const current = latestDataRef.current;
+        const result = transition(current);
+        if (result.ok && result.data && result.data !== current) {
+          const monotonic = Math.max(
+            Date.now(),
+            typeof result.data.updatedAt === "number" && Number.isFinite(result.data.updatedAt) ? result.data.updatedAt : 0,
+            typeof current.updatedAt === "number" && Number.isFinite(current.updatedAt) ? current.updatedAt : 0
+          );
+          const nextData = commitGuestSnapshot(result.data, monotonic);
+          return { ...result, data: nextData };
+        }
+        return result;
+      }
       if (commitDataTransitionRef.current) {
         return commitDataTransitionRef.current(transition);
       }
@@ -271,7 +330,7 @@ export default function App() {
         data: globalData,
       } as unknown as T;
     },
-    [globalData]
+    [commitGuestSnapshot, globalData]
   );
   const syncedCommitReceivableTransition: ReceivableTransitionCommitter = syncedCommitTransition;
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getMonthKey(new Date()));
@@ -349,7 +408,7 @@ const {
   const [ledgerReceiptOwner, setLedgerReceiptOwner] = useState<string | null>(null);
   const openLedger = (initialType?: 'transfer' | 'income', receipt?: ReceiptTransferDraft) => {
     setLedgerReceipt(receipt);
-    setLedgerReceiptOwner(receipt ? getFinanceSubject() : null);
+    setLedgerReceiptOwner(receipt ? getActiveOwnerSub() : null);
     setLedgerInitialType(initialType);
     setShowLedgerModal(true);
   };
@@ -444,12 +503,47 @@ const {
   const authRequestPending = useRef(false);
   const [signInError, setSignInError] = useState("");
 
+  const handleEnterGuestMode = () => {
+    setGuestModeActive(true);
+    isGuestModeRef.current = true;
+    setIsGuestMode(true);
+    setSignInError("");
+    const guestData = loadGuestData();
+    latestDataRef.current = guestData;
+    setDataOwnerSub(GUEST_OWNER_ID);
+    setGlobalData(guestData);
+  };
+
+  const handleExitGuestMode = () => {
+    setGuestModeActive(false);
+    isGuestModeRef.current = false;
+    setIsGuestMode(false);
+    setShowSettingsModal(false);
+    setDataOwnerSub(null);
+    latestDataRef.current = INITIAL_UNIFIED_DATA;
+    setGlobalData(INITIAL_UNIFIED_DATA);
+  };
+
+  const handleClearGuestData = () => {
+    if (!confirm("Clear all local guest data on this device? Export a JSON backup first if you want a copy.")) return;
+    clearGuestData();
+    isGuestModeRef.current = false;
+    setIsGuestMode(false);
+    setShowSettingsModal(false);
+    setDataOwnerSub(null);
+    latestDataRef.current = INITIAL_UNIFIED_DATA;
+    setGlobalData(INITIAL_UNIFIED_DATA);
+    showToast("Local guest data cleared.");
+  };
+
   const handleGoogleSuccess = async (response: { credential?: string }, reconnecting = false) => {
     if (authRequestPending.current) return;
     const currentSub = getFinanceSubject();
+    const upgradingFromGuest = !currentSub && isGuestModeRef.current;
+    const guestSnapshot = upgradingFromGuest ? loadGuestData() : null;
     if (!response.credential) {
       const message = "Google did not return a sign-in credential. Please try again.";
-      if (currentSub) showToast(message);
+      if (currentSub || upgradingFromGuest) showToast(message);
       else setSignInError(message);
       return;
     }
@@ -460,6 +554,14 @@ const {
       const previousEpoch = readAppSession()?.accountEpoch ?? "";
       const session = await startAppSession(response.credential, currentSub ?? undefined);
       const { profile } = session;
+      if (upgradingFromGuest) {
+        setGuestModeActive(false);
+        isGuestModeRef.current = false;
+        setIsGuestMode(false);
+        if (hasSubstantiveGuestData(guestSnapshot)) {
+          setPendingGuestMigration({ targetSub: profile.sub, snapshot: guestSnapshot! });
+        }
+      }
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
       localStorage.removeItem(LEGACY_TOKEN_KEY);
       localStorage.removeItem("ft_google_user");
@@ -473,7 +575,7 @@ const {
       if (!currentSub) showToast(`Welcome, ${profile.name || "User"}!`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Sign-in failed. Please try again.";
-      if (getFinanceSubject()) showToast(message);
+      if (getFinanceSubject() || isGuestModeRef.current) showToast(message);
       else setSignInError(message);
     } finally {
       authRequestPending.current = false;
@@ -528,13 +630,32 @@ const {
 
   React.useEffect(() => {
     const handleStorageAuthChange = (e: StorageEvent) => {
+      if (e.key === GUEST_MODE_KEY && !getFinanceSubject()) {
+        const nextGuest = isGuestModeActive();
+        if (!nextGuest && isGuestModeRef.current) {
+          isGuestModeRef.current = false;
+          setIsGuestMode(false);
+          setShowSettingsModal(false);
+          setDataOwnerSub(null);
+          latestDataRef.current = INITIAL_UNIFIED_DATA;
+          setGlobalData(INITIAL_UNIFIED_DATA);
+        }
+        return;
+      }
       if (e.key === LEGACY_TOKEN_KEY || e.key === SESSION_STORAGE_KEY || e.key === "ft_google_user" || e.key === null) {
         const nextSub = getFinanceSubject();
         if (!nextSub) {
           setGoogleUser(null);
-          setDataOwnerSub(null);
-          setGlobalData(INITIAL_UNIFIED_DATA);
+          if (!isGuestModeRef.current) {
+            setDataOwnerSub(null);
+            setGlobalData(INITIAL_UNIFIED_DATA);
+          }
         } else {
+          if (isGuestModeRef.current) {
+            setGuestModeActive(false);
+            isGuestModeRef.current = false;
+            setIsGuestMode(false);
+          }
           if (dataOwnerSub !== nextSub) {
             setDataOwnerSub(nextSub);
             setGlobalData(safeLoadAll(nextSub));
@@ -574,7 +695,7 @@ const {
   };
 
   const showToast = (msg: string, action?: PaymentHistoryAction) => {
-    if (action && dataOwnerSub && dataOwnerSub === getFinanceSubject()) {
+    if (action && dataOwnerSub && dataOwnerSub === getActiveOwnerSub()) {
       setPaymentHistory(previous => recordPaymentAction(previous, dataOwnerSub, action));
     }
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
@@ -689,14 +810,21 @@ const { saveShootEdit } = useShootSaveActions({
   commitDataTransitionRef.current = commitDataTransition;
 
   const activeTokenSub = getFinanceSubject();
-  const isAuth = Boolean(activeTokenSub);
-  const isDataOwnedByActiveSub = Boolean(
-    activeTokenSub &&
-    dataOwnerSub === activeTokenSub &&
-    (syncActiveSub === undefined || syncActiveSub === activeTokenSub)
-  );
+  const isGuestActive = !activeTokenSub && isGuestMode;
+  const activeOwnerSub = activeTokenSub ?? (isGuestActive ? GUEST_OWNER_ID : null);
+  const isAuth = Boolean(activeOwnerSub);
+  const isDataOwnedByActiveSub = isGuestActive
+    ? dataOwnerSub === GUEST_OWNER_ID
+    : Boolean(
+        activeTokenSub &&
+        dataOwnerSub === activeTokenSub &&
+        (syncActiveSub === undefined || syncActiveSub === activeTokenSub)
+      );
+  const effectiveInitialSyncCompleted = isGuestActive ? true : hasInitialSyncCompleted;
+  const effectiveSyncNeedsSignIn = isGuestActive ? false : syncNeedsSignIn;
+  const effectiveCanReloadSafely = isGuestActive ? () => true : canReloadSafely;
   const hasValidatedActiveConflict = Boolean(
-    isAuth &&
+    activeTokenSub &&
     isDataOwnedByActiveSub &&
     conflictState &&
     (hasActiveConflict === undefined || hasActiveConflict === true) &&
@@ -705,22 +833,34 @@ const { saveShootEdit } = useShootSaveActions({
   const isAccountHydrated =
     isAuth &&
     isDataOwnedByActiveSub &&
-    hasInitialSyncCompleted &&
+    effectiveInitialSyncCompleted &&
     !hasValidatedActiveConflict;
 
   React.useEffect(() => {
-    setPaymentHistory(history => history.owner === activeTokenSub || history.owner === null
+    if (!pendingGuestMigration || isGuestActive || !isAccountHydrated) return;
+    if (pendingGuestMigration.targetSub !== activeTokenSub) {
+      setPendingGuestMigration(null);
+      return;
+    }
+    if (isReturningUser(globalData)) {
+      setPendingGuestMigration(null);
+      showToast("Signed in! Your local guest data was kept separate on this device so nothing was overwritten.");
+    }
+  }, [pendingGuestMigration, isGuestActive, isAccountHydrated, activeTokenSub, globalData]);
+
+  React.useEffect(() => {
+    setPaymentHistory(history => history.owner === activeOwnerSub || history.owner === null
       ? history
       : { owner: null, undo: [], redo: [] });
-  }, [activeTokenSub]);
+  }, [activeOwnerSub]);
 
   const canUsePaymentHistory = isDataOwnedByActiveSub && !hasValidatedActiveConflict &&
-    paymentHistory.owner === activeTokenSub;
+    paymentHistory.owner === activeOwnerSub;
   const undoPayment = canUsePaymentHistory ? paymentHistory.undo.at(-1) : undefined;
   const redoPayment = canUsePaymentHistory ? paymentHistory.redo.at(-1) : undefined;
   const runPaymentAction = (action: PaymentHistoryAction) => {
     const current = action.label === "Undo" ? undoPayment : redoPayment;
-    if (current !== action || getFinanceSubject() !== activeTokenSub) return false;
+    if (current !== action || getActiveOwnerSub() !== activeOwnerSub) return false;
     action.onClick();
     return true;
   };
@@ -842,7 +982,7 @@ const { saveShootEdit } = useShootSaveActions({
   }, [incomeReminderToast]);
 
   const openIncomeDistribution = (receipt: ReceivedIncomeDraft) => {
-    if (!dataOwnerSub || dataOwnerSub !== getFinanceSubject() || !isDataOwnedByActiveSub || hasValidatedActiveConflict) return;
+    if (!dataOwnerSub || dataOwnerSub !== getActiveOwnerSub() || !isDataOwnedByActiveSub || hasValidatedActiveConflict) return;
     const current = readIncomeReminders(globalData).notifications.find(item => item.incomeReceipt?.receiptId === receipt.receiptId);
     if (!current?.incomeReceipt) { setIncomeReminderToast(null); showToast("This receipt changed. Review the inflow before distributing it."); return; }
     handleDismissNotification(current.id);
@@ -853,15 +993,29 @@ const { saveShootEdit } = useShootSaveActions({
 
   const latestExecution = globalData.paydaySplitExecutions?.slice().reverse().find(ex => typeof ex !== "string") as PaydayExecution | undefined;
 
+  const handleManualSync = () => {
+    if (isGuestActive) {
+      showToast("Local mode — changes are saved automatically on this device.");
+      return;
+    }
+    forceManualSync();
+  };
+
+  const handlePullData = () => {
+    if (isGuestActive) {
+      showToast("Local mode — sign in on Account to sync across devices.");
+      return;
+    }
+    if (isEditing) {
+      showToast("✏️ Finish editing before pulling cloud data.");
+      return;
+    }
+    pullLatestData(false);
+  };
+
     const { pullProgress } = usePullToRefresh(
-    () => {
-      if (isEditing) {
-        showToast("✏️ Finish editing before pulling cloud data.");
-        return;
-      }
-      pullLatestData(false);
-    },
-    isModalOpen || isEditing
+    handlePullData,
+    isModalOpen || isEditing || isGuestActive
   );
 
   useKeyboardShortcuts({
@@ -869,15 +1023,8 @@ const { saveShootEdit } = useShootSaveActions({
     onToggleDebug: () => { setSettingsInitialTab("sync"); setShowSettingsModal(true); },
     onToggleYearly: () => setShowYearlyModal(prev => !prev),
     onToggleAnalytics: () => setShowAnalyticsModal(prev => prev ? false : "overview"),
-    onManualSync: forceManualSync,
-    onPullData: () => {
-      if (isEditing) {
-        showToast("✏️ Finish editing before pulling cloud data.");
-        return;
-      }
-
-      pullLatestData(false);
-    },
+    onManualSync: handleManualSync,
+    onPullData: handlePullData,
     onTogglePrivacy: () => setIsPrivacyMode(prev => !prev),
     onPaymentHistory: redo => {
       const action = redo ? redoPayment : undoPayment;
@@ -987,12 +1134,12 @@ const copySummaryToClipboard = async () => {
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const importSub = getFinanceSubject();
+    const importSub = getActiveOwnerSub();
     if (!importSub || importSub !== dataOwnerSub) return;
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        if (getFinanceSubject() !== importSub) {
+        if (getActiveOwnerSub() !== importSub) {
           alert("The signed-in account changed. Select the backup again.");
           return;
         }
@@ -1021,7 +1168,7 @@ const copySummaryToClipboard = async () => {
           let applied = false;
           // The sync commit evaluates this against its latest snapshot.
           syncedSetGlobalData(current => {
-            if (getFinanceSubject() !== importSub) {
+            if (getActiveOwnerSub() !== importSub) {
               importError = "The signed-in account changed. Select the backup again.";
               return current;
             }
@@ -1058,7 +1205,7 @@ const copySummaryToClipboard = async () => {
   };
 
   const restorePreImportBackup = () => {
-    const sub = getFinanceSubject();
+    const sub = getActiveOwnerSub();
     if (!sub || sub !== dataOwnerSub) return;
     if (hasActiveConflict) {
       alert("Resolve the active sync conflict before restoring an import backup.");
@@ -1080,7 +1227,7 @@ const copySummaryToClipboard = async () => {
       const comparable = (data: UnifiedFinanceData) => JSON.stringify({ ...data, updatedAt: undefined });
       let restored = false;
       syncedSetGlobalData(current => {
-        if (getFinanceSubject() !== sub ||
+        if (getActiveOwnerSub() !== sub ||
           localStorage.getItem(`ft_import_preimage_${sub}`) !== raw ||
           comparable(current) !== comparable(imported)) return current;
         restored = true;
@@ -1098,9 +1245,16 @@ const copySummaryToClipboard = async () => {
   };
 
   // --- WHITE-LABEL AUTH GATE ---
-  // If they don't have a valid Google JWT subject session, trap them on the Landing Page.
+  // If they don't have a valid Google session and haven't opted into Local Guest Mode, show the Landing Page.
   if (!isAuth) {
-    return <LandingPage onGoogleSuccess={handleGoogleSuccess} signInError={signInError} />;
+    return (
+      <LandingPage
+        onGoogleSuccess={handleGoogleSuccess}
+        onContinueAsGuest={handleEnterGuestMode}
+        hasExistingGuestData={hasSavedGuestData()}
+        signInError={signInError}
+      />
+    );
   }
 
   // --- CLOUD HYDRATION & ONBOARDING GATE ---
@@ -1108,7 +1262,7 @@ const copySummaryToClipboard = async () => {
   // If the user has no existing local data for this subject, wait for the initial cloud sync
   // to settle before determining whether they need onboarding, unless a validated conflict
   // belonging to the active subject requires immediate recovery UI access.
-  const reconnectNotice = syncNeedsSignIn ? (
+  const reconnectNotice = effectiveSyncNeedsSignIn ? (
     <section aria-label="Cloud sync paused" className="dashboard-material flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
       <div role="status" className="text-sm text-primary">
         <p className="font-semibold">Cloud sync paused</p>
@@ -1128,7 +1282,7 @@ const copySummaryToClipboard = async () => {
   const returning = isDataOwnedByActiveSub && isReturningUser(globalData);
   if (
     !isDataOwnedByActiveSub ||
-    (!returning && (syncNeedsSignIn || !hasInitialSyncCompleted) && !hasValidatedActiveConflict)
+    (!returning && (effectiveSyncNeedsSignIn || !effectiveInitialSyncCompleted) && !hasValidatedActiveConflict)
   ) {
     return (
       <div className="min-h-screen bg-shell flex flex-col items-center justify-center p-6 text-text-secondary font-sans">
@@ -1138,6 +1292,58 @@ const copySummaryToClipboard = async () => {
             <p className="text-xs text-muted font-medium">Checking for existing cloud data...</p>
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (
+    pendingGuestMigration &&
+    !isGuestActive &&
+    activeTokenSub &&
+    pendingGuestMigration.targetSub === activeTokenSub &&
+    !returning &&
+    !hasValidatedActiveConflict
+  ) {
+    const snap = pendingGuestMigration.snapshot;
+    const walletCount = snap.settings?.customWallets?.length ?? Object.keys(snap.wallets ?? {}).length;
+    const billCount = snap.library?.bills?.length ?? 0;
+    const expenseCount = snap.library?.expenses?.length ?? 0;
+    return (
+      <div className="min-h-screen bg-shell flex flex-col items-center justify-center p-6 text-text-secondary font-sans">
+        <section
+          aria-label="Move local guest data"
+          className="w-full max-w-md rounded-3xl border border-subtle bg-surface-elevated p-6 shadow-2xl space-y-4"
+        >
+          <h1 className="text-lg font-bold text-strong">Move your local data to this Google account?</h1>
+          <p className="text-xs leading-relaxed text-muted">
+            You have saved data in local mode on this device ({walletCount} {walletCount === 1 ? "wallet" : "wallets"} · {billCount} {billCount === 1 ? "commitment" : "commitments"} · {expenseCount} {expenseCount === 1 ? "expense" : "expenses"}). Your new Google account is empty.
+          </p>
+          <div className="flex flex-col gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                syncedSetGlobalData({
+                  ...snap,
+                  settings: { ...snap.settings, hasCompletedOnboarding: true },
+                  updatedAt: Date.now(),
+                });
+                clearGuestData();
+                setPendingGuestMigration(null);
+                showToast("Local guest data moved to your Google account.");
+              }}
+              className="min-h-11 w-full rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500"
+            >
+              Move local data to my account
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingGuestMigration(null)}
+              className="min-h-11 w-full rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong"
+            >
+              Start fresh
+            </button>
+          </div>
+        </section>
       </div>
     );
   }
@@ -1205,7 +1411,7 @@ const copySummaryToClipboard = async () => {
 
   if (
     !hasValidatedActiveConflict &&
-    shouldShowOnboarding({ globalData, isAuth, hasInitialSyncCompleted })
+    shouldShowOnboarding({ globalData, isAuth, hasInitialSyncCompleted: effectiveInitialSyncCompleted })
   ) {
     return (
       <>
@@ -1262,9 +1468,9 @@ const copySummaryToClipboard = async () => {
       {updateAvailable && (
         <section aria-label="App update notice" className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+12px)] z-[9999] mx-auto flex max-w-lg justify-center">
           <ErrorBoundary message="The update notice couldn't load. You can keep using the app.">
-            <AppUpdateBanner isEditing={isEditing} isSyncing={isSyncing} syncNeedsSignIn={syncNeedsSignIn}
-              hasActiveConflict={hasActiveConflict} hasInitialSyncCompleted={hasInitialSyncCompleted}
-              canReloadSafely={canReloadSafely} onBlocked={showToast} />
+            <AppUpdateBanner isEditing={isEditing} isSyncing={isSyncing} syncNeedsSignIn={effectiveSyncNeedsSignIn}
+              hasActiveConflict={hasActiveConflict} hasInitialSyncCompleted={effectiveInitialSyncCompleted}
+              canReloadSafely={effectiveCanReloadSafely} onBlocked={showToast} />
           </ErrorBoundary>
         </section>
       )}
@@ -1300,7 +1506,7 @@ const copySummaryToClipboard = async () => {
                 {{ home: "Dashboard", operations: "Plan", wallets: "Wallets", expenses: "Expenses", account: "Account" }[activeTab]}
               </h1>
               <span id="page-guide-slot" className="inline-flex h-8 w-8 shrink-0" />
-              <ConnectionStatus isOnline={isOnline} syncNeedsSignIn={syncNeedsSignIn} isSyncing={isSyncing} />
+              <ConnectionStatus isOnline={isOnline} syncNeedsSignIn={effectiveSyncNeedsSignIn} isSyncing={isSyncing} isLocalOnly={isGuestActive} />
             </div>
 
             <div className="flex shrink-0 items-center gap-1 self-end min-[375px]:self-auto sm:gap-2">
@@ -1328,10 +1534,16 @@ const copySummaryToClipboard = async () => {
                     </div>
                   )}
                 </div>
-                <button onClick={forceManualSync} className="h-7 w-7 rounded-lg bg-fill/80 hover:bg-fill-strong border border-strong hover:border-blue-500/50 flex items-center justify-center text-muted hover:text-blue-400 transition shadow-sm" title="Save & Sync (S)"><Cloud size={13} className={isSyncing ? "animate-pulse text-blue-400" : ""} /></button>
-                <button onClick={() => pullLatestData(false)} className="h-7 w-7 rounded-lg bg-fill/80 hover:bg-fill-strong border border-strong hover:border-emerald-500/50 flex items-center justify-center text-muted hover:text-emerald-400 transition shadow-sm" title="Pull Data (R)"><RefreshCw size={12} className={isSyncing ? "animate-spin text-emerald-400" : ""} /></button>
+                {!isGuestActive && (
+                  <>
+                    <button onClick={handleManualSync} className="h-7 w-7 rounded-lg bg-fill/80 hover:bg-fill-strong border border-strong hover:border-blue-500/50 flex items-center justify-center text-muted hover:text-blue-400 transition shadow-sm" title="Save & Sync (S)"><Cloud size={13} className={isSyncing ? "animate-pulse text-blue-400" : ""} /></button>
+                    <button onClick={handlePullData} className="h-7 w-7 rounded-lg bg-fill/80 hover:bg-fill-strong border border-strong hover:border-emerald-500/50 flex items-center justify-center text-muted hover:text-emerald-400 transition shadow-sm" title="Pull Data (R)"><RefreshCw size={12} className={isSyncing ? "animate-spin text-emerald-400" : ""} /></button>
+                  </>
+                )}
               </div>
-              <button onClick={() => pullLatestData(false)} aria-label="Refresh Data" className="md:hidden h-8 w-8 rounded-full border border-strong bg-fill/80 hover:bg-fill-strong flex items-center justify-center text-muted hover:text-emerald-400 transition shadow-sm" title="Refresh Data"><RefreshCw size={13} className={isSyncing ? "animate-spin text-emerald-400" : ""} /></button>
+              {!isGuestActive && (
+                <button onClick={handlePullData} aria-label="Refresh Data" className="md:hidden h-8 w-8 rounded-full border border-strong bg-fill/80 hover:bg-fill-strong flex items-center justify-center text-muted hover:text-emerald-400 transition shadow-sm" title="Refresh Data"><RefreshCw size={13} className={isSyncing ? "animate-spin text-emerald-400" : ""} /></button>
+              )}
               <button onClick={() => setIsPrivacyMode(prev => !prev)} aria-label={isPrivacyMode ? "Show Balances" : "Hide Balances"} className={`h-8 w-8 rounded-full border flex items-center justify-center transition shadow-sm ${isPrivacyMode ? "chip-amber" : "bg-fill/80 hover:bg-fill-strong border-strong text-muted hover:text-primary"}`}>
                 {isPrivacyMode ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
@@ -1391,7 +1603,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={() => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={forceManualSync} onForcePull={() => pullLatestData(false)} />
+              <SettingsModal isGuestMode={isGuestActive} onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={isGuestActive ? undefined : () => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={handleManualSync} onForcePull={handlePullData} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1447,8 +1659,8 @@ const copySummaryToClipboard = async () => {
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
               <HistoricalLedgerModal isOpen={showLedgerModal} initialType={ledgerInitialType} initialReceipt={ledgerReceipt} onClose={() => setShowLedgerModal(false)} globalData={globalData} commitLedgerTransition={transition => {
-                if (ledgerReceipt && ledgerReceiptOwner !== getFinanceSubject()) return { ok: false, data: globalData, error: "Your account changed. Scan this receipt again for the current account." };
-                return commitDataTransition(transition);
+                if (ledgerReceipt && ledgerReceiptOwner !== getActiveOwnerSub()) return { ok: false, data: globalData, error: "Your account changed. Scan this receipt again for the current account." };
+                return syncedCommitTransition(transition);
               }} showToast={showToast} />
             </Suspense>
           </ErrorBoundary>
@@ -1614,7 +1826,7 @@ const copySummaryToClipboard = async () => {
             onAddReceivable={handleAddReceivable}
             onDeleteReceivable={deleteReceivable}
             onSaveReceivableEdit={saveReceivableEdit}
-            calendarSync={<button type="button" onClick={() => setShowAppleCalendar(true)} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-medium text-primary hover:bg-fill-strong"><Calendar size={13} /> iCloud sync</button>}
+            calendarSync={isGuestActive ? undefined : <button type="button" onClick={() => setShowAppleCalendar(true)} className="flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-medium text-primary hover:bg-fill-strong"><Calendar size={13} /> iCloud sync</button>}
             canSyncNotion={Boolean(readAppSession()?.canSyncNotion)}
             onChangeShootStatus={changeShootStatus}
             onToggleShootCompletion={toggleShootCompletion}
@@ -1661,6 +1873,9 @@ const copySummaryToClipboard = async () => {
         {activeTab === "account" && (
           <AccountTab
             googleUser={googleUser}
+            isGuestMode={isGuestActive}
+            onExitGuestMode={handleExitGuestMode}
+            onClearGuestData={handleClearGuestData}
             onGoogleLogout={handleGoogleLogout}
             onGoogleSuccess={handleGoogleSuccess}
             onGoogleError={() => showToast("Google Sign-In Failed")}

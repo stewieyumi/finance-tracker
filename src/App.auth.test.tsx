@@ -149,11 +149,16 @@ vi.mock("./hooks/usePaydayActions", () => ({
 // Tab components — render nothing so tests stay fast, while capturing props for B2 assertions
 const renderedDashboardTargetFunds: number[] = [];
 let lastLandingOnGoogleSuccess: ((res: any) => void) | null = null;
+let lastLandingOnContinueAsGuest: (() => void) | null = null;
+let lastLandingHasExistingGuestData = false;
 let lastAccountOnGoogleLogout: (() => void) | null = null;
+let lastAccountProps: any = null;
+let lastDashboardProps: any = null;
 let lastReceiptLedgerProps: any;
 
 vi.mock("./components/DashboardTab", () => ({
   DashboardTab: (props: any) => {
+    lastDashboardProps = props;
     renderedDashboardTargetFunds.push(props.globalData?.targetFund);
     return <div data-testid="dashboard-tab" data-target-fund={props.globalData?.targetFund} />;
   },
@@ -163,6 +168,7 @@ vi.mock("./components/WalletsTab", () => ({ WalletsTab: (props: any) => <div dat
 vi.mock("./components/ExpensesTab", () => ({ ExpensesTab: (props: any) => <div data-testid="expenses-tab"><button onClick={() => props.onReceiptTransfer({ amount: "100", fee: "1", date: "2026-11-01", source: "Synthetic bank", destination: "Synthetic wallet" })}>Review scanned transfer</button></div> }));
 vi.mock("./components/AccountTab", () => ({
   AccountTab: (props: any) => {
+    lastAccountProps = props;
     lastAccountOnGoogleLogout = props.onGoogleLogout;
     return <div data-testid="account-tab"><button onClick={props.onOpenLedger}>Manage Ledger</button></div>;
   },
@@ -170,7 +176,17 @@ vi.mock("./components/AccountTab", () => ({
 vi.mock("./components/LandingPage", () => ({
   LandingPage: (props: any) => {
     lastLandingOnGoogleSuccess = props.onGoogleSuccess;
-    return <div data-testid="landing-page" />;
+    lastLandingOnContinueAsGuest = props.onContinueAsGuest;
+    lastLandingHasExistingGuestData = Boolean(props.hasExistingGuestData);
+    return (
+      <div data-testid="landing-page" data-has-guest-data={String(Boolean(props.hasExistingGuestData))}>
+        {props.onContinueAsGuest && (
+          <button type="button" onClick={props.onContinueAsGuest}>
+            Try without signing in
+          </button>
+        )}
+      </div>
+    );
   },
 }));
 vi.mock("./components/BottomNav", () => ({
@@ -248,7 +264,11 @@ describe("App — Google session recovery", () => {
     mockSyncActiveSub = undefined;
     renderedDashboardTargetFunds.length = 0;
     lastLandingOnGoogleSuccess = null;
+    lastLandingOnContinueAsGuest = null;
+    lastLandingHasExistingGuestData = false;
     lastAccountOnGoogleLogout = null;
+    lastAccountProps = null;
+    lastDashboardProps = null;
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       if (url !== "/api/session") throw new Error("Unexpected request");
       const { credential, expectedSub, action } = JSON.parse(String(init.body));
@@ -785,5 +805,166 @@ describe("App — Google session recovery", () => {
     expect(document.body.textContent).toContain("Sync Conflict Detected");
     expect(document.body.textContent).toContain("Revision: 14");
     expect(renderedDashboardTargetFunds).toEqual([61000]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Phase 4 — Guest / Local-First Mode & Safe Upgrade Isolation
+  // -------------------------------------------------------------------------
+  it("enters Guest Mode from LandingPage, saves strictly to guest storage without cloud sync, and shows Local status", async () => {
+    store = {
+      ft_master_data_v1___local_guest__: JSON.stringify({
+        wallets: { main: 4200 },
+        library: { bills: [], receivables: [], shoots: [], expenses: [] },
+        logs: {},
+        settings: { hasCompletedOnboarding: true, hasMigratedBaseWallets: true },
+        targetFund: 25000,
+        updatedAt: 2000,
+      }),
+    };
+    mockSyncActiveSub = null;
+    mockHasInitialSyncCompleted = true;
+
+    render(<App />);
+    expect(screen.getByTestId("landing-page")).toBeInTheDocument();
+    expect(lastLandingHasExistingGuestData).toBe(true);
+    expect(lastLandingOnContinueAsGuest).toBeTypeOf("function");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try without signing in" }));
+    });
+
+    expect(store["ft_guest_mode_v1"]).toBe("1");
+    expect(screen.getByTestId("dashboard-tab")).toHaveAttribute("data-target-fund", "25000");
+    expect(screen.getByRole("button", { name: "Connection status: Local" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh Data" })).not.toBeInTheDocument();
+
+    // Commit a local transition in guest mode -> persists to guest key, NEVER calls cloud commitDataChange
+    const commitRes = await act(async () =>
+      lastDashboardProps.commitBudgetTransition((prev: any) => ({
+        ok: true,
+        data: { ...prev, targetFund: 31000, updatedAt: Date.now() },
+      }))
+    );
+    expect(commitRes.ok).toBe(true);
+    expect(mockCommitDataChange).not.toHaveBeenCalled();
+    expect(JSON.parse(store["ft_master_data_v1___local_guest__"]).targetFund).toBe(31000);
+
+    // Exiting guest mode returns to LandingPage while keeping saved local guest data intact
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("nav-account"));
+    });
+    expect(lastAccountProps?.isGuestMode).toBe(true);
+
+    await act(async () => {
+      lastAccountProps.onExitGuestMode();
+    });
+    expect(store["ft_guest_mode_v1"]).toBeUndefined();
+    expect(store["ft_master_data_v1___local_guest__"]).toBeTruthy();
+    expect(screen.getByTestId("landing-page")).toHaveAttribute("data-has-guest-data", "true");
+  });
+
+  it("offers safe one-click migration when upgrading from Guest Mode into an empty Google account", async () => {
+    store = {
+      ft_guest_mode_v1: "1",
+      ft_master_data_v1___local_guest__: JSON.stringify({
+        wallets: { main: 9500 },
+        library: {
+          bills: [{ id: "b1", name: "Rent", amount: 5000, dueDay: 5, type: "Recurring", wallet: "main" }],
+          receivables: [],
+          shoots: [],
+          expenses: [],
+        },
+        logs: {},
+        settings: { hasCompletedOnboarding: true, hasMigratedBaseWallets: true },
+        targetFund: 45000,
+        updatedAt: 3000,
+      }),
+    };
+    mockSyncActiveSub = null;
+    mockHasInitialSyncCompleted = true;
+
+    const { rerender } = render(<App />);
+    expect(screen.getByTestId("dashboard-tab")).toHaveAttribute("data-target-fund", "45000");
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("nav-account"));
+    });
+    expect(lastAccountProps?.isGuestMode).toBe(true);
+
+    // Sign in to a brand-new empty Google account (user_new)
+    const tokenNew = "header." + btoa(JSON.stringify({ sub: "user_new" })) + ".sig";
+    mockSyncActiveSub = "user_new";
+    mockHasInitialSyncCompleted = true;
+
+    await act(async () => {
+      await lastAccountProps.onGoogleSuccess({ credential: tokenNew });
+    });
+    await act(async () => {
+      rerender(<App />);
+    });
+
+    // Migration prompt is shown for empty Google account
+    expect(screen.getByRole("region", { name: "Move local guest data" })).toBeInTheDocument();
+    expect(screen.getByText(/Move your local data to this Google account\?/i)).toBeInTheDocument();
+    expect(mockCommitDataChange).not.toHaveBeenCalled();
+
+    // Confirm moving local guest data -> commits to Google account and clears guest keys
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Move local data to my account" }));
+    });
+
+    expect(mockCommitDataChange).toHaveBeenCalledTimes(1);
+    const migratedPayload = mockCommitDataChange.mock.calls[0][0];
+    expect(migratedPayload.targetFund).toBe(45000);
+    expect(migratedPayload.wallets.main).toBe(9500);
+    expect(migratedPayload.library.bills).toHaveLength(1);
+    expect(store["ft_master_data_v1___local_guest__"]).toBeUndefined();
+    expect(store["ft_guest_mode_v1"]).toBeUndefined();
+  });
+
+  it("never overwrites an existing Google account when upgrading from Guest Mode", async () => {
+    store = {
+      ft_guest_mode_v1: "1",
+      ft_master_data_v1___local_guest__: JSON.stringify({
+        wallets: { main: 9500 },
+        library: { bills: [], receivables: [], shoots: [], expenses: [] },
+        logs: {},
+        settings: { hasCompletedOnboarding: true, hasMigratedBaseWallets: true },
+        targetFund: 45000,
+        updatedAt: 3000,
+      }),
+      ft_master_data_v1_user_existing: JSON.stringify({
+        wallets: { main: 88000 },
+        library: { bills: [], receivables: [], shoots: [], expenses: [] },
+        logs: {},
+        settings: { hasCompletedOnboarding: true, hasMigratedBaseWallets: true },
+        targetFund: 120000,
+        updatedAt: 5000,
+      }),
+    };
+    mockSyncActiveSub = null;
+    mockHasInitialSyncCompleted = true;
+
+    const { rerender } = render(<App />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("nav-account"));
+    });
+
+    const tokenExisting = "header." + btoa(JSON.stringify({ sub: "user_existing" })) + ".sig";
+    mockSyncActiveSub = "user_existing";
+    mockHasInitialSyncCompleted = true;
+
+    await act(async () => {
+      await lastAccountProps.onGoogleSuccess({ credential: tokenExisting });
+    });
+    await act(async () => {
+      rerender(<App />);
+    });
+
+    // Existing account opens straight to its own data (120000), never overwritten by guest (45000)
+    expect(screen.queryByRole("region", { name: "Move local guest data" })).not.toBeInTheDocument();
+    expect(mockCommitDataChange).not.toHaveBeenCalled();
+    expect(store["ft_master_data_v1___local_guest__"]).toBeTruthy();
+    expect(JSON.parse(store["ft_master_data_v1_user_existing"]).targetFund).toBe(120000);
   });
 });
