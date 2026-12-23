@@ -31,9 +31,10 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
   const formId = useId();
   const cash = budgetCash(data);
   const defaults = getDefaultTransferWallets(data.settings);
+  const [topUpFromBalances, setTopUpFromBalances] = useState(true);
   const presets = useMemo(
-    () => buildDistributionPresets(data, selectedMonth, activeBills),
-    [data, selectedMonth, activeBills],
+    () => buildDistributionPresets(data, selectedMonth, activeBills, { topUpFromBalances }),
+    [data, selectedMonth, activeBills, topUpFromBalances],
   );
   const [preset, setPreset] = useState<DistributionPresetId>('custom');
   const [showBreakdown, setShowBreakdown] = useState(false);
@@ -52,11 +53,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
   const walletLabel = (id: string) => cash.wallets.find(wallet => wallet.id === id)?.label ?? id;
   const activePresetPlan = preset === 'custom' ? null : presets[preset];
 
-  const selectPreset = (nextPreset: DistributionPresetId) => {
-    setPreset(nextPreset);
-    setError('');
-    if (nextPreset === 'custom') return;
-    const plan = presets[nextPreset];
+  const applyPresetPlan = (plan: ReturnType<typeof buildDistributionPresets>[Exclude<DistributionPresetId, 'custom'>]) => {
     if (plan.total <= 0) {
       setAllocations({});
       if (!receiptContext) setAmount('');
@@ -72,6 +69,22 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
     );
   };
 
+  const selectPreset = (nextPreset: DistributionPresetId) => {
+    setPreset(nextPreset);
+    setError('');
+    if (nextPreset === 'custom') return;
+    applyPresetPlan(presets[nextPreset]);
+  };
+
+  const handleToggleTopUp = (checked: boolean) => {
+    setTopUpFromBalances(checked);
+    setError('');
+    if (preset !== 'custom') {
+      const nextPresets = buildDistributionPresets(data, selectedMonth, activeBills, { topUpFromBalances: checked });
+      applyPresetPlan(nextPresets[preset]);
+    }
+  };
+
   const amountCents = expenseCents(Number(amount));
   const parts = Object.values(allocations).map(value => value.trim() ? expenseCents(Number(value)) : 0);
   const validParts = parts.every(value => value !== null);
@@ -81,6 +94,19 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
   const sourceShortfall = mode === 'existing' && amountCents !== null && amountCents > Math.round(sourceBalance * 100)
     ? (amountCents - Math.round(sourceBalance * 100)) / 100
     : 0;
+  const sourceTargetGap = useMemo(() => {
+    if (!topUpFromBalances || mode !== 'existing' || !activePresetPlan || !source || sourceShortfall > 0) return 0;
+    const sourceGap = activePresetPlan.walletGaps.find(gap => gap.walletId === source);
+    if (!sourceGap || sourceGap.target <= 0) return 0;
+    const outgoingCents = Object.entries(allocations).reduce((sum, [walletId, raw]) => {
+      if (walletId === source) return sum;
+      const cents = raw.trim() ? expenseCents(Number(raw)) : 0;
+      return cents !== null ? sum + cents : sum;
+    }, 0);
+    const remainingCents = Math.round(sourceGap.available * 100) - outgoingCents;
+    const targetCents = Math.round(sourceGap.target * 100);
+    return remainingCents < targetCents ? (targetCents - remainingCents) / 100 : 0;
+  }, [topUpFromBalances, mode, activePresetPlan, source, sourceShortfall, allocations]);
   const inputClass = 'min-h-11 w-full min-w-0 rounded-xl border border-subtle bg-surface-input px-3 text-base text-primary sm:text-sm';
   const canDistribute = amountCents !== null && amountCents > 0 && unassigned === 0 && Boolean(source) && !done && Boolean(commitTransition);
 
@@ -124,7 +150,13 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                 <span className="w-full truncate text-xs font-semibold">{option.label}</span>
                 {plan && (
                   <span className="privacy-blur w-full truncate font-mono text-[11px] text-muted">
-                    {plan.total > 0 ? formatPHP(plan.total) : 'None yet'}
+                    {plan.fullyCovered
+                      ? 'Covered ✓'
+                      : plan.total > 0
+                        ? topUpFromBalances && plan.alreadyCovered > 0
+                          ? `+${formatPHP(plan.total)} needed`
+                          : formatPHP(plan.total)
+                        : 'None yet'}
                   </span>
                 )}
               </button>
@@ -132,10 +164,34 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
           })}
         </div>
 
+        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-subtle bg-surface-sunken px-3 py-2 text-xs select-none">
+          <input
+            type="checkbox"
+            checked={topUpFromBalances}
+            onChange={event => handleToggleTopUp(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-strong accent-blue-500 cursor-pointer"
+          />
+          <span className="min-w-0">
+            <span className="block font-semibold text-primary">Only top up what’s needed</span>
+            <span className="block text-[11px] text-muted">
+              Checks each wallet’s current available balance (excluding Savings reserves) and only adds the shortfall.
+            </span>
+          </span>
+        </label>
+
         {activePresetPlan && (
           <div className="rounded-xl border border-subtle bg-surface-low p-3 text-xs space-y-1.5">
             {activePresetPlan.emptyReason ? (
               <p className="text-muted">{activePresetPlan.emptyReason}</p>
+            ) : activePresetPlan.fullyCovered ? (
+              <div className="space-y-1">
+                <p className="font-semibold text-positive">
+                  All wallets already have enough balance for this preset.
+                </p>
+                <p className="privacy-blur text-[11px] text-muted">
+                  Target {formatPHP(activePresetPlan.fullTotal)} · Covered by current available balances. Uncheck “Only top up what’s needed” to allocate the full amount anyway.
+                </p>
+              </div>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -148,6 +204,11 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                   </span>
                   <span className="privacy-blur font-mono font-semibold text-strong">{formatPHP(activePresetPlan.total)}</span>
                 </div>
+                {topUpFromBalances && activePresetPlan.alreadyCovered > 0 && (
+                  <p className="privacy-blur text-[11px] text-positive">
+                    Target {formatPHP(activePresetPlan.fullTotal)} · Already in wallets {formatPHP(activePresetPlan.alreadyCovered)} · Adding {formatPHP(activePresetPlan.total)}
+                  </p>
+                )}
                 {activePresetPlan.id === 'all' && (
                   <p className="privacy-blur text-[11px] text-muted">
                     Commitments {formatPHP(activePresetPlan.commitmentsTotal)} · Budget / Essentials {formatPHP(activePresetPlan.essentialsTotal)}
@@ -179,6 +240,23 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                       }`}
                     >
                       <div className="min-h-0 overflow-hidden">
+                        {topUpFromBalances && activePresetPlan.walletGaps.length > 0 && (
+                          <ul className="mt-2 space-y-1 border-t border-subtle pt-2 text-[11px]">
+                            {activePresetPlan.walletGaps.map(gap => (
+                              <li key={gap.walletId} className="flex items-center justify-between gap-2">
+                                <span className="min-w-0 truncate text-primary">
+                                  {walletLabel(gap.walletId)}{' '}
+                                  <span className="privacy-blur text-muted">
+                                    (has {formatPHP(gap.available)} / needs {formatPHP(gap.target)})
+                                  </span>
+                                </span>
+                                <span className={`privacy-blur shrink-0 font-mono font-semibold ${gap.needed > 0 ? 'text-strong' : 'text-positive'}`}>
+                                  {gap.needed > 0 ? `+${formatPHP(gap.needed)}` : 'Covered ✓'}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         <ul className="mt-2 space-y-1 border-t border-subtle pt-2 text-[11px]">
                           {activePresetPlan.items.map((item, idx) => (
                             <li key={`${item.group}-${item.label}-${idx}`} className="flex items-center justify-between gap-2">
@@ -224,6 +302,11 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
       {sourceShortfall > 0 && (
         <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-warning">
           Selected wallet is short by <span className="privacy-blur font-mono font-semibold">{formatPHP(sourceShortfall)}</span>. Choose another From wallet, switch to New income received, or adjust the amounts below.
+        </p>
+      )}
+      {sourceTargetGap > 0 && (
+        <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-warning">
+          After these transfers, {walletLabel(source)} will be short of its own planned target by <span className="privacy-blur font-mono font-semibold">{formatPHP(sourceTargetGap)}</span>.
         </p>
       )}
       {mode === 'received' && (data.settings?.perPayoutSalary ?? 0) > 0 && <button type="button" onClick={() => {

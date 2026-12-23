@@ -101,4 +101,27 @@ describe("buildDistributionPresets", () => {
     expect(presets.essentials.allocations).toEqual({ cash: 2500, gcash: 600, main: 1000 });
     expect(presets.commitments.emptyReason).toContain("No unpaid commitments");
   });
+
+  it("tops up only the shortfall when topUpFromBalances is enabled and respects Savings reserves", () => {
+    const data = makeData();
+    // main: 20000 (covers 5800), gcash: 5000 (covers 2800), cash: 2000 with 1500 reserved savings -> only 500 available!
+    data.settings!.walletSavings = { cash: 1500 };
+
+    const presets = buildDistributionPresets(data, "December 2026", sampleBills, {
+      topUpFromBalances: true,
+    });
+
+    expect(presets.all.fullTotal).toBe(11600.5);
+    expect(presets.all.alreadyCovered).toBe(9100);
+    expect(presets.all.total).toBe(2500.5);
+    expect(presets.all.allocations).toEqual({ cash: 2500.5 });
+    expect(presets.all.fullyCovered).toBeUndefined();
+
+    // Commitments only: main (20k >= 5k) and gcash (5k >= 1599.75) are both already covered
+    expect(presets.commitments.fullTotal).toBe(6599.75);
+    expect(presets.commitments.alreadyCovered).toBe(6599.75);
+    expect(presets.commitments.total).toBe(0);
+    expect(presets.commitments.allocations).toEqual({});
+    expect(presets.commitments.fullyCovered).toBe(true);
+  });
 });

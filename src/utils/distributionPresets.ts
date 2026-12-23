@@ -7,6 +7,7 @@ import {
   resolveActiveWalletDefault,
   validateActiveWalletAssignment,
 } from "./financeHelpers";
+import { readWalletSavings } from "./walletSavings";
 
 export type DistributionPresetId = "custom" | "commitments" | "essentials" | "all";
 
@@ -17,10 +18,27 @@ export interface DistributionPresetItem {
   group: "commitments" | "essentials";
 }
 
+export interface DistributionWalletGap {
+  walletId: string;
+  target: number;
+  available: number;
+  covered: number;
+  needed: number;
+}
+
+export interface DistributionPresetOptions {
+  /** When true, subtracts each wallet's current available (non-savings) balance so only the top-up shortfall is allocated. */
+  topUpFromBalances?: boolean;
+}
+
 export interface DistributionPresetPlan {
   id: Exclude<DistributionPresetId, "custom">;
   total: number;
+  fullTotal: number;
+  alreadyCovered: number;
+  fullyCovered?: boolean;
   allocations: Record<string, number>;
+  walletGaps: DistributionWalletGap[];
   items: DistributionPresetItem[];
   commitmentsCount: number;
   commitmentsTotal: number;
@@ -29,12 +47,51 @@ export interface DistributionPresetPlan {
   emptyReason?: string;
 }
 
-function centsMapToAllocations(map: Map<string, number>): Record<string, number> {
-  const result: Record<string, number> = {};
-  for (const [walletId, cents] of map.entries()) {
-    if (cents > 0) result[walletId] = cents / 100;
+function resolveWalletAllocations(
+  targetCentsMap: Map<string, number>,
+  data: UnifiedFinanceData,
+  topUpFromBalances: boolean,
+) {
+  const allocations: Record<string, number> = {};
+  const walletGaps: DistributionWalletGap[] = [];
+  let fullTotalCents = 0;
+  let neededTotalCents = 0;
+  let coveredTotalCents = 0;
+
+  for (const [walletId, targetCents] of targetCentsMap.entries()) {
+    if (targetCents <= 0) continue;
+    const funds = readWalletSavings(data, walletId);
+    const availableCents = Math.max(0, Math.round(funds.available * 100));
+    const neededCents = topUpFromBalances
+      ? Math.max(0, targetCents - availableCents)
+      : targetCents;
+    const coveredCents = targetCents - neededCents;
+
+    fullTotalCents += targetCents;
+    neededTotalCents += neededCents;
+    coveredTotalCents += coveredCents;
+
+    if (neededCents > 0) {
+      allocations[walletId] = neededCents / 100;
+    }
+
+    walletGaps.push({
+      walletId,
+      target: targetCents / 100,
+      available: availableCents / 100,
+      covered: coveredCents / 100,
+      needed: neededCents / 100,
+    });
   }
-  return result;
+
+  return {
+    allocations,
+    walletGaps,
+    fullTotalCents,
+    neededTotalCents,
+    coveredTotalCents,
+    fullyCovered: topUpFromBalances && fullTotalCents > 0 && neededTotalCents === 0,
+  };
 }
 
 function addCents(map: Map<string, number>, walletId: string, cents: number) {
@@ -185,7 +242,9 @@ export function buildDistributionPresets(
   data: UnifiedFinanceData,
   selectedMonth?: string,
   activeBills: BillViewModel[] = [],
+  options: DistributionPresetOptions = {},
 ): Record<Exclude<DistributionPresetId, "custom">, DistributionPresetPlan> {
+  const topUpFromBalances = Boolean(options.topUpFromBalances);
   const commitments = buildCommitmentsParts(data, activeBills);
   const essentials = buildEssentialsParts(data, selectedMonth);
 
@@ -196,13 +255,20 @@ export function buildDistributionPresets(
   for (const [walletId, cents] of essentials.walletCents.entries()) {
     addCents(combinedCentsMap, walletId, cents);
   }
-  const combinedTotalCents = commitments.totalCents + essentials.totalCents;
+
+  const commitmentsResolved = resolveWalletAllocations(commitments.walletCents, data, topUpFromBalances);
+  const essentialsResolved = resolveWalletAllocations(essentials.walletCents, data, topUpFromBalances);
+  const combinedResolved = resolveWalletAllocations(combinedCentsMap, data, topUpFromBalances);
 
   return {
     commitments: {
       id: "commitments",
-      total: commitments.totalCents / 100,
-      allocations: centsMapToAllocations(commitments.walletCents),
+      total: commitmentsResolved.neededTotalCents / 100,
+      fullTotal: commitmentsResolved.fullTotalCents / 100,
+      alreadyCovered: commitmentsResolved.coveredTotalCents / 100,
+      ...(commitmentsResolved.fullyCovered ? { fullyCovered: true } : {}),
+      allocations: commitmentsResolved.allocations,
+      walletGaps: commitmentsResolved.walletGaps,
       items: commitments.items,
       commitmentsCount: commitments.count,
       commitmentsTotal: commitments.totalCents / 100,
@@ -218,8 +284,12 @@ export function buildDistributionPresets(
     },
     essentials: {
       id: "essentials",
-      total: essentials.totalCents / 100,
-      allocations: centsMapToAllocations(essentials.walletCents),
+      total: essentialsResolved.neededTotalCents / 100,
+      fullTotal: essentialsResolved.fullTotalCents / 100,
+      alreadyCovered: essentialsResolved.coveredTotalCents / 100,
+      ...(essentialsResolved.fullyCovered ? { fullyCovered: true } : {}),
+      allocations: essentialsResolved.allocations,
+      walletGaps: essentialsResolved.walletGaps,
       items: essentials.items,
       commitmentsCount: 0,
       commitmentsTotal: 0,
@@ -231,14 +301,18 @@ export function buildDistributionPresets(
     },
     all: {
       id: "all",
-      total: combinedTotalCents / 100,
-      allocations: centsMapToAllocations(combinedCentsMap),
+      total: combinedResolved.neededTotalCents / 100,
+      fullTotal: combinedResolved.fullTotalCents / 100,
+      alreadyCovered: combinedResolved.coveredTotalCents / 100,
+      ...(combinedResolved.fullyCovered ? { fullyCovered: true } : {}),
+      allocations: combinedResolved.allocations,
+      walletGaps: combinedResolved.walletGaps,
       items: [...commitments.items, ...essentials.items],
       commitmentsCount: commitments.count,
       commitmentsTotal: commitments.totalCents / 100,
       essentialsTotal: essentials.totalCents / 100,
       unroutableCount: commitments.unroutableCount + essentials.unroutableCount,
-      ...(combinedTotalCents === 0
+      ...(combinedResolved.fullTotalCents === 0
         ? { emptyReason: "No unpaid commitments or budget essentials found yet. Use Custom split." }
         : {}),
     },
