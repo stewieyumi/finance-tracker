@@ -148,30 +148,43 @@ describe('Budget Plan', () => {
     setup({ globalData: data, activeBills, commitBudgetTransition: commit });
     fireEvent.click(screen.getByRole('tab', { name: 'Auto-Distribute' }));
 
-    // 1. Commitments only
+    // Default mode: "Only top up what’s needed" is ON -> checks existing balances (Bank 10000, Cash 500, GCash 500)
+    const topUpCheckbox = screen.getByRole('checkbox', { name: /only top up what’s needed/i });
+    expect(topUpCheckbox).toBeChecked();
+
+    // 1. Commitments only (top-up): Bank already covers 1800; GCash has 500 -> needs +700
     fireEvent.click(screen.getByRole('button', { name: /Commitments only/ }));
-    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(3000);
-    expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(1800);
-    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(1200);
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(700);
+    expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(null);
+    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(700);
     expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(null);
 
-    // 2. Budget / Essentials only
+    // 2. Budget / Essentials only (top-up): Cash has 500 -> needs +1000; GCash already covers 500
     fireEvent.click(screen.getByRole('button', { name: /Budget \/ Essentials/ }));
-    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(2000);
-    expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(1500);
-    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(500);
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(1000);
+    expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(1000);
+    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(null);
     expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(null);
 
-    // 3. All of the above (Commitments + Budget)
+    // 3. All of the above (top-up): Bank covers 1800; GCash needs +1200 (to 1700); Cash needs +1000 (to 1500)
     fireEvent.click(screen.getByRole('button', { name: /All of the above/ }));
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(2200);
+    expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(null);
+    expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(1200);
+    expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(1000);
+
+    // Unchecking top-up switches to full target amounts (Bank 1800, GCash 1700, Cash 1500)
+    fireEvent.click(topUpCheckbox);
     expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(5000);
     expect(screen.getByLabelText('Allocate to Bank')).toHaveValue(1800);
     expect(screen.getByLabelText('Allocate to GCash')).toHaveValue(1700);
     expect(screen.getByLabelText('Allocate to Cash')).toHaveValue(1500);
 
-    // Distribute from Bank -> transfers 1700 to GCash and 1500 to Cash, keeping 1800 in Bank
+    // Re-check top-up and distribute -> brings GCash to exact 1700 and Cash to exact 1500
+    fireEvent.click(topUpCheckbox);
+    expect(screen.getByLabelText('Amount to allocate (₱)')).toHaveValue(2200);
     fireEvent.submit(screen.getByRole('form', { name: 'Distribute money' }));
-    expect(current.wallets).toEqual({ main: 6800, cash: 2000, gcash: 2200 });
+    expect(current.wallets).toEqual({ main: 7800, cash: 1500, gcash: 1700 });
     expect(screen.getByText('Distribution recorded. Unassigned: ₱0.00.')).toBeVisible();
   });
 });

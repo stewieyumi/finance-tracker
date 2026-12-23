@@ -1,7 +1,10 @@
 {
+  "id": "/",
   "name": "Finance Tracker",
   "short_name": "Finance",
+  "description": "Personal finance and freelance production tracker for wallets, commitments, inflows, and expenses.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#181818",
   "theme_color": "#181818",
