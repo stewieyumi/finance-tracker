@@ -30,6 +30,49 @@ export interface ReleaseUpdate {
  */
 export const RELEASE_UPDATES: readonly ReleaseUpdate[] = [
   {
+    id: "2026-12-23-local-mode-csv-gig-links-offline",
+    date: "Dec 23, 2026",
+    title: "Local Mode, Bank CSV Import, Linked Gigs & Smart Auto-Distribute",
+    subtitle: "Try Finance Tracker without signing in, import bank/e-wallet CSV statements, link Gigs directly to Inflows, top up budgets smarter, and launch faster offline.",
+    features: [
+      {
+        id: "csv-statement-import",
+        title: "Bank & E-Wallet CSV Statement Import",
+        badge: "New",
+        summary: "Import downloaded CSV statements from banks or e-wallets right in Expenses (or Settings → Cloud Sync) with automatic duplicate checks and category mapping.",
+        details: "Everything parses locally on your device—preview, edit, or skip rows before applying them to your chosen wallet.",
+        tab: "expenses",
+        targetSelector: "[data-guide-screen='expenses']",
+      },
+      {
+        id: "gig-inflow-linking",
+        title: "Link Gigs & Tasks to Inflows",
+        badge: "New",
+        summary: "Create a linked Inflow right when adding a Gig, or connect existing gigs and inflows to see payment status and work status side by side.",
+        tab: "operations",
+        opsTab: "gigs",
+        targetSelector: "[data-guide-target='add']",
+      },
+      {
+        id: "smart-balance-auto-distribute",
+        title: "Balance-Aware Auto-Distribute",
+        badge: "Improved",
+        summary: "Auto-Distribute now checks your current wallet balances and tops up only what each category still needs—respecting reserved Savings.",
+        details: "You can switch between smart top-up mode and full target amounts anytime inside Budget Plan.",
+        tab: "home",
+        targetSelector: "#dashboard-hero",
+      },
+      {
+        id: "local-mode-and-offline-pwa",
+        title: "Try Without Signing In, Offline PWA & Cleaner Account",
+        badge: "New",
+        summary: "New users can explore in private Local Mode on this device and safely move data to Google Sign-In later. App assets cache for offline launch, and all import/export tools now live cleanly in Settings → Cloud Sync.",
+        tab: "account",
+        targetSelector: "[data-guide-target='settings']",
+      },
+    ],
+  },
+  {
     id: "2026-12-22-analytics-final-pay-reminders",
     date: "Dec 22, 2026",
     title: "Category Breakdown, Debt Period Views & Calendar Reminders",
