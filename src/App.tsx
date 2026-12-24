@@ -1603,7 +1603,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal isGuestMode={isGuestActive} onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={isGuestActive ? undefined : () => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={handleManualSync} onForcePull={handlePullData} />
+              <SettingsModal isGuestMode={isGuestActive} onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={isGuestActive ? undefined : () => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onImportCsv={() => { setShowSettingsModal(false); setShowCsvImportModal(true); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={handleManualSync} onForcePull={handlePullData} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1880,8 +1880,6 @@ const copySummaryToClipboard = async () => {
             onGoogleSuccess={handleGoogleSuccess}
             onGoogleError={() => showToast("Google Sign-In Failed")}
             onOpenSettings={() => setShowSettingsModal(true)}
-            onImportNotes={() => openNotesImport("auto")}
-            onImportCsv={() => setShowCsvImportModal(true)}
             onExportNotes={() => openNotesExport("all")}
             onExportBackup={exportBackup}
             backupStatus={backupStatus}

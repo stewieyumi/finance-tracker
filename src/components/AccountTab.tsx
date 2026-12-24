@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React, { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, FileText, Sparkles, Share2, Download, ShieldAlert, FileSpreadsheet, HardDrive, Trash2 } from "lucide-react";
+import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, Sparkles, Share2, Download, ShieldAlert, HardDrive, Trash2 } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 import type { BackupReminderStatus } from "../utils/backupReminder";
 import { LegalDocsModal, type LegalDocTab } from "./LegalDocsModal";
@@ -17,8 +17,6 @@ interface AccountTabProps {
   onGoogleSuccess: (credentialResponse: any) => void;
   onGoogleError: () => void;
   onOpenSettings: () => void;
-  onImportNotes?: () => void;
-  onImportCsv?: () => void;
   onExportNotes?: () => void;
   onExportBackup?: () => void;
   backupStatus?: BackupReminderStatus;
@@ -45,8 +43,6 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   onGoogleSuccess,
   onGoogleError,
   onOpenSettings,
-  onImportNotes,
-  onImportCsv,
   onExportNotes,
   onExportBackup,
   backupStatus,
@@ -116,26 +112,6 @@ export const AccountTab: React.FC<AccountTabProps> = ({
         <div className="flex flex-col gap-3 mx-auto w-full">
           <button data-guide-interactive="open" data-guide-target="settings" onClick={onOpenSettings} className="w-full px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm rounded-xl transition shadow-lg shadow-blue-900/20 flex items-center justify-center gap-2"><Settings size={16} /> Open Settings</button>
         </div>
-        {(onImportNotes || onExportNotes) && (
-          <div className="mt-3 grid w-full grid-cols-2 gap-2">
-            {onImportNotes && (
-              <button type="button" onClick={onImportNotes} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong sm:text-sm">
-                <FileText size={15} aria-hidden="true" /> Import Notes
-              </button>
-            )}
-            {onExportNotes && (
-              <button type="button" onClick={onExportNotes} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong sm:text-sm">
-                <Share2 size={15} aria-hidden="true" /> Export Notes
-              </button>
-            )}
-          </div>
-        )}
-        {onImportCsv && (
-          <button type="button" onClick={onImportCsv} className="mt-2.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
-            <FileSpreadsheet size={15} className="text-emerald-400" aria-hidden="true" />
-            <span>Import Bank / E-Wallet CSV</span>
-          </button>
-        )}
         {onOpenWhatsNew && (
           <button type="button" onClick={onOpenWhatsNew} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 text-sm font-semibold text-primary transition hover:bg-fill-strong">
             <Sparkles size={15} className="text-blue-400" aria-hidden="true" />

@@ -3,7 +3,7 @@ import { GuideButton, GuidePreferences } from "./ContextGuideControls";
 import { WORK_PRESETS as PRESETS } from "../constants/workPresets";
 import { QuickExpenseShortcutSetup } from "./QuickExpenseShortcutSetup";
 import React, { useState, useEffect, useRef } from "react";
-import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, FileText, Share2 } from "lucide-react";
+import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, FileText, Share2, FileSpreadsheet } from "lucide-react";
 import { Deduction, DeductionType, UnifiedFinanceData } from "../types/finance";
 import { migrateLegacyBills } from "../utils/financeMigrations";
 import { Modal } from "./ui/Modal";
@@ -41,8 +41,8 @@ const SETTINGS_SECTIONS = {
   },
   sync: {
     label: "Cloud Sync", icon: Cloud, color: "bg-violet-700",
-    description: "Manage sync, backups, and recovery.",
-    keywords: "backup import export restore recovery network diagnostics scanner migration notes apple keep paste",
+    description: "Manage sync, backups, imports, and recovery.",
+    keywords: "backup import export restore recovery network diagnostics scanner migration notes apple keep paste csv bank e-wallet statement",
   },
   calendar: {
     label: "Calendar", icon: CalendarPlus, color: "bg-blue-700",
@@ -72,6 +72,7 @@ interface SettingsModalProps {
   onExport: () => void;
   onImportClick: () => void;
   onImportNotes?: () => void;
+  onImportCsv?: () => void;
   onExportNotes?: () => void;
   lastBackupLabel?: string;
   onRestoreImportBackup?: () => void;
@@ -97,7 +98,7 @@ const formatOrdinal = (n: number) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, isGuestMode = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onExportNotes, lastBackupLabel, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab = "general", initialQuickExpense = false, isGuestMode = false, onDeleteAccount, accountEmail, onClose, globalData, setGlobalData, totalLiquid, debugLog, onForcePush, onForcePull, onExport, onImportClick, onImportNotes, onImportCsv, onExportNotes, lastBackupLabel, onRestoreImportBackup, onOpenCalendar, onOpenCalendarExport }) => {
   const [activeTab, setActiveTab] = useState<SettingsSection>(initialQuickExpense ? "general" : initialTab);
   const [sectionSearch, setSectionSearch] = useState("");
   const [quickExpenseCopyStatus, setQuickExpenseCopyStatus] = useState("");
@@ -886,6 +887,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   {[
                     { label: "Export JSON Backup", action: onExport, icon: Download },
                     { label: "Import JSON Backup", action: onImportClick, icon: Upload },
+                    { label: "Import Bank / E-Wallet CSV", action: onImportCsv, icon: FileSpreadsheet },
                     { label: "Import from Notes", action: onImportNotes, icon: FileText },
                     { label: "Export to Notes", action: onExportNotes, icon: Share2 },
                     { label: "Restore Pre-Import Backup", action: onRestoreImportBackup, icon: Database },

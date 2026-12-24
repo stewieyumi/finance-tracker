@@ -167,12 +167,15 @@ it("groups wallet defaults separately and keeps payday edits when switching sect
 });
 
 it("finds settings by topic and opens the matching section", () => {
-  renderSettingsModal(createMockData(), { initialTab: "general" });
+  const onImportCsv = vi.fn();
+  renderSettingsModal(createMockData(), { initialTab: "general", onImportCsv });
   const search = screen.getByRole("searchbox", { name: "Search settings" });
-  fireEvent.change(search, { target: { value: "restore backup" } });
+  fireEvent.change(search, { target: { value: "csv" } });
   expect(screen.queryByRole("button", { name: "Payday" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Cloud Sync" }));
   expect(screen.getByRole("heading", { name: "Backups & recovery" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Import Bank \/ E-Wallet CSV/i }));
+  expect(onImportCsv).toHaveBeenCalledOnce();
   expect(search).toHaveValue("");
 });
 
