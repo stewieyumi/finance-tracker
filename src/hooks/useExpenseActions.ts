@@ -10,6 +10,7 @@ import type { ExpenseChange, ExpenseForm, ExpenseTransitionResult } from "../uti
 export type { ExpenseForm, ExpenseTransitionResult } from "../utils/expenseChanges";
 import { generateId } from "../utils/idHelpers";
 import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
+import { getExpenseBudgetWarningMessage } from "../utils/categoryBudgets";
 import {
   applyWalletTransaction,
   hasSufficientWalletBalance,
@@ -236,7 +237,12 @@ export function useExpenseActions({
         return;
       }
 
-      showExpenseChange(`Logged ${getCurrencySymbol()}${amount} & deducted from wallet`, outcome.change);
+      const budgetWarning = getExpenseBudgetWarningMessage(outcome.data, form.date, form.category);
+      const baseToast = `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
+      showExpenseChange(
+        budgetWarning ? `${baseToast} · ${budgetWarning}` : baseToast,
+        outcome.change
+      );
       onSuccess();
       resetForm();
     },

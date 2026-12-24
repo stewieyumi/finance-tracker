@@ -13,9 +13,11 @@ import {
   Search,
   BookOpen,
   Download,
-  PieChart
+  PieChart,
+  SlidersHorizontal
 } from "lucide-react";
 import { reconcileDebt } from "../utils/debtReconciliation";
+import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
 import { TransactionHistoryItem, UnifiedFinanceData } from "../types/finance";
 import { formatMonthYear } from "../utils/dateHelpers";
 import { compareTransactionsNewestFirst, confirmedTransactionMonth, formatHistoryDate, formatTransactionDateTime, transactionDay, transactionMonth } from "../utils/transactionDates";
@@ -33,6 +35,7 @@ export interface TransactionHistoryModalProps {
   walletLabels?: Record<string, string>;
   formatDateTime?: (dateStr: string, loggedAt?: string | number) => string;
   onOpenManualLedger?: () => void;
+  onOpenCategoryBudgets?: () => void;
 }
 
 type HistorySort = "newest" | "oldest" | "highest" | "lowest";
@@ -69,7 +72,8 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   reportingMonth,
   walletLabels,
   formatDateTime = formatTransactionDateTime,
-  onOpenManualLedger
+  onOpenManualLedger,
+  onOpenCategoryBudgets
 }) => {
   const historyLoans = useMemo(() => globalData && reportingMonth
     ? reconcileDebt(globalData, reportingMonth).loans.filter(loan => loan.approximate || loan.issues.length > 0)
@@ -189,6 +193,16 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
     });
   }, [scopedTransactions, selectedType]);
 
+  // Attach monthly category caps ONLY when inspecting a single calendar month with no custom date-range override.
+  const activeMonthBudgetLimits = useMemo(() => {
+    if (!globalData || selectedMonth === "ALL" || fromDate || toDate) return undefined;
+    const monthLabel = getMonthLabel(selectedMonth);
+    const evaluated = evaluateCategoryBudgets(globalData, monthLabel);
+    return Object.keys(evaluated.limitsByCategory).length > 0
+      ? evaluated.limitsByCategory
+      : undefined;
+  }, [globalData, selectedMonth, fromDate, toDate]);
+
   // Category spending breakdown for currently filtered outflow transactions (excludes internal transfers)
   const categoryBreakdown = useMemo(() => {
     const totals = new Map<string, { cents: number; count: number }>();
@@ -208,10 +222,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
         amount: info.cents / 100,
         count: info.count,
         filterable: true,
+        limit: activeMonthBudgetLimits?.[category],
       }))
       .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
     return { items, total: totalCents / 100 };
-  }, [typedTransactions]);
+  }, [typedTransactions, activeMonthBudgetLimits]);
 
   const activeCategory = useMemo(() => {
     if (!selectedCategory) return null;
@@ -595,9 +610,21 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             >
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-primary">Outflows by category</span>
-                <span className="privacy-blur font-mono font-bold text-strong">
-                  {formatPHP(categoryBreakdown.total)}
-                </span>
+                <div className="flex items-center gap-2">
+                  {onOpenCategoryBudgets && (
+                    <button
+                      type="button"
+                      onClick={onOpenCategoryBudgets}
+                      className="inline-flex items-center gap-1 rounded-lg bg-fill px-2 py-1 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
+                    >
+                      <SlidersHorizontal size={11} aria-hidden="true" />
+                      <span>{activeMonthBudgetLimits ? "Edit limits" : "Set limits"}</span>
+                    </button>
+                  )}
+                  <span className="privacy-blur font-mono font-bold text-strong">
+                    {formatPHP(categoryBreakdown.total)}
+                  </span>
+                </div>
               </div>
               <CategorySpendingBreakdown
                 items={categoryBreakdown.items}

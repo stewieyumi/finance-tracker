@@ -1,11 +1,14 @@
 import React from "react";
 import { formatPHP } from "../utils/currency";
+import { classifyCategoryBudget } from "../utils/categoryBudgets";
 
 export interface CategorySpendingItem {
   category: string;
   amount: number;
   count?: number;
   filterable?: boolean;
+  /** Optional monthly spending cap for this category (when viewing a single month). */
+  limit?: number;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -47,46 +50,60 @@ export const CategorySpendingBreakdown: React.FC<CategorySpendingBreakdownProps>
   ariaLabel = "Spending by category",
 }) => {
   const ranked = items
-    .filter(item => item.amount > 0)
+    .filter(item => item.amount > 0 || (typeof item.limit === "number" && item.limit > 0))
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
 
-  if (ranked.length === 0 || total <= 0) {
+  if (ranked.length === 0 || (total <= 0 && !ranked.some(i => typeof i.limit === "number" && i.limit > 0))) {
     return null;
   }
 
   return (
     <div aria-label={ariaLabel} className="space-y-2.5">
-      <div
-        aria-hidden="true"
-        className="flex h-2 w-full overflow-hidden rounded-full bg-fill"
-      >
-        {ranked.map((item, index) => {
-          const pct = Math.max(0, Math.min(100, (item.amount / total) * 100));
-          const isMuted = activeCategory !== null && activeCategory !== item.category;
-          return (
-            <span
-              key={item.category}
-              className={`${getCategoryBarColor(item.category, index)} transition-opacity duration-200 ${
-                isMuted ? "opacity-30" : "opacity-100"
-              }`}
-              style={{ width: `${pct}%` }}
-            />
-          );
-        })}
-      </div>
+      {total > 0 && (
+        <div
+          aria-hidden="true"
+          className="flex h-2 w-full overflow-hidden rounded-full bg-fill"
+        >
+          {ranked.filter(item => item.amount > 0).map((item, index) => {
+            const pct = Math.max(0, Math.min(100, (item.amount / total) * 100));
+            const isMuted = activeCategory !== null && activeCategory !== item.category;
+            return (
+              <span
+                key={item.category}
+                className={`${getCategoryBarColor(item.category, index)} transition-opacity duration-200 ${
+                  isMuted ? "opacity-30" : "opacity-100"
+                }`}
+                style={{ width: `${pct}%` }}
+              />
+            );
+          })}
+        </div>
+      )}
 
       <ul className="space-y-1.5">
         {ranked.map((item, index) => {
-          const pct = (item.amount / total) * 100;
+          const pct = total > 0 ? (item.amount / total) * 100 : 0;
           const pctLabel = pct >= 10 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+          const hasBudget = typeof item.limit === "number" && Number.isFinite(item.limit) && item.limit >= 0;
+          const budgetStatus = hasBudget ? classifyCategoryBudget(item.amount, item.limit!) : null;
           const colorClass = getCategoryBarColor(item.category, index);
-          const canFilter = Boolean(onSelectCategory) && item.filterable !== false;
+          const barColorClass = budgetStatus
+            ? budgetStatus.status === "over"
+              ? "bg-rose-500"
+              : budgetStatus.status === "warning"
+                ? "bg-amber-500"
+                : colorClass
+            : colorClass;
+          const barWidth = budgetStatus
+            ? Math.min(100, Math.max(item.amount > 0 ? 3 : 0, budgetStatus.percent))
+            : Math.max(2, Math.min(100, pct));
+          const canFilter = Boolean(onSelectCategory) && item.filterable !== false && item.amount > 0;
           const isSelected = activeCategory === item.category;
 
           const rowContent = (
             <div className="w-full space-y-1">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-1.5">
                   <span
                     aria-hidden="true"
                     className={`h-2 w-2 shrink-0 rounded-full ${colorClass}`}
@@ -94,19 +111,43 @@ export const CategorySpendingBreakdown: React.FC<CategorySpendingBreakdownProps>
                   <span className="truncate font-medium text-primary">
                     {item.category}
                   </span>
-                  {item.count !== undefined && (
+                  {item.count !== undefined && item.count > 0 && (
                     <span className="shrink-0 text-[10px] text-faint">
                       ({item.count})
                     </span>
                   )}
+                  {budgetStatus?.status === "over" && (
+                    <span className="shrink-0 rounded-full chip-rose px-1.5 py-0.5 text-[10px] font-semibold">
+                      Over
+                    </span>
+                  )}
+                  {budgetStatus?.status === "warning" && (
+                    <span className="shrink-0 rounded-full chip-amber px-1.5 py-0.5 text-[10px] font-semibold">
+                      {budgetStatus.percent}%
+                    </span>
+                  )}
                 </span>
-                <span className="flex shrink-0 items-baseline gap-2 font-mono">
-                  <span className="privacy-blur font-semibold text-strong">
+                <span className="flex shrink-0 items-baseline gap-1.5 font-mono">
+                  <span
+                    className={`privacy-blur font-semibold ${
+                      budgetStatus?.status === "over"
+                        ? "text-negative"
+                        : budgetStatus?.status === "warning"
+                          ? "text-warning"
+                          : "text-strong"
+                    }`}
+                  >
                     {formatPHP(item.amount)}
                   </span>
-                  <span className="w-10 text-right text-[10px] text-muted">
-                    {pctLabel}
-                  </span>
+                  {budgetStatus ? (
+                    <span className="privacy-blur text-[10px] text-muted">
+                      / {formatPHP(budgetStatus.limit)}
+                    </span>
+                  ) : (
+                    <span className="w-10 text-right text-[10px] text-muted">
+                      {pctLabel}
+                    </span>
+                  )}
                 </span>
               </div>
               <div
@@ -114,10 +155,21 @@ export const CategorySpendingBreakdown: React.FC<CategorySpendingBreakdownProps>
                 className="h-1 w-full overflow-hidden rounded-full bg-fill"
               >
                 <div
-                  className={`h-full rounded-full transition-all duration-300 ${colorClass}`}
-                  style={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
+                  className={`h-full rounded-full transition-all duration-300 ${barColorClass}`}
+                  style={{ width: `${barWidth}%` }}
                 />
               </div>
+              {budgetStatus && (budgetStatus.status === "over" || budgetStatus.status === "warning") && (
+                <p
+                  className={`privacy-blur text-[10px] ${
+                    budgetStatus.status === "over" ? "text-negative" : "text-warning"
+                  }`}
+                >
+                  {budgetStatus.status === "over"
+                    ? `${formatPHP(budgetStatus.overBy)} over monthly limit`
+                    : `${formatPHP(budgetStatus.remaining)} left in monthly limit`}
+                </p>
+              )}
             </div>
           );
 
