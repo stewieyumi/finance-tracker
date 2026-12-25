@@ -126,6 +126,8 @@ const TransactionHistoryModal = lazy(() => import("./components/TransactionHisto
 
 const GoalSetupModal = lazy(() => import("./components/GoalSetupModal")
   .then(module => ({ default: module.GoalSetupModal })));
+const CategoryBudgetsModal = lazy(() => import("./components/CategoryBudgetsModal")
+  .then(module => ({ default: module.CategoryBudgetsModal })));
 const DateJumpModal = lazy(() => import("./components/DateJumpModal")
   .then(module => ({ default: module.DateJumpModal })));
 
@@ -368,11 +370,13 @@ const {
     setNotesImportFromOnboarding(false);
     setShowNotesExportModal(false);
     setShowGoalsHubModal(false);
+    setShowCategoryBudgetsModal(false);
     setShowReleaseSpotlight(false);
     setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
   }, [dataOwnerSub]);
   const [showAppleCalendar, setShowAppleCalendar] = useState(false);
   const [showGoalSetupModal, setShowGoalSetupModal] = useState(false);
+  const [showCategoryBudgetsModal, setShowCategoryBudgetsModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalEditorTarget>(null);
   const [activeTab, setActiveTab] = useState<TabType>(() =>
     window.location.hash === QUICK_EXPENSE_HASH ? "expenses" : "home"
@@ -945,6 +949,7 @@ const { saveShootEdit } = useShootSaveActions({
     showCsvImportModal ||
     showNotesExportModal ||
     showGoalsHubModal ||
+    showCategoryBudgetsModal ||
     showReleaseSpotlight;
 
   const handleGlobalQuickAdd = (action: QuickAddAction) => {
@@ -1680,6 +1685,25 @@ const copySummaryToClipboard = async () => {
                   setShowTransactionHistoryModal(false);
                   openLedger();
                 }}
+                onOpenCategoryBudgets={() => {
+                  setShowTransactionHistoryModal(false);
+                  setShowCategoryBudgetsModal(true);
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {showCategoryBudgetsModal && (
+          <ErrorBoundary onRetry={() => setShowCategoryBudgetsModal(false)}>
+            <Suspense fallback={deferredModalFallback}>
+              <CategoryBudgetsModal
+                key={selectedMonth}
+                isOpen={showCategoryBudgetsModal}
+                onClose={() => setShowCategoryBudgetsModal(false)}
+                globalData={globalData}
+                month={selectedMonth}
+                commitBudgetTransition={syncedCommitTransition}
+                onSaved={message => showToast(message)}
               />
             </Suspense>
           </ErrorBoundary>
@@ -1859,6 +1883,7 @@ const copySummaryToClipboard = async () => {
                 setGlobalData={syncedSetGlobalData}
                 onReceiptTransfer={draft => openLedger('transfer', draft)}
                 onOpenLedger={() => openLedger()}
+                onOpenCategoryBudgets={() => setShowCategoryBudgetsModal(true)}
                 onOpenQuickExpenseSetup={() => { setSettingsInitialTab("general"); setHighlightQuickExpense(true); setShowSettingsModal(true); }}
                 onImportNotes={() => openNotesImport("expenses")}
                 onImportCsv={() => setShowCsvImportModal(true)}

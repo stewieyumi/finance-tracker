@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useBudgetDate } from '../hooks/useBudgetDate';
 import type { FinanceTransitionCommitter, UnifiedFinanceData } from '../types/finance';
 import { BUDGET_CATEGORIES, isMonthlyBudget, budgetMonthRange, effectiveBudget, readDailyBudget } from '../utils/budgeting';
+import { classifyCategoryBudget } from '../utils/categoryBudgets';
 import { formatPHP } from '../utils/currency';
 import { entryDialogStyles } from './ui/dialogStyles';
 
-interface Props { data: UnifiedFinanceData; month: string; commitTransition?: FinanceTransitionCommitter; onSetup?: () => void; setupButtonId?: string; }
-export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, setupButtonId }: Props) {
+interface Props { data: UnifiedFinanceData; month: string; commitTransition?: FinanceTransitionCommitter; onSetup?: () => void; onEditCategoryLimits?: () => void; setupButtonId?: string; }
+export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, onEditCategoryLimits, setupButtonId }: Props) {
   const today = useBudgetDate();
   const effective = useMemo(() => effectiveBudget(data, month), [data, month]);
   const budget = effective.budget;
@@ -17,7 +19,19 @@ export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, set
     <p className="text-xs leading-relaxed text-muted">Plan with cash already in your wallets. A salary is optional. Savings here are a target; money moves only when you choose a transfer.</p>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-semibold text-primary">{month}</h3>
-      <button id={setupButtonId} type="button" onClick={onSetup} disabled={!commitTransition || !onSetup} className={entryDialogStyles.primary}>{budget ? 'Edit budget' : 'Build my budget'}</button>
+      <div className="flex flex-wrap items-center gap-2">
+        {onEditCategoryLimits && commitTransition && (
+          <button
+            type="button"
+            onClick={onEditCategoryLimits}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+          >
+            <SlidersHorizontal size={13} aria-hidden="true" />
+            Category limits
+          </button>
+        )}
+        <button id={setupButtonId} type="button" onClick={onSetup} disabled={!commitTransition || !onSetup} className={entryDialogStyles.primary}>{budget ? 'Edit budget' : 'Build my budget'}</button>
+      </div>
     </div>
     <details className="rounded-xl border border-subtle bg-surface-low p-3 text-xs leading-relaxed">
       <summary className="min-h-11 cursor-pointer content-center font-semibold text-primary">How to start</summary>
@@ -58,12 +72,62 @@ export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, set
         <p className="mb-2 text-[11px] text-muted">Largest categories first. Review optional purchases within them; essentials and required payments come first.</p>
         <ul className="space-y-2 text-xs">{Object.entries(daily.spending.byCategory).filter(([, amount]) => amount > 0).sort(([, a], [, b]) => b - a).map(([category, amount]) => <li key={category} className="flex flex-wrap justify-between gap-1"><span className="text-muted">{category}</span><span className="privacy-blur font-mono text-primary">{formatPHP(amount)}</span></li>)}</ul>
       </details>}
-      {(Object.keys(budget.categoryLimits ?? {}).length > 0 || daily.spending.spent > 0) && <details><summary className="min-h-11 cursor-pointer content-center text-xs font-medium text-primary">Category spending and limits</summary>
-        <ul className="space-y-2 text-xs">{BUDGET_CATEGORIES.filter(category => budget.categoryLimits?.[category] !== undefined || daily.spending.byCategory[category] > 0).map(category => {
-          const amount = budget.categoryLimits?.[category];
-          return <li key={category} className="flex flex-wrap justify-between gap-1"><span className="text-muted">{category}</span><span className={`privacy-blur font-mono ${amount !== undefined && daily.spending.byCategory[category] > amount ? 'text-negative' : 'text-primary'}`}>{formatPHP(daily.spending.byCategory[category])}{amount !== undefined ? ` / ${formatPHP(amount)}` : ' · no individual cap'}</span></li>;
-        })}</ul>
-      </details>}
+      {(Object.keys(budget.categoryLimits ?? {}).length > 0 || daily.spending.spent > 0) && (
+        <details open={Object.keys(budget.categoryLimits ?? {}).length > 0} className="rounded-xl border border-subtle bg-surface-low px-3 py-1">
+          <summary className="min-h-11 cursor-pointer content-center text-xs font-semibold text-primary">
+            Category spending and limits
+          </summary>
+          <ul className="space-y-2.5 pb-2.5 text-xs">
+            {BUDGET_CATEGORIES.filter(category => budget.categoryLimits?.[category] !== undefined || daily.spending.byCategory[category] > 0).map(category => {
+              const amount = budget.categoryLimits?.[category];
+              const spent = daily.spending.byCategory[category] ?? 0;
+              const status = amount !== undefined ? classifyCategoryBudget(spent, amount) : null;
+              const barColor = status?.status === 'over'
+                ? 'bg-rose-500'
+                : status?.status === 'warning'
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-500';
+              return (
+                <li key={category} className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="flex items-center gap-1.5 font-medium text-primary">
+                      <span>{category}</span>
+                      {status?.status === 'over' && (
+                        <span className="rounded-full chip-rose px-1.5 py-0.5 text-[10px] font-semibold">
+                          Over
+                        </span>
+                      )}
+                      {status?.status === 'warning' && (
+                        <span className="rounded-full chip-amber px-1.5 py-0.5 text-[10px] font-semibold">
+                          {status.percent}%
+                        </span>
+                      )}
+                    </span>
+                    <span className={`privacy-blur font-mono ${status?.status === 'over' ? 'text-negative font-semibold' : status?.status === 'warning' ? 'text-warning font-semibold' : 'text-primary'}`}>
+                      {formatPHP(spent)}{amount !== undefined ? ` / ${formatPHP(amount)}` : ' · no individual cap'}
+                    </span>
+                  </div>
+                  {status && (
+                    <div className="space-y-0.5">
+                      <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-fill">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                          style={{ width: `${Math.min(100, Math.max(spent > 0 ? 4 : 0, status.percent))}%` }}
+                        />
+                      </div>
+                      <p className={`privacy-blur text-[10px] ${status.status === 'over' ? 'text-negative' : status.status === 'warning' ? 'text-warning' : 'text-muted'}`}>
+                        {status.status === 'over'
+                          ? `${formatPHP(status.overBy)} over limit`
+                          : `${formatPHP(status.remaining)} left (${status.percent}%)`}
+                      </p>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       <p className="text-[11px] text-muted">Counts expenses, dated commitment payments and transfer fees. Transfers are excluded. {budget.rollover ? 'Unused allowance carries forward; existing cash is never added twice.' : 'Monthly rollover is off.'}</p>
     </div>}
   </section>;

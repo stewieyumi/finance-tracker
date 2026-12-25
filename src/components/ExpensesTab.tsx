@@ -3,7 +3,8 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle } from "lucide-react";
+import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
@@ -44,6 +45,7 @@ interface ExpensesTabProps {
   walletLabels?: Record<string, string>;
   onReceiptTransfer?: (draft: ReceiptTransferDraft) => void;
   onOpenLedger?: () => void;
+  onOpenCategoryBudgets?: () => void;
   onOpenQuickExpenseSetup?: () => void;
   onImportNotes?: () => void;
   onImportCsv?: () => void;
@@ -62,6 +64,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   showToast,
   onReceiptTransfer,
   onOpenLedger,
+  onOpenCategoryBudgets,
   onOpenQuickExpenseSetup,
   onImportNotes,
   onImportCsv,
@@ -299,6 +302,10 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   const shortcutUsage = useMemo(() => readShortcutUsage(globalData), [globalData]);
   const shortcutBanner = resolveShortcutBannerState(shortcutState, shortcutMeta, shortcutUsage, renderedAt);
   const showQuickExpenseBanner = Boolean(onOpenQuickExpenseSetup) && shortcutBanner.visible;
+  const categoryBudgets = useMemo(
+    () => evaluateCategoryBudgets(globalData, selectedMonth),
+    [globalData, selectedMonth]
+  );
 
   const handleDismissShortcutBanner = () => {
     const ownerKey = shortcutOwner || "default";
@@ -396,18 +403,82 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               <p className="mt-1 text-xs text-muted">{monthExpenses.length} {monthExpenses.length === 1 ? "expense" : "expenses"}{monthFeeTransactions.length > 0 ? ` · ${monthFeeTransactions.length} transfer ${monthFeeTransactions.length === 1 ? "fee" : "fees"}` : ""}</p>
               {monthFeeTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatPHP(monthFeeTotal)}</span> in transfer fees. Transfers stay out of spending.</p>}
             </div>
-            {onOpenLedger && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={onOpenLedger}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-fill px-3 py-2 text-xs font-medium text-primary transition hover:bg-fill-strong"
-              >
-                <BookOpen size={13} className="text-purple-400" aria-hidden="true" />
-                <span>Ledger</span>
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onOpenCategoryBudgets && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={onOpenCategoryBudgets}
+                  className="relative inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-fill px-2.5 py-2 text-xs font-medium text-primary transition hover:bg-fill-strong"
+                >
+                  <SlidersHorizontal size={13} className={categoryBudgets.overCount > 0 ? "text-rose-400" : categoryBudgets.warningCount > 0 ? "text-amber-400" : "text-blue-400"} aria-hidden="true" />
+                  <span>Limits</span>
+                  {(categoryBudgets.overCount > 0 || categoryBudgets.warningCount > 0) && (
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${categoryBudgets.overCount > 0 ? "bg-rose-500" : "bg-amber-500"}`}
+                    />
+                  )}
+                </button>
+              )}
+              {onOpenLedger && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={onOpenLedger}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-fill px-3 py-2 text-xs font-medium text-primary transition hover:bg-fill-strong"
+                >
+                  <BookOpen size={13} className="text-purple-400" aria-hidden="true" />
+                  <span>Ledger</span>
+                </button>
+              )}
+            </div>
           </div>
+          {categoryBudgets.alerts.length > 0 && (
+            <div
+              role="region"
+              aria-label="Category budget alerts"
+              className="mt-3 space-y-2 border-t border-subtle pt-3"
+            >
+              {categoryBudgets.alerts.slice(0, 3).map(alert => {
+                const isOver = alert.status === "over";
+                return (
+                  <button
+                    key={alert.category}
+                    type="button"
+                    disabled={!onOpenCategoryBudgets}
+                    onClick={onOpenCategoryBudgets}
+                    className={`block w-full rounded-xl border px-3 py-2 text-left transition ${
+                      isOver
+                        ? "border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/15"
+                        : "border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15"
+                    } disabled:cursor-default`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className={`flex min-w-0 items-center gap-1.5 font-semibold ${isOver ? "text-negative" : "text-warning"}`}>
+                        <AlertTriangle size={12} aria-hidden="true" className="shrink-0" />
+                        <span className="truncate">{alert.category}</span>
+                      </span>
+                      <span className="privacy-blur shrink-0 font-mono text-[11px] text-primary">
+                        {formatPHP(alert.spent)} / {formatPHP(alert.limit)}
+                      </span>
+                    </div>
+                    <div aria-hidden="true" className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-fill">
+                      <div
+                        className={`h-full rounded-full ${isOver ? "bg-rose-500" : "bg-amber-500"}`}
+                        style={{ width: `${Math.min(100, alert.percent)}%` }}
+                      />
+                    </div>
+                    <p className={`privacy-blur mt-1 text-[11px] ${isOver ? "text-negative" : "text-warning"}`}>
+                      {isOver
+                        ? `${formatPHP(alert.overBy)} over your ${selectedMonth} limit`
+                        : `${alert.percent}% used · ${formatPHP(alert.remaining)} left`}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <section id="expense-entry" aria-labelledby="expense-entry-title" tabIndex={-1} className="scroll-mt-4 rounded-2xl border border-subtle bg-surface p-4 sm:p-5">
