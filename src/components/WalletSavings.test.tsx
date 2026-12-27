@@ -119,4 +119,24 @@ describe('wallet Savings controls', () => {
     expect(onViewWalletHistory).toHaveBeenCalledWith('main');
     expect(screen.queryByRole('heading', { name: 'Edit Balance' })).not.toBeInTheDocument();
   });
+
+  it('lets users choose a spending category for balance decreases and hides it for increases', () => {
+    const commit = vi.fn(() => ({ ok: true as const }));
+    render(<WalletGrid wallets={{ main: 1000 }} customWallets={[{ id: 'main', label: 'MariBank' }]} onCommit={commit} onIncrement={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Balance' }), { target: { value: '1200' } });
+    expect(screen.queryByLabelText('Adjustment category')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Balance' }), { target: { value: '750' } });
+    const categorySelect = screen.getByLabelText('Adjustment category');
+    fireEvent.change(categorySelect, { target: { value: 'Food & Dining' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Balance' }));
+
+    expect(commit).toHaveBeenCalledWith('main', 750, {
+      logAdjustment: true,
+      expectedBalance: 1000,
+      category: 'Food & Dining',
+    });
+  });
 });

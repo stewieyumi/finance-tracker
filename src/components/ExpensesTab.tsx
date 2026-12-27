@@ -313,16 +313,31 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     || globalData.settings?.archivedWallets?.find(wallet => wallet.id === editingExpense.wallet)?.label
     || globalData.settings?.walletLabels?.[editingExpense.wallet] || editingExpense.wallet);
 
-  const transferFees = (globalData.library.manualTransactions ?? []).filter(tx => tx.type === 'transfer' &&
+  const manualTxs = globalData.library.manualTransactions ?? [];
+  const manualIdCounts = new Map<string, number>();
+  for (const tx of manualTxs) {
+    if (tx?.id) manualIdCounts.set(tx.id, (manualIdCounts.get(tx.id) ?? 0) + 1);
+  }
+  const uniqueManualTxs = manualTxs.filter(tx => tx?.id && manualIdCounts.get(tx.id) === 1);
+  const transferFees = uniqueManualTxs.filter(tx => tx.type === 'transfer' &&
     typeof tx.transferFee === 'number' && Number.isFinite(tx.transferFee) && tx.transferFee > 0);
+  const manualExpenses = uniqueManualTxs.filter(tx => tx.type === 'expense' &&
+    typeof tx.amount === 'number' && Number.isFinite(tx.amount) && tx.amount > 0);
   const feeTotal = roundMoney(transferFees.reduce((sum, tx) => sum + tx.transferFee!, 0));
-  const totalSpent = roundMoney(expenses.reduce((total, expense) => total + expense.amount, 0) + feeTotal);
+  const manualExpenseTotal = roundMoney(manualExpenses.reduce((sum, tx) => sum + tx.amount, 0));
+  const totalSpent = roundMoney(expenses.reduce((total, expense) => total + expense.amount, 0) + manualExpenseTotal + feeTotal);
   const month = parseMonthKey(selectedMonth);
   const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-`;
   const monthExpenses = expenses.filter(expense => expense.date.startsWith(monthPrefix));
+  const monthManualExpenses = manualExpenses.filter(tx => tx.date.startsWith(monthPrefix));
+  const monthManualExpenseTotal = roundMoney(monthManualExpenses.reduce((sum, tx) => sum + tx.amount, 0));
   const monthFeeTransactions = transferFees.filter(tx => tx.date.startsWith(monthPrefix));
   const monthFeeTotal = roundMoney(monthFeeTransactions.reduce((sum, tx) => sum + tx.transferFee!, 0));
-  const monthTotal = roundMoney(monthExpenses.reduce((total, expense) => total + expense.amount, 0) + monthFeeTotal);
+  const monthTotal = roundMoney(
+    monthExpenses.reduce((total, expense) => total + expense.amount, 0) +
+    monthManualExpenseTotal +
+    monthFeeTotal
+  );
 
   const shortcutState = evaluateShortcutMeta(shortcutMeta, undefined, renderedAt);
   const shortcutUsage = useMemo(() => readShortcutUsage(globalData), [globalData]);
@@ -426,7 +441,12 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
             <div className="min-w-0">
               <h2 id="expenses-month" className="text-sm font-semibold text-muted">{selectedMonth} Spending</h2>
               <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatPHP(monthTotal)}</p>
-              <p className="mt-1 text-xs text-muted">{monthExpenses.length} {monthExpenses.length === 1 ? "expense" : "expenses"}{monthFeeTransactions.length > 0 ? ` · ${monthFeeTransactions.length} transfer ${monthFeeTransactions.length === 1 ? "fee" : "fees"}` : ""}</p>
+              <p className="mt-1 text-xs text-muted">
+                {monthExpenses.length} {monthExpenses.length === 1 ? "expense" : "expenses"}
+                {monthManualExpenses.length > 0 ? ` · ${monthManualExpenses.length} ledger/adjustment ${monthManualExpenses.length === 1 ? "entry" : "entries"}` : ""}
+                {monthFeeTransactions.length > 0 ? ` · ${monthFeeTransactions.length} transfer ${monthFeeTransactions.length === 1 ? "fee" : "fees"}` : ""}
+              </p>
+              {monthManualExpenseTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatPHP(monthManualExpenseTotal)}</span> from Manage Ledger &amp; wallet adjustments.</p>}
               {monthFeeTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatPHP(monthFeeTotal)}</span> in transfer fees. Transfers stay out of spending.</p>}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -551,7 +571,17 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
             <span className="privacy-blur text-xs text-muted">All time: {formatPHP(totalSpent)}</span>
           </div>
 
-          {feeTotal > 0 && <p className="mb-3 text-xs text-muted">All-time spending includes transfer fees. Review those entries in Transaction History → Manage Ledger.</p>}
+          {(feeTotal > 0 || manualExpenseTotal > 0) && (
+            <p className="mb-3 text-xs text-muted">
+              All-time spending includes{" "}
+              {manualExpenseTotal > 0 && feeTotal > 0
+                ? "ledger/wallet adjustments and transfer fees"
+                : manualExpenseTotal > 0
+                  ? "ledger and wallet adjustments"
+                  : "transfer fees"}
+              . Review those entries in Transaction History → Manage Ledger.
+            </p>
+          )}
           <div ref={expenseListRef} role="region" aria-label="Recent expenses" tabIndex={0}
             style={{ height: expenseListHeight ?? "40dvh" }}
             className="overflow-y-auto overscroll-contain rounded-xl bg-surface-low divide-y divide-subtle">

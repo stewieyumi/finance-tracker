@@ -81,13 +81,16 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
             ? options.title.trim().slice(0, 120)
             : defaultTitle;
           const date = isValidDateKey(options.date) ? options.date! : todayDateKey(now);
+          const expenseCategory = typeof options.category === "string" && options.category.trim()
+            ? options.category.trim().slice(0, 60)
+            : "Other";
           const historyEntry: ManualTransaction = {
             id: generateId(isIncrease ? "mt_adj_inc" : "mt_adj_exp"),
             title,
             amount,
             type: isIncrease ? "income" : "expense",
             wallet: key,
-            category: isIncrease ? "Income" : "Other",
+            category: isIncrease ? "Income" : expenseCategory,
             date,
             note: `Balance edited from ${prevParsed.balance.toFixed(2)} to ${parsed.balance.toFixed(2)}`,
             createdAt: now,

@@ -234,4 +234,39 @@ describe("useWalletActions", () => {
     });
     expect(readBudgetSpending(state, "December 2026").spent).toBe(0);
   });
+
+  it("applies a custom spending category when logging a balance decrease adjustment", () => {
+    let state: UnifiedFinanceData = {
+      ...INITIAL_UNIFIED_DATA,
+      wallets: { main: 1200 },
+    };
+    const commitTransition = vi.fn((transition) => {
+      const res = transition(state);
+      if (res.ok) state = res.data;
+      return res;
+    });
+    const { result } = renderHook(() => useWalletActions({ commitTransition }));
+
+    act(() => {
+      const outcome = result.current.commitWallet("main", 950, {
+        logAdjustment: true,
+        expectedBalance: 1200,
+        category: "Food & Dining",
+        title: "Lunch & merienda",
+        date: "2026-12-22",
+      });
+      expect(outcome).toMatchObject({ ok: true });
+    });
+
+    expect(state.library.manualTransactions?.[0]).toMatchObject({
+      title: "Lunch & merienda",
+      amount: 250,
+      type: "expense",
+      category: "Food & Dining",
+      postingMode: "wallet",
+    });
+    const spending = readBudgetSpending(state, "December 2026");
+    expect(spending.byCategory["Food & Dining"]).toBe(250);
+    expect(spending.byCategory.Other).toBe(0);
+  });
 });
