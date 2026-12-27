@@ -555,3 +555,29 @@ it("includes Manage Ledger and wallet balance adjustment expenses in month and a
   expect(screen.getByText(/from Manage Ledger & wallet adjustments\./)).toBeInTheDocument();
   expect(screen.getByText("All time: ₱515.00")).toBeInTheDocument();
 });
+
+it("allows logging an expense marked Already reflected in my balance without deducting from the wallet", () => {
+  const data = createTestData();
+  data.wallets.maya = 50; // Smaller than 350 expense
+  const setGlobalData = vi.fn();
+  const showToast = vi.fn();
+
+  render(<ExpensesTab globalData={data} setGlobalData={setGlobalData} showToast={showToast} />);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Manual/ }));
+  fireEvent.change(screen.getByPlaceholderText("e.g. Starbucks, Laundry..."), { target: { value: "Old Dinner" } });
+  fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "350" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Already reflected in my balance/i }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Save Expense" }));
+
+  expect(setGlobalData).toHaveBeenCalledTimes(1);
+  const updater = setGlobalData.mock.calls[0][0];
+  const next = updater(data);
+  expect(next.wallets.maya).toBe(50);
+  expect(next.library.expenses[0]).toMatchObject({
+    merchant: "Old Dinner",
+    amount: 350,
+    deductedAmount: 0,
+  });
+});

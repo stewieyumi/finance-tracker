@@ -10,6 +10,8 @@ export interface ExpenseForm {
   category: string;
   wallet: string;
   date: string;
+  /** When true, record the expense for spending & history with deductedAmount = 0 (no wallet debit). */
+  alreadyInBalance?: boolean;
   isReimbursable?: boolean;
   reimbursableAmount?: string | number;
   reimbursableFrom?: string;

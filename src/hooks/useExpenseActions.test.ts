@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useExpenseActions, applyExpenseSave } from "./useExpenseActions";
+import { useExpenseActions, applyExpenseSave, applyExpenseDelete } from "./useExpenseActions";
+import { applyExpenseReplay } from "../utils/expenseChanges";
+import { readBudgetSpending } from "../utils/budgeting";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import { UnifiedFinanceData, Expense } from "../types/finance";
 
@@ -320,5 +322,49 @@ describe("useExpenseActions", () => {
     expect(commitExpenseTransition).toHaveBeenCalledTimes(1);
     expect(state.wallets.old_wallet).toBe(500);
     expect(state.library.expenses).toHaveLength(0);
+  });
+
+  it("saves alreadyInBalance expenses with deductedAmount 0 without debiting or refunding the wallet on delete/undo", () => {
+    const initial = createTestData();
+    initial.wallets.maya = 100; // Less than 350 expense — still allowed when already reflected in balance
+
+    const saved = applyExpenseSave(
+      initial,
+      {
+        merchant: "Forgotten Dinner",
+        amount: "350",
+        category: "Food & Dining",
+        wallet: "maya",
+        date: "2026-12-15",
+        alreadyInBalance: true,
+      },
+      "2026-12-15T12:00:00.000Z"
+    );
+
+    expect(saved.ok).toBe(true);
+    if (!saved.ok || !saved.expense || !saved.change) return;
+    expect(saved.expense.deductedAmount).toBe(0);
+    expect(saved.data.wallets.maya).toBe(100);
+    expect(readBudgetSpending(saved.data, "December 2026").byCategory["Food & Dining"]).toBe(350);
+
+    // Undo does not add 350 back to the wallet
+    const undone = applyExpenseReplay(saved.data, saved.change, "Undo");
+    expect(undone.ok).toBe(true);
+    expect(undone.data.wallets.maya).toBe(100);
+    expect(undone.data.library.expenses).toHaveLength(0);
+
+    // Redo re-adds the expense without debiting the wallet
+    const redone = applyExpenseReplay(undone.data, saved.change, "Redo");
+    expect(redone.ok).toBe(true);
+    expect(redone.data.wallets.maya).toBe(100);
+    expect(redone.data.library.expenses).toHaveLength(1);
+
+    // Delete removes the expense with refundAmount = 0 and wallet stays 100
+    const deleted = applyExpenseDelete(redone.data, saved.expense);
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.refundAmount).toBe(0);
+    expect(deleted.data.wallets.maya).toBe(100);
+    expect(deleted.data.library.expenses).toHaveLength(0);
   });
 });
