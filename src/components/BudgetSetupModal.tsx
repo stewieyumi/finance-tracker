@@ -27,10 +27,10 @@ export function BudgetSetupModal({ data, month, unpaidCommitments, commitTransit
   const [walletIds, setWalletIds] = useState(budget?.cashPlan?.walletIds ?? allCash.wallets.map(wallet => wallet.id));
   const [startDate, setStartDate] = useState(dates.startDate);
   const [endDate, setEndDate] = useState(dates.endDate);
-  const [essentials, setEssentials] = useState(budget?.cashPlan ? String(budget.cashPlan.dailyEssentials) : '');
-  const [commitments, setCommitments] = useState(String(budget?.cashPlan?.commitmentsReserve ?? 0));
-  const [savings, setSavings] = useState(String(budget?.cashPlan?.savingsTarget ?? 0));
-  const [cushion, setCushion] = useState(String(budget?.cashPlan?.cushion ?? 0));
+  const [essentials, setEssentials] = useState(budget?.cashPlan && budget.cashPlan.dailyEssentials > 0 ? String(budget.cashPlan.dailyEssentials) : '');
+  const [commitments, setCommitments] = useState(budget?.cashPlan?.commitmentsReserve ? String(budget.cashPlan.commitmentsReserve) : '');
+  const [savings, setSavings] = useState(budget?.cashPlan?.savingsTarget ? String(budget.cashPlan.savingsTarget) : '');
+  const [cushion, setCushion] = useState(budget?.cashPlan?.cushion ? String(budget.cashPlan.cushion) : '');
   const [rollover, setRollover] = useState(budget?.rollover ?? true);
   const [cashPlan, setCashPlan] = useState<BudgetCashPlan>();
   const [proposal, setProposal] = useState<ReturnType<typeof calculateCashGuidance>>(null);
@@ -67,13 +67,13 @@ export function BudgetSetupModal({ data, month, unpaidCommitments, commitTransit
     const today = budgetDateKey();
     const from = today > startDate ? today : startDate;
     const cash = budgetCash(data, walletIds);
-    const result = calculateCashGuidance(cash.available, budgetDays(from, endDate), Number(essentials), Number(commitments), Number(savings), Number(cushion));
+    const result = calculateCashGuidance(cash.available, budgetDays(from, endDate), Number(essentials || 0), Number(commitments || 0), Number(savings || 0), Number(cushion || 0));
     if (!result || cash.needsReview || startDate > endDate) { setError('Review wallet balances, dates and amounts. Choose a period of up to one year that has not ended.'); return false; }
     setProposal(result);
     if (result.shortfall > 0) { setError(`Your estimates exceed available cash by ${formatPHP(result.shortfall)}. Adjust savings, the period, or flexible spending.`); return false; }
     const spent = readBudgetSpending(data, month, { startDate, endDate, walletIds });
     if (spent.excluded) { setError('Some spending records need review before a cash-based plan can be calculated. Go back to Your money and choose Enter a manual limit if needed.'); return false; }
-    const nextCashPlan: BudgetCashPlan = { walletIds, startDate, endDate, dailyEssentials: Number(essentials), savingsTarget: Number(savings), commitmentsReserve: Number(commitments), cushion: Number(cushion),
+    const nextCashPlan: BudgetCashPlan = { walletIds, startDate, endDate, dailyEssentials: Number(essentials || 0), savingsTarget: Number(savings || 0), commitmentsReserve: Number(commitments || 0), cushion: Number(cushion || 0),
       baselineSpent: spent.spent, baselineCommitments: spent.byCategory.Commitments,
       baselineDailyFlexible: Object.fromEntries(Object.entries(spent.byDay).map(([day, entry]) => [day, Math.round((entry.spent - entry.commitments) * 100) / 100])) };
     // Keep the chosen reporting dates, but pace available cash from the review day onward.
@@ -81,7 +81,7 @@ export function BudgetSetupModal({ data, month, unpaidCommitments, commitTransit
     const baseline = spent;
     setLimit(String(Math.round((baseline.spent + result.spendingLimit) * 100) / 100));
     setCashPlan(nextCashPlan); reviewed.current = fingerprint(data, nextCashPlan);
-    setCategories(current => ({ ...current, Commitments: String(Math.round((baseline.byCategory.Commitments + Number(commitments)) * 100) / 100) }));
+    setCategories(current => ({ ...current, Commitments: String(Math.round((baseline.byCategory.Commitments + Number(commitments || 0)) * 100) / 100) }));
     return true;
   };
   const datesValid = isValidDateKey(startDate) && isValidDateKey(endDate);
@@ -95,7 +95,7 @@ export function BudgetSetupModal({ data, month, unpaidCommitments, commitTransit
     if (step === 0 && (!walletIds.length || selectedCash.needsReview)) { setError('Choose at least one available wallet. Review any flagged balance or Savings amount in Wallets first.'); return; }
     if (step === 1 && dateIssue) return;
     if (step === 2 && (essentials.trim() === '' || expenseCents(Number(essentials)) === null)) { setError('Enter your daily essentials, or 0 if none, with at most two decimal places.'); return; }
-    if (step === 3 && expenseCents(Number(commitments)) === null) { setError('Enter a nonnegative payment reserve with at most two decimal places.'); return; }
+    if (step === 3 && commitments.trim() !== '' && expenseCents(Number(commitments)) === null) { setError('Enter a nonnegative payment reserve with at most two decimal places.'); return; }
     if (step === 4 && !calculate()) return;
     setStep(current => current + 1);
   };

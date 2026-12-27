@@ -505,10 +505,10 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                           min="0"
                           step={deduction.type === "percentage" ? "0.1" : "0.01"}
                           placeholder="0"
-                          value={deduction.value}
+                          value={deduction.value === 0 ? "" : deduction.value}
                           onChange={(e) =>
                             handleUpdateDeduction(deduction.id, {
-                              value: Math.max(0, parseFloat(e.target.value) || 0),
+                              value: e.target.value === "" ? 0 : Math.max(0, parseFloat(e.target.value) || 0),
                             })
                           }
                           aria-label="Deduction value"

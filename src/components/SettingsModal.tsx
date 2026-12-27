@@ -450,11 +450,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                       type="number"
                       min="0"
                       step="1"
-                      value={form.grossPerPayoutSalary}
+                      placeholder="0"
+                      value={form.grossPerPayoutSalary === 0 ? "" : form.grossPerPayoutSalary}
                       onChange={e =>
                         setForm({
                           ...form,
-                          grossPerPayoutSalary: Math.max(0, Number(e.target.value) || 0),
+                          grossPerPayoutSalary: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0),
                         })
                       }
                       className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500"
@@ -516,10 +517,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                                 min="0"
                                 step={deduction.type === "percentage" ? "0.1" : "1"}
                                 placeholder="0"
-                                value={deduction.value}
+                                value={deduction.value === 0 ? "" : deduction.value}
                                 onChange={e =>
                                   handleUpdateDeduction(deduction.id, {
-                                    value: Math.max(0, Number(e.target.value) || 0),
+                                    value: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0),
                                   })
                                 }
                                 aria-label="Deduction value"
@@ -705,7 +706,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Living Allowance ({getCurrencySymbol()})</label>
-                    <input type="number" value={form.baseLivingAllowance} onChange={e => setForm({...form, baseLivingAllowance: Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
+                    <input type="number" placeholder="0" value={form.baseLivingAllowance === 0 ? "" : form.baseLivingAllowance} onChange={e => setForm({...form, baseLivingAllowance: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
                   </div>
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
@@ -728,7 +729,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   </div>
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Savings Target ({getCurrencySymbol()})</label>
-                    <input type="number" value={form.baseSavingsTarget} onChange={e => setForm({...form, baseSavingsTarget: Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
+                    <input type="number" placeholder="0" value={form.baseSavingsTarget === 0 ? "" : form.baseSavingsTarget} onChange={e => setForm({...form, baseSavingsTarget: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
                   </div>
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
@@ -741,7 +742,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Transit / Misc ({getCurrencySymbol()})</label>
-                    <input type="number" value={form.defaultTransitAllocation} onChange={e => setForm({...form, defaultTransitAllocation: Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
+                    <input type="number" placeholder="0" value={form.defaultTransitAllocation === 0 ? "" : form.defaultTransitAllocation} onChange={e => setForm({...form, defaultTransitAllocation: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
                   </div>
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>

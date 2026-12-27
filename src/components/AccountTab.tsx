@@ -22,6 +22,7 @@ interface AccountTabProps {
   backupStatus?: BackupReminderStatus;
   onDismissBackupReminder?: () => void;
   onOpenWhatsNew?: () => void;
+  onOpenFeedback?: () => void;
   hasUnseenRelease?: boolean;
   onOpenInstallGuide?: () => void;
   isAppMode?: boolean;
@@ -48,6 +49,7 @@ export const AccountTab: React.FC<AccountTabProps> = ({
   backupStatus,
   onDismissBackupReminder,
   onOpenWhatsNew,
+  onOpenFeedback,
   hasUnseenRelease = false,
   onOpenInstallGuide,
   isAppMode = false,
@@ -120,7 +122,19 @@ export const AccountTab: React.FC<AccountTabProps> = ({
           </button>
         )}
         {onOpenInstallGuide && <button data-guide-interactive="open" data-guide-target="installation" type="button" onClick={onOpenInstallGuide} className="mt-3 min-h-11 w-full rounded-xl bg-fill px-4 text-sm font-semibold text-primary hover:bg-fill-strong">{isAppMode ? "Installation help" : "Install app"}</button>}
-        <div className="mt-3 flex items-center justify-center gap-3 text-xs text-muted">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted">
+          {onOpenFeedback && (
+            <>
+              <button
+                type="button"
+                onClick={onOpenFeedback}
+                className="min-h-9 rounded-lg px-2 font-medium text-primary underline-offset-4 transition hover:text-strong hover:underline"
+              >
+                Feedback &amp; Help
+              </button>
+              <span aria-hidden="true" className="text-faint">·</span>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setLegalTab("privacy")}
