@@ -16,5 +16,6 @@ export const DELETE_ACCOUNT = `
   if shortcut then redis.call('DEL', 'ft_shortcut_v1:' .. shortcut) end
   redis.call('SET', KEYS[2], ARGV[2])
   redis.call('DEL', KEYS[1], KEYS[3], KEYS[5])
+  if KEYS[6] and KEYS[6] ~= '' then redis.call('DEL', KEYS[6]) end
   return 'deleted'
 `;

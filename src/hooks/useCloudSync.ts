@@ -263,6 +263,9 @@ function getUpdatedAt(data: unknown): number {
   return 0;
 }
 
+export const SYNC_POLL_INTERVAL_MS = 30_000;
+const FOCUS_CHECK_THROTTLE_MS = 2_000;
+
 export function useCloudSync(
   globalData: UnifiedFinanceData,
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>,
@@ -1393,8 +1396,64 @@ export function useCloudSync(
       showToast("⚠️ Offline - changes saved locally");
     };
 
+    let lastVersionCheckAt = 0;
+    const checkCloudVersion = async (force = false) => {
+      if (document.visibilityState !== "visible" || !navigator.onLine || isDirtyRef.current || conflictStateRef.current) {
+        return;
+      }
+      const now = Date.now();
+      if (!force && now - lastVersionCheckAt < FOCUS_CHECK_THROTTLE_MS) {
+        return;
+      }
+      lastVersionCheckAt = now;
+      try {
+        const { key: token, sub: requestSub, headers } = getFinanceAuth();
+        if (!token || !requestSub || token === rejectedTokenRef.current) return;
+
+        const requestAccountGen = accountSessionGenerationRef.current;
+        const pollIsCurrent = () =>
+          getGoogleSub() === requestSub &&
+          activeSubRef.current === requestSub &&
+          accountSessionGenerationRef.current === requestAccountGen &&
+          !conflictStateRef.current && !isDirtyRef.current && !isPushingRef.current;
+
+        const res = await fetch(`/api/sync?version_only=true&t=${Date.now()}`, {
+          headers,
+          cache: "no-store"
+        });
+
+        if (!pollIsCurrent()) return;
+
+        if (res.status === 401) {
+          pauseSyncForRejectedToken(token);
+          return;
+        }
+
+        if (res.ok) {
+          const data = await res.json();
+          if (!pollIsCurrent()) return;
+          if (shouldPullCloudSnapshot(
+            data?.revision, baseRevisionRef.current, data?.updatedAt,
+            getUpdatedAt(latestDataRef.current)
+          )) {
+            void pullLatestData(true);
+          }
+        }
+      } catch {
+        // Ignore transient network errors during background version check.
+      }
+    };
+
+    const handleResumeCheck = () => {
+      if (baseRevisionRef.current === null) {
+        void pullLatestData(true);
+        return;
+      }
+      void checkCloudVersion(false);
+    };
+
     const handleFocus = () => {
-      void pullLatestData(true);
+      handleResumeCheck();
     };
 
     window.addEventListener("online", handleOnline);
@@ -1414,7 +1473,7 @@ export function useCloudSync(
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        void pullLatestData(true);
+        handleResumeCheck();
       }
     };
 
@@ -1423,46 +1482,10 @@ export function useCloudSync(
       handleVisibilityChange
     );
 
-    // Fast real-time background version check (every 3 seconds)
-    const pollInterval = setInterval(async () => {
-      // Only poll if the app is visible, online, and the user isn't actively typing
-      if (document.visibilityState === "visible" && navigator.onLine && !isDirtyRef.current && !conflictStateRef.current) {
-        try {
-          const { key: token, sub: requestSub, headers } = getFinanceAuth();
-          if (!token || !requestSub || token === rejectedTokenRef.current) return;
-
-          const requestAccountGen = accountSessionGenerationRef.current;
-          const pollIsCurrent = () =>
-            getGoogleSub() === requestSub &&
-            activeSubRef.current === requestSub &&
-            accountSessionGenerationRef.current === requestAccountGen &&
-            !conflictStateRef.current && !isDirtyRef.current && !isPushingRef.current;
-
-          const res = await fetch(`/api/sync?version_only=true&t=${Date.now()}`, {
-            headers,
-            cache: "no-store"
-          });
-
-          if (!pollIsCurrent()) return;
-
-          if (res.status === 401) {
-            pauseSyncForRejectedToken(token);
-            return;
-          }
-
-          if (res.ok) {
-            const data = await res.json();
-            if (!pollIsCurrent()) return;
-            if (shouldPullCloudSnapshot(
-              data?.revision, baseRevisionRef.current, data?.updatedAt,
-              getUpdatedAt(latestDataRef.current)
-            )) {
-              void pullLatestData(true);
-            }
-          }
-        } catch (e) {}
-      }
-    }, 3000);
+    // Lightweight background version check (every 30 seconds, reading only ~45B metadata)
+    const pollInterval = setInterval(() => {
+      void checkCloudVersion(true);
+    }, SYNC_POLL_INTERVAL_MS);
 
     return () => {
       window.removeEventListener("online", handleOnline);

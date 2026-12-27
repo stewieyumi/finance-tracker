@@ -26,7 +26,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     const userKey = calendarUserKey(profile.sub);
     const result = await redis.eval(DELETE_ACCOUNT, [
       `finance_data_g_${profile.sub}`, accountEpochKey(profile.sub), `ft_apple_connection_v1:${userKey}`,
-      `ft_apple_calendar_lock:${userKey}`, `ft_shortcut_owner_v1:${profile.sub}`,
+      `ft_apple_calendar_lock:${userKey}`, `ft_shortcut_owner_v1:${profile.sub}`, `finance_meta_g_${profile.sub}`,
     ], [profile.accountEpoch ?? "", `v1_${randomBytes(16).toString("hex")}`]);
     if (result === "changed") return res.status(409).json({ error: "This account changed. Reconnect before continuing." });
     if (result === "calendar_busy") return res.status(409).json({ error: "A calendar action is running. Let it finish, then try again." });

@@ -75,6 +75,20 @@ function readStoredRecord(raw: unknown) {
   return isCompatibleStoredData(raw) ? { data: raw, revision: 0 } : null;
 }
 
+function readStoredMeta(raw: unknown): { revision: number; updatedAt: number } | null {
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!isObject(parsed)) return null;
+  if (!isValidRevision(parsed.revision) || !isValidUpdatedAt(parsed.updatedAt)) return null;
+  return { revision: parsed.revision, updatedAt: parsed.updatedAt };
+}
+
 export default async function handler(req: VercelApiRequest, res: VercelApiResponse) {
   if (req.method === "OPTIONS") {
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
@@ -138,9 +152,49 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     USER_REDIS_KEY = `finance_data_g_${googleSub}`;
   }
 
+  const USER_META_KEY = `finance_meta_g_${subject}`;
+
   try {
     if (req.method === "GET") {
       const isVersionCheck = req.url?.includes("version_only=true");
+      if (isVersionCheck) {
+        const rawMeta = await redis.get<unknown>(USER_META_KEY);
+        if (await readAccountEpoch(redis, subject) !== accountEpoch) return res.status(401).json({ error: "Account changed. Reconnect before syncing." });
+        const meta = readStoredMeta(rawMeta);
+        if (meta) {
+          return res.status(200).json({ updatedAt: meta.updatedAt, revision: meta.revision });
+        }
+        // Cache miss for existing accounts saved before finance_meta_g_* existed:
+        // read full record once and backfill the tiny meta key with NX so a concurrent write is never overwritten.
+        const rawData = await redis.get<unknown>(USER_REDIS_KEY);
+        if (rawData === null) {
+          return res.status(200).json({});
+        }
+        let stored: unknown = rawData;
+        if (typeof rawData === "string") {
+          try {
+            stored = JSON.parse(rawData);
+          } catch {
+            return res.status(500).json({ error: "INVALID_STORED_ENVELOPE" });
+          }
+        }
+        const record = readStoredRecord(stored);
+        if (!record) return res.status(500).json({ error: "INVALID_STORED_ENVELOPE" });
+        const { data, revision } = record;
+        if (isValidUpdatedAt(data.updatedAt)) {
+          try {
+            await redis.set(
+              USER_META_KEY,
+              JSON.stringify({ revision, updatedAt: data.updatedAt }),
+              { nx: true }
+            );
+          } catch {
+            // Best-effort backfill; version response still succeeds.
+          }
+        }
+        return res.status(200).json({ updatedAt: data.updatedAt, revision });
+      }
+
       const rawData = await redis.get<unknown>(USER_REDIS_KEY);
       if (await readAccountEpoch(redis, subject) !== accountEpoch) return res.status(401).json({ error: "Account changed. Reconnect before syncing." });
 
@@ -160,9 +214,6 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       if (!record) return res.status(500).json({ error: "INVALID_STORED_ENVELOPE" });
       const { data, revision } = record;
 
-      if (isVersionCheck) {
-        return res.status(200).json({ updatedAt: data.updatedAt, revision });
-      }
       // Return { record, revision } so legacy clients using `res.record || res` work seamlessly
       return res.status(200).json({ ...data, record: data, revision });
     }
@@ -274,13 +325,17 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         end
 
         local nextRevision = string.format('%.0f', currentRevision + 1)
+        local nextUpdatedAt = string.format('%.0f', tonumber(ARGV[3]) or 0)
         redis.call('SET', KEYS[1], '{"data":' .. ARGV[2] .. ',"revision":' .. nextRevision .. '}')
+        if KEYS[3] and KEYS[3] ~= '' then
+          redis.call('SET', KEYS[3], '{"revision":' .. nextRevision .. ',"updatedAt":' .. nextUpdatedAt .. '}')
+        end
         return '{"ok":true,"revision":' .. nextRevision .. '}'
       `;
 
       const resultStr = await redis.eval<[number, string, number, number, string], string>(
         script,
-        [USER_REDIS_KEY, accountEpochKey(subject)],
+        [USER_REDIS_KEY, accountEpochKey(subject), USER_META_KEY],
         [
           baseRevision ?? 0,
           JSON.stringify(dataToSave),

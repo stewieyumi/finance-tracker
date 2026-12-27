@@ -389,4 +389,65 @@ describe("api/sync.ts", () => {
       script.indexOf("local nextRevision"),
     );
   });
+
+  it("serves version_only=true from tiny finance_meta_g_* key without reading the full finance_data_g_* blob", async () => {
+    const { req, res } = createMockReqRes("GET", {
+      authorization: "Bearer eyJhbGci.valid.user_123",
+    });
+    req.url = "/api/sync?version_only=true&t=12345";
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ sub: "user_123", aud: "test_google_client_id" }),
+    } as any);
+
+    // First call reads finance_meta_g_user_123; second call reads accountEpoch (empty).
+    mockGet
+      .mockResolvedValueOnce(JSON.stringify({ revision: 12, updatedAt: 99999 }))
+      .mockResolvedValueOnce(null);
+
+    await handler(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ revision: 12, updatedAt: 99999 });
+    expect(mockGet).toHaveBeenCalledWith("finance_meta_g_user_123");
+    expect(mockGet).not.toHaveBeenCalledWith("finance_data_g_user_123");
+    expect(mockSet).not.toHaveBeenCalled();
+  });
+
+  it("backfills finance_meta_g_* with NX on first version_only=true cache miss for legacy accounts", async () => {
+    const { req, res } = createMockReqRes("GET", {
+      authorization: "Bearer eyJhbGci.valid.user_123",
+    });
+    req.url = "/api/sync?version_only=true&t=12345";
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ sub: "user_123", aud: "test_google_client_id" }),
+    } as any);
+
+    // 1st get: meta miss (null), 2nd get: accountEpoch (null), 3rd get: full stored envelope
+    mockGet
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(JSON.stringify({ data: { ...snapshot, updatedAt: 5555 }, revision: 7 }));
+
+    await handler(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ revision: 7, updatedAt: 5555 });
+    expect(mockSet).toHaveBeenCalledWith(
+      "finance_meta_g_user_123",
+      JSON.stringify({ revision: 7, updatedAt: 5555 }),
+      { nx: true }
+    );
+  });
+
+  it("passes finance_meta_g_* as KEYS[3] when writing via PUT Lua script", async () => {
+    mockEval.mockResolvedValueOnce(JSON.stringify({ ok: true, revision: 6 }));
+    await authenticatedRequest("PUT", { data: snapshot, baseRevision: 5 });
+
+    const [script, keys] = mockEval.mock.calls[0];
+    expect(keys[0]).toBe("finance_data_g_user_123");
+    expect(keys[2]).toBe("finance_meta_g_user_123");
+    expect(script).toContain("redis.call('SET', KEYS[3],");
+  });
 });
