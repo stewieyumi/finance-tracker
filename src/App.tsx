@@ -374,6 +374,8 @@ const {
     setShowGoalsHubModal(false);
     setShowCategoryBudgetsModal(false);
     setShowFeedbackModal(false);
+    setShowTransactionHistoryModal(false);
+    setHistoryInitialWallet(null);
     setShowReleaseSpotlight(false);
     setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
   }, [dataOwnerSub]);
@@ -421,6 +423,11 @@ const {
     setShowLedgerModal(true);
   };
   const [showTransactionHistoryModal, setShowTransactionHistoryModal] = useState(false);
+  const [historyInitialWallet, setHistoryInitialWallet] = useState<string | null>(null);
+  const openTransactionHistory = (walletId?: string | null) => {
+    setHistoryInitialWallet(walletId ?? null);
+    setShowTransactionHistoryModal(true);
+  };
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showGlobalQuickAdd, setShowGlobalQuickAdd] = useState(false);
@@ -1680,19 +1687,26 @@ const copySummaryToClipboard = async () => {
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
               <TransactionHistoryModal
+                key={historyInitialWallet ?? "all"}
                 isOpen={showTransactionHistoryModal}
-                onClose={() => setShowTransactionHistoryModal(false)}
+                onClose={() => {
+                  setShowTransactionHistoryModal(false);
+                  setHistoryInitialWallet(null);
+                }}
                 transactions={allTransactions}
                 globalData={globalData}
                 reportingMonth={selectedMonth}
                 walletLabels={walletDisplayLabels}
+                initialWalletId={historyInitialWallet}
                 formatDateTime={formatDateTime}
                 onOpenManualLedger={() => {
                   setShowTransactionHistoryModal(false);
+                  setHistoryInitialWallet(null);
                   openLedger();
                 }}
                 onOpenCategoryBudgets={() => {
                   setShowTransactionHistoryModal(false);
+                  setHistoryInitialWallet(null);
                   setShowCategoryBudgetsModal(true);
                 }}
               />
@@ -1737,7 +1751,7 @@ const copySummaryToClipboard = async () => {
                 isOpen={!!showAnalyticsModal}
                 initialTab={showAnalyticsModal}
                 onClose={() => setShowAnalyticsModal(false)}
-                onOpenTransactionHistory={() => { setShowAnalyticsModal(false); setShowTransactionHistoryModal(true); }}
+                onOpenTransactionHistory={() => { setShowAnalyticsModal(false); openTransactionHistory(); }}
                 onGoalMonthsChange={(months) => {
                   syncedSetGlobalData(prev => ({
                     ...prev,
@@ -1839,7 +1853,7 @@ const copySummaryToClipboard = async () => {
             onNavigateToExpenses={() => setActiveTab("expenses")}
             onOpenAnalytics={(tab = "overview") => setShowAnalyticsModal(tab)}
             onOpenYearlyModal={() => setShowYearlyModal(true)}
-            onOpenLedger={() => setShowTransactionHistoryModal(true)}
+            onOpenLedger={() => openTransactionHistory()}
             onTransfer={() => openLedger("transfer")}
             onAddMoney={() => openLedger("income")}
             activeBills={activeBills}
@@ -1897,7 +1911,7 @@ const copySummaryToClipboard = async () => {
           />
         )}
 
-        {activeTab === "wallets" && <WalletsTab key={dataOwnerSub} onSaveSavings={setWalletSavings} onNavigateToExpenses={() => setActiveTab("expenses")} onTransfer={() => openLedger('transfer')} onImportNotes={() => openNotesImport("wallets")} onExportNotes={() => openNotesExport("wallets")} globalData={globalData} setGlobalData={syncedSetGlobalData} onCommit={commitWallet} onIncrement={incrementWallet} onOpenSettings={() => { setSettingsInitialTab("wallets"); setShowSettingsModal(true); }} />}
+        {activeTab === "wallets" && <WalletsTab key={dataOwnerSub} onSaveSavings={setWalletSavings} onNavigateToExpenses={() => setActiveTab("expenses")} onViewWalletHistory={walletId => openTransactionHistory(walletId)} onTransfer={() => openLedger('transfer')} onImportNotes={() => openNotesImport("wallets")} onExportNotes={() => openNotesExport("wallets")} globalData={globalData} setGlobalData={syncedSetGlobalData} onCommit={commitWallet} onIncrement={incrementWallet} onOpenSettings={() => { setSettingsInitialTab("wallets"); setShowSettingsModal(true); }} />}
         {activeTab === "expenses" && (
           <ErrorBoundary>
             <Suspense fallback={<p role="status" className="p-4 text-sm text-muted">Loading expenses…</p>}>
@@ -1945,7 +1959,7 @@ const copySummaryToClipboard = async () => {
             onImportFile={handleImportFile}
             allTransactions={allTransactions}
             onOpenLedger={() => openLedger()}
-            onOpenTransactionHistory={() => setShowTransactionHistoryModal(true)}
+            onOpenTransactionHistory={() => openTransactionHistory()}
             walletLabels={walletDisplayLabels}
             formatDateTime={formatDateTime}
           />

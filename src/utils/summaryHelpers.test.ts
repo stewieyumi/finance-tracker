@@ -153,6 +153,7 @@ describe('comprehensive copied financial summary', () => {
       totalUnpaidCommitments: 0, overdueBills: [], targetMilestoneFund: 0, fundProgressPercent: '0',
       incomeReport: { actual: 600, confirmedMonthOnly: 600, historicalDateUnverified: 0, needsReview: false } });
     expect(text).toContain('TOTAL PENDING INFLOWS: ₱0.00 (excludes inflows with no amount)');
+    expect(text).toContain('(plus 1 pending inflow with no amount set yet)');
     expect(text).toContain('— (amount not set)'); expect(text).toContain('exact day unknown');
     expect(text).toContain('No savings goal set');
   });

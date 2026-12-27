@@ -17,6 +17,7 @@ interface WalletsTabProps {
   onOpenSettings?: () => void;
   onTransfer?: () => void;
   onNavigateToExpenses?: () => void;
+  onViewWalletHistory?: (walletId: string) => void;
   onImportNotes?: () => void;
   onExportNotes?: () => void;
 }
@@ -35,7 +36,7 @@ const WALLET_NAME_SUGGESTIONS = [
   "CIMB", "Tonik", "Cash On-Hand"
 ];
 
-export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalData, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses, onImportNotes, onExportNotes }) => {
+export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalData, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses, onViewWalletHistory, onImportNotes, onExportNotes }) => {
   const [showAdd, setShowAdd] = useState(false);
   const formId = useId();
   const returnFocusId = useRef<string | null>(null);
@@ -291,7 +292,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
           </div>
         </details>
       )}
-      <WalletGrid enabledSavingsIds={savingsEnabledIds} savings={globalData.settings?.walletSavings} onSaveSavings={onSaveSavings} firstBalanceButtonRef={firstBalanceButtonRef} wallets={globalData.wallets} milestoneWallet={globalData.settings?.milestoneWallet} savingsWallet={globalData.settings?.savingsWallet} customWallets={customWallets} onCommit={onCommit} onIncrement={onIncrement} />
+      <WalletGrid enabledSavingsIds={savingsEnabledIds} savings={globalData.settings?.walletSavings} onSaveSavings={onSaveSavings} firstBalanceButtonRef={firstBalanceButtonRef} wallets={globalData.wallets} milestoneWallet={globalData.settings?.milestoneWallet} savingsWallet={globalData.settings?.savingsWallet} customWallets={customWallets} onCommit={onCommit} onIncrement={onIncrement} onViewWalletHistory={onViewWalletHistory} />
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-subtle bg-surface-elevated px-4 py-2.5 shadow-sm"><p className="min-w-0 flex-1 text-xs leading-snug text-muted">Enable Savings only for the wallets you use to set money aside.</p>{onOpenSettings && <button type="button" onClick={onOpenSettings} className="min-h-11 shrink-0 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong">Savings settings</button>}</div>
       <div className="rounded-2xl bg-surface p-3 sm:p-4">
         <div className="flex items-center justify-between mb-4"><h2 data-guide-target="accounts" className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"><CreditCard size={14} className="text-emerald-400" /> Account Management</h2></div>

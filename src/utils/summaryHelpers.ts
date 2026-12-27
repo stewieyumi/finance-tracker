@@ -49,6 +49,7 @@ export function buildFinancialSummary({
 }: BuildSummaryParams): string {
   const unpaid = activeBills.filter(b => !b.paid);
   const pending = activeReceivables.filter(r => !r.collected);
+  const unspecifiedPendingCount = pending.filter(r => r.amountUnspecified).length;
 
   const currencyConfig =
     globalData.settings?.currency || globalData.settings?.locale
@@ -246,7 +247,7 @@ Activity period: ${range.startDate} to ${range.endDate}. Saved records only; dat
 AT A GLANCE
 You have ${sym}${fmt(totalLiquid)} in recorded wallet cash now. In ${selectedMonth}, Inflows receipts total ${sym}${fmt(incomeReport.actual)} and recorded spending totals ${sym}${fmt(spending.spent)}.
 Savings set aside within those balances: ${sym}${fmt(savingsTotals.savings)}. Cash available after savings: ${sym}${fmt(savingsTotals.available)}.
-There are ${sym}${fmt(totalUnpaidCommitments)} in unpaid commitments and ${sym}${fmt(totalPendingAmount)} in expected inflows for the selected view. Expected money is not available cash.
+There are ${sym}${fmt(totalUnpaidCommitments)} in unpaid commitments and ${sym}${fmt(totalPendingAmount)} in expected inflows for the selected view${unspecifiedPendingCount > 0 ? ` (plus ${unspecifiedPendingCount} pending inflow${unspecifiedPendingCount === 1 ? "" : "s"} with no amount set yet)` : ""}. Expected money is not available cash.
 ${savingsTotals.available < totalUnpaidCommitments ? `Cash available after savings is ${sym}${fmt(roundMoney(totalUnpaidCommitments - savingsTotals.available))} short of these unpaid commitments.` : `Cash after savings and these unpaid commitments: ${sym}${fmt(roundMoney(savingsTotals.available - totalUnpaidCommitments))}, before any extra savings target, cushion and everyday spending.`}
 ${plan && daily ? `Your budget has ${sym}${fmt(Math.abs(roundMoney(plan.limit - daily.spending.spent)))} ${daily.spending.spent > plan.limit ? "over its spending limit" : "of unspent allowance"}.${daily.ended || daily.future ? " See the plan dates below." : ` Today's everyday spending guide has ${sym}${fmt(daily.remainingToday)} left.`}` : "No budget plan is set for this month."}
 ${spending.excluded || incomeReport.needsReview || savingsTotals.needsReview ? "⚠️ Some records need review; see the notes below." : ""}

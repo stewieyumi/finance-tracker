@@ -59,4 +59,64 @@ describe('wallet Savings controls', () => {
     expect(increment).toHaveBeenCalledWith('main', 750.5, { title: 'Client bonus' });
     expect(commit).not.toHaveBeenCalled();
   });
+
+  it('previews balance difference, defaults adjustment logging ON for non-zero wallets, and respects unchecking', () => {
+    const commit = vi.fn(() => ({ ok: true as const }));
+    render(<WalletGrid wallets={{ main: 1000 }} customWallets={[{ id: 'main', label: 'MariBank' }]} onCommit={commit} onIncrement={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Balance' }), { target: { value: '650' } });
+
+    expect(screen.getByText('-₱350.00')).toBeVisible();
+    const toggle = screen.getByRole('checkbox', { name: /Log difference in Transaction History/i });
+    expect(toggle).toBeChecked();
+
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Snacks' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Balance' }));
+    expect(commit).toHaveBeenCalledWith('main', 650, {
+      logAdjustment: true,
+      expectedBalance: 1000,
+      title: 'Snacks',
+    });
+
+    commit.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Balance' }), { target: { value: '800' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Log difference in Transaction History/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Balance' }));
+    expect(commit).toHaveBeenCalledWith('main', 800);
+  });
+
+  it('defaults adjustment logging OFF when setting an initial balance from zero', () => {
+    const commit = vi.fn(() => ({ ok: true as const }));
+    render(<WalletGrid wallets={{ main: 0 }} customWallets={[{ id: 'main', label: 'MariBank' }]} onCommit={commit} onIncrement={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Balance' }), { target: { value: '5000' } });
+
+    expect(screen.getByText('+₱5,000.00')).toBeVisible();
+    const toggle = screen.getByRole('checkbox', { name: /Log difference in Transaction History/i });
+    expect(toggle).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Balance' }));
+    expect(commit).toHaveBeenCalledWith('main', 5000);
+  });
+
+  it('opens wallet-filtered Transaction History from the Edit Balance modal', () => {
+    const onViewWalletHistory = vi.fn();
+    render(
+      <WalletGrid
+        wallets={{ main: 1000 }}
+        customWallets={[{ id: 'main', label: 'MariBank' }]}
+        onCommit={vi.fn()}
+        onIncrement={vi.fn()}
+        onViewWalletHistory={onViewWalletHistory}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'View MariBank history' }));
+    expect(onViewWalletHistory).toHaveBeenCalledWith('main');
+    expect(screen.queryByRole('heading', { name: 'Edit Balance' })).not.toBeInTheDocument();
+  });
 });

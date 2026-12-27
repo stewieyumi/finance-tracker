@@ -428,6 +428,10 @@ export type WalletMutationOutcome = { ok: true } | { ok: false; error: string };
 export interface WalletIncrementOptions {
   title?: string;
   date?: string;
+  /** When committing a balance edit, optionally log the difference in Transaction History. */
+  logAdjustment?: boolean;
+  /** Previous valid balance seen when opening the editor; guards against stale adjustment deltas. */
+  expectedBalance?: number;
 }
 
 export type WalletMutationHandler = (
