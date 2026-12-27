@@ -1,7 +1,7 @@
 import React from "react";
 import { X, Target, Plus, Pin, Edit2 } from "lucide-react";
 import type { SavingsGoal, UnifiedFinanceData } from "../types/finance";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { calculateMonthlyDepositNeeded } from "../utils/financialAnalytics";
 import {
   goalSourceLabel,
@@ -131,16 +131,16 @@ export const GoalsHubModal: React.FC<GoalsHubModalProps> = ({
                 <div>
                   <div className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="privacy-blur font-mono font-bold text-strong">
-                      {formatPHP(entry.progress.amount)}
+                      {formatMoney(entry.progress.amount)}
                       {entry.targetAmount > 0 && (
                         <span className="ml-1 font-normal text-faint">
-                          / {formatPHP(entry.targetAmount)}
+                          / {formatMoney(entry.targetAmount)}
                         </span>
                       )}
                     </span>
                     {entry.targetAmount > 0 && (
                       <span className="privacy-blur font-mono text-[11px] text-muted">
-                        {monthlyPace > 0 ? `${formatPHP(monthlyPace)}/mo · ${entry.months}m` : "Target reached"}
+                        {monthlyPace > 0 ? `${formatMoney(monthlyPace)}/mo · ${entry.months}m` : "Target reached"}
                       </span>
                     )}
                   </div>

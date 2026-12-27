@@ -13,7 +13,7 @@ import {
   UnifiedFinanceData,
 } from "../types/finance";
 import { getLocalDateKey, getMonthKey, isValidDateKey, isValidTwiceMonthlySchedule, parseMonthKey } from "../utils/dateHelpers";
-import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
 import { findPossibleDuplicateExpense, readReceiptDraft } from "../utils/receiptDraft";
@@ -235,7 +235,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
               }));
               setImportNote(
                 fee > 0
-                  ? `Includes a ${formatPHP(fee)} transaction fee. Check the total and wallet before saving.`
+                  ? `Includes a ${formatMoney(fee)} transaction fee. Check the total and wallet before saving.`
                   : "Check the details and wallet before saving.",
               );
               setReceiptReview(null);
@@ -358,7 +358,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                         <button
                           key={expense.key}
                           type="button"
-                          aria-label={`Use ${expense.merchant}, ${formatPHP(expense.amount)}, ${walletLabel}`}
+                          aria-label={`Use ${expense.merchant}, ${formatMoney(expense.amount)}, ${walletLabel}`}
                           onClick={() => {
                             hasDraft.current = true;
                             setSaveError("");
@@ -375,7 +375,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                         >
                           <span className="block break-words font-semibold text-primary">{expense.merchant}</span>
                           <span className="mt-1 block break-words text-muted">
-                            <span className="font-mono">{formatPHP(expense.amount)}</span> · {walletLabel}
+                            <span className="font-mono">{formatMoney(expense.amount)}</span> · {walletLabel}
                           </span>
                         </button>
                       );
@@ -475,7 +475,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                   <p id={`${formId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">
                     Current balance:{" "}
                     <span className="privacy-blur font-mono font-semibold">
-                      {selectedWalletBalance?.isValid ? formatPHP(selectedWalletBalance.balance) : "Unavailable"}
+                      {selectedWalletBalance?.isValid ? formatMoney(selectedWalletBalance.balance) : "Unavailable"}
                     </span>
                   </p>
                 </div>

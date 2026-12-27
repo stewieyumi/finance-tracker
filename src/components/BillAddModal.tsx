@@ -5,7 +5,7 @@ import { BillType, CustomWallet } from "../types/finance";
 import { getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
-import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import { LoanScheduleModal } from "./LoanScheduleModal";
 
 export interface NewBillForm {
@@ -266,7 +266,7 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
                     </p>
                     <p className="text-[11px] text-muted">
                       {customCount > 0
-                        ? `${customCount} custom ${customCount === 1 ? "month" : "months"} · ${loanMonths.length}-month total: ${formatPHP(scheduleTotal)}`
+                        ? `${customCount} custom ${customCount === 1 ? "month" : "months"} · ${loanMonths.length}-month total: ${formatMoney(scheduleTotal)}`
                         : `Set each month’s statement (TikTok PayLater, SPayLater, etc.) across ${loanMonths.length} ${loanMonths.length === 1 ? "month" : "months"}.`}
                     </p>
                   </div>

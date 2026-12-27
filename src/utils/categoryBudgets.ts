@@ -7,7 +7,7 @@ import {
   isMonthlyBudget,
   readBudgetSpending,
 } from "./budgeting";
-import { formatPHP } from "./currency";
+import { formatMoney } from "./currency";
 import { expenseCents } from "./expenseChanges";
 import { getMonthKey, isValidDateKey, parseDateKey } from "./dateHelpers";
 
@@ -222,7 +222,7 @@ export function applyQuickCategoryLimits(
     const existingLimitCents = Math.round(existing.limit * 100);
     if (existing.cashPlan && sumCents > existingLimitCents) {
       return reject(
-        `Category limits (${formatPHP(sumAmount)}) exceed your ${month} cash-plan limit (${formatPHP(existing.limit)}). Lower a category limit or edit your overall budget first.`
+        `Category limits (${formatMoney(sumAmount)}) exceed your ${month} cash-plan limit (${formatMoney(existing.limit)}). Lower a category limit or edit your overall budget first.`
       );
     }
     const nextLimit = existing.cashPlan
@@ -263,7 +263,7 @@ export function getExpenseBudgetWarningMessage(
   const item = evaluation.items.find(entry => entry.category === category);
   if (!item || item.status === "ok") return null;
   if (item.status === "over") {
-    return `${item.category} is ${formatPHP(item.overBy)} over your monthly limit`;
+    return `${item.category} is ${formatMoney(item.overBy)} over your monthly limit`;
   }
-  return `${item.category} is at ${item.percent}% of your monthly limit (${formatPHP(item.remaining)} left)`;
+  return `${item.category} is at ${item.percent}% of your monthly limit (${formatMoney(item.remaining)} left)`;
 }

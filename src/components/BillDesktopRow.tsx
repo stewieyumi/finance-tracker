@@ -1,7 +1,7 @@
 import React from "react";
 import { Check, Circle, Edit2 } from "lucide-react";
 import { BillViewModel, CustomWallet } from "../types/finance";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { formatDaysRemaining } from "../utils/dateHelpers";
 import { LoanProgressBadge } from "./LoanProgressBadge";
 
@@ -42,7 +42,7 @@ export const BillDesktopRow: React.FC<BillDesktopRowProps> = ({
         </div>
       </td>
       <td className={`py-2.5 px-2 align-top pt-3 text-right font-mono font-semibold ${bill.paid ? "text-blue-400" : "text-strong"}`}>
-        {formatPHP(bill.amount)}
+        {formatMoney(bill.amount)}
       </td>
       <td className="py-2.5 px-2 align-top text-muted text-[11px]">
         <div className="flex flex-col gap-2">

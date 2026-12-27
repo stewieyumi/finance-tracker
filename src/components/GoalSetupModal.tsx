@@ -9,7 +9,7 @@ import {
 } from "../utils/settingsForm";
 import { normalizeGoalMonths, readCommitmentPaidTotals, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { calculateMonthlyDepositNeeded } from "../utils/financialAnalytics";
-import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { expenseCents } from "../utils/expenseChanges";
 import { resolveActiveWalletDefault, validateActiveWalletAssignment } from "../utils/financeHelpers";
 import { generateId } from "../utils/idHelpers";
@@ -396,10 +396,10 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                   )}
                 </div>
                 <div className="mt-1 font-mono text-base font-bold text-strong">
-                  <span className="privacy-blur">{formatPHP(preview.amount)}</span>
+                  <span className="privacy-blur">{formatMoney(preview.amount)}</span>
                   {form.targetFund > 0 && (
                     <span className="privacy-blur block text-[11px] font-normal text-faint sm:ml-1 sm:inline">
-                      / {formatPHP(form.targetFund)}
+                      / {formatMoney(form.targetFund)}
                     </span>
                   )}
                 </div>
@@ -410,7 +410,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                   Monthly Deposit Needed
                 </div>
                 <div className="privacy-blur mt-1 font-mono text-base font-bold text-blue-400">
-                  {formatPHP(monthlyDepositNeeded)}
+                  {formatMoney(monthlyDepositNeeded)}
                 </div>
                 <div className="mt-0.5 text-[10px] text-faint">
                   Over {goalMonths} {goalMonths === 1 ? "month" : "months"} to reach your target.
@@ -431,17 +431,17 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                 {(source === "balance" || source === "savings") && (
                   <span className="rounded-lg border border-subtle bg-surface px-2 py-0.5 font-mono">
-                    Wallet {formatPHP(preview.walletAmount)}
+                    Wallet {formatMoney(preview.walletAmount)}
                   </span>
                 )}
                 {linkedBillIds.length > 0 && (
                   <span className="rounded-lg border border-subtle bg-surface px-2 py-0.5 font-mono">
-                    Commitments {formatPHP(preview.commitmentsAmount)}
+                    Commitments {formatMoney(preview.commitmentsAmount)}
                   </span>
                 )}
                 {startingAmount > 0 && (
                   <span className="rounded-lg border border-subtle bg-surface px-2 py-0.5 font-mono">
-                    Manual {formatPHP(preview.startingAmount)}
+                    Manual {formatMoney(preview.startingAmount)}
                   </span>
                 )}
               </div>
@@ -603,7 +603,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                                 <span className="privacy-blur truncate font-medium text-primary">{bill.name}</span>
                               </span>
                               <span className="privacy-blur shrink-0 font-mono text-[11px] text-muted">
-                                {formatPHP(paid.paidCents / 100)} ({paid.paidCount} paid)
+                                {formatMoney(paid.paidCents / 100)} ({paid.paidCount} paid)
                               </span>
                             </label>
                           );
@@ -710,7 +710,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                 <h4 className="text-xs font-semibold text-primary">Sub-goals &amp; Breakdown</h4>
                 <p className="text-[11px] text-muted">
                   {subItems.length > 0
-                    ? `${completedSubItems}/${subItems.length} done${subItemsTotal > 0 ? ` · ${formatPHP(subItemsTotal)} planned` : ""}`
+                    ? `${completedSubItems}/${subItems.length} done${subItemsTotal > 0 ? ` · ${formatMoney(subItemsTotal)} planned` : ""}`
                     : "Optional steps or cost items inside this goal."}
                 </p>
               </div>
@@ -720,7 +720,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                   onClick={() => setForm(prev => ({ ...prev, targetFund: subItemsTotal }))}
                   className="rounded-lg bg-fill px-2.5 py-1 text-[11px] font-semibold text-blue-400 transition hover:bg-fill-strong"
                 >
-                  Use {formatPHP(subItemsTotal)} as target
+                  Use {formatMoney(subItemsTotal)} as target
                 </button>
               )}
             </div>
@@ -744,7 +744,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                     <div className="flex shrink-0 items-center gap-2">
                       {item.amount !== undefined && (
                         <span className="privacy-blur font-mono text-[11px] text-muted">
-                          {formatPHP(item.amount)}
+                          {formatMoney(item.amount)}
                         </span>
                       )}
                       <button

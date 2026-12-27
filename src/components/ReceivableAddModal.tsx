@@ -2,7 +2,7 @@ import React, { useId, useRef } from "react";
 import { Plus, X } from "lucide-react";
 import { ReceivableCategory, ReceivableFrequency, Shoot } from "../types/finance";
 import { formatOrdinal } from "../utils/displayHelpers";
-import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -90,7 +90,7 @@ export default function ReceivableAddModal({
                 className={entryDialogStyles.amount}
               /></div>
               {newReceivable.frequency === "Bi-monthly" && (
-                <p className="mt-1 text-xs text-muted">Monthly total: {newReceivable.amount.trim() ? formatPHP(roundMoney(Number(newReceivable.amount)) * 2) : "—"}</p>
+                <p className="mt-1 text-xs text-muted">Monthly total: {newReceivable.amount.trim() ? formatMoney(roundMoney(Number(newReceivable.amount)) * 2) : "—"}</p>
               )}
             </div>
 

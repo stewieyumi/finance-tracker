@@ -20,7 +20,7 @@ import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { generateId } from "../utils/idHelpers";
 import { exportPaydaysToCalendar } from "../utils/calendarExport";
 import { applyTheme, ThemeMode } from "../hooks/useTheme";
-import { formatPHP, getCurrencySymbol, SUPPORTED_CURRENCIES } from "../utils/currency";
+import { formatMoney, getCurrencySymbol, SUPPORTED_CURRENCIES } from "../utils/currency";
 
 const SETTINGS_SECTIONS = {
   account: { label: "Account", icon: Settings, color: "bg-rose-700", description: "Export your data or permanently delete your Finance Tracker account.", keywords: "account delete deletion privacy leave remove export" },
@@ -552,7 +552,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           data-testid="salary-gross-display"
                           className="text-xs font-mono font-bold text-strong mt-0.5"
                         >
-                          {formatPHP(currentGross)}
+                          {formatMoney(currentGross)}
                         </div>
                       </div>
                       <div>
@@ -563,7 +563,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           data-testid="salary-deductions-display"
                           className="text-xs font-mono font-bold text-rose-400 mt-0.5"
                         >
-                          -{formatPHP(totalDeductions)}
+                          -{formatMoney(totalDeductions)}
                         </div>
                       </div>
                       <div>
@@ -574,7 +574,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                           data-testid="salary-net-display"
                           className="text-xs font-mono font-bold text-emerald-400 mt-0.5"
                         >
-                          {formatPHP(calculatedNet)}
+                          {formatMoney(calculatedNet)}
                         </div>
                       </div>
                     </div>
@@ -582,7 +582,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     <div className="text-[10px] text-faint mt-2">
                       💡 Payday distribution and wallet allocations consume this{" "}
                       <span className="text-emerald-400 font-semibold font-mono">
-                        Net Usable Salary ({formatPHP(calculatedNet)})
+                        Net Usable Salary ({formatMoney(calculatedNet)})
                       </span>
                       .
                     </div>
@@ -857,7 +857,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   </div>
                   <div className={settingsRow}>
                     <dt className="text-sm text-primary">Local liquid cash</dt>
-                    <dd className="privacy-blur text-xs tabular-nums text-muted">{formatPHP(totalLiquid)}</dd>
+                    <dd className="privacy-blur text-xs tabular-nums text-muted">{formatMoney(totalLiquid)}</dd>
                   </div>
                 </dl>
               </section>

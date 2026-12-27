@@ -3,7 +3,7 @@ import { CalendarRange, Check, Lock, RotateCcw, X } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { getMonthRange, isValidMonthRange, parseMonthKey } from "../utils/dateHelpers";
 import { expenseCents } from "../utils/expenseChanges";
-import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -234,7 +234,7 @@ export const LoanScheduleModal: React.FC<LoanScheduleModalProps> = ({
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-fill px-2.5 text-[11px] font-semibold text-primary transition hover:bg-fill-strong"
               >
                 <RotateCcw size={11} aria-hidden="true" />
-                Reset all to {formatPHP(safeBase)}
+                Reset all to {formatMoney(safeBase)}
               </button>
             )}
           </div>
@@ -316,7 +316,7 @@ export const LoanScheduleModal: React.FC<LoanScheduleModalProps> = ({
 
                   {isPaid ? (
                     <span className="privacy-blur shrink-0 rounded-lg chip-emerald px-2.5 py-1.5 font-mono text-xs font-semibold">
-                      {formatPHP(paidAmt)}
+                      {formatMoney(paidAmt)}
                     </span>
                   ) : (
                     <div className="relative w-36 shrink-0 sm:w-40">
@@ -359,7 +359,7 @@ export const LoanScheduleModal: React.FC<LoanScheduleModalProps> = ({
           <div className="text-xs text-muted">
             Total tenure:{" "}
             <strong className="privacy-blur font-mono text-strong">
-              {formatPHP(summary.total)}
+              {formatMoney(summary.total)}
             </strong>
           </div>
           <div className="flex items-center gap-2">

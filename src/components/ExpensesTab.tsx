@@ -1,7 +1,7 @@
 import { GuideButton } from "./ContextGuideControls";
 import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
-import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
 import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
@@ -440,14 +440,14 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 id="expenses-month" className="text-sm font-semibold text-muted">{selectedMonth} Spending</h2>
-              <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatPHP(monthTotal)}</p>
+              <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatMoney(monthTotal)}</p>
               <p className="mt-1 text-xs text-muted">
                 {monthExpenses.length} {monthExpenses.length === 1 ? "expense" : "expenses"}
                 {monthManualExpenses.length > 0 ? ` · ${monthManualExpenses.length} ledger/adjustment ${monthManualExpenses.length === 1 ? "entry" : "entries"}` : ""}
                 {monthFeeTransactions.length > 0 ? ` · ${monthFeeTransactions.length} transfer ${monthFeeTransactions.length === 1 ? "fee" : "fees"}` : ""}
               </p>
-              {monthManualExpenseTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatPHP(monthManualExpenseTotal)}</span> from Manage Ledger &amp; wallet adjustments.</p>}
-              {monthFeeTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatPHP(monthFeeTotal)}</span> in transfer fees. Transfers stay out of spending.</p>}
+              {monthManualExpenseTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatMoney(monthManualExpenseTotal)}</span> from Manage Ledger &amp; wallet adjustments.</p>}
+              {monthFeeTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatMoney(monthFeeTotal)}</span> in transfer fees. Transfers stay out of spending.</p>}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {onOpenCategoryBudgets && (
@@ -506,7 +506,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                         <span className="truncate">{alert.category}</span>
                       </span>
                       <span className="privacy-blur shrink-0 font-mono text-[11px] text-primary">
-                        {formatPHP(alert.spent)} / {formatPHP(alert.limit)}
+                        {formatMoney(alert.spent)} / {formatMoney(alert.limit)}
                       </span>
                     </div>
                     <div aria-hidden="true" className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-fill">
@@ -517,8 +517,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                     </div>
                     <p className={`privacy-blur mt-1 text-[11px] ${isOver ? "text-negative" : "text-warning"}`}>
                       {isOver
-                        ? `${formatPHP(alert.overBy)} over your ${selectedMonth} limit`
-                        : `${alert.percent}% used · ${formatPHP(alert.remaining)} left`}
+                        ? `${formatMoney(alert.overBy)} over your ${selectedMonth} limit`
+                        : `${alert.percent}% used · ${formatMoney(alert.remaining)} left`}
                     </p>
                   </button>
                 );
@@ -568,7 +568,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
         <div className="rounded-2xl bg-surface p-3 sm:p-4">
           <div className="flex items-center justify-between mb-4">
             <h2 data-guide-target="recent-expenses" className="text-sm font-semibold text-primary">Recent Transactions</h2>
-            <span className="privacy-blur text-xs text-muted">All time: {formatPHP(totalSpent)}</span>
+            <span className="privacy-blur text-xs text-muted">All time: {formatMoney(totalSpent)}</span>
           </div>
 
           {(feeTotal > 0 || manualExpenseTotal > 0) && (
@@ -619,14 +619,14 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                             >
                               <Users size={9} aria-hidden="true" className="shrink-0" />
                               {reimbursement.isFullyReimbursed
-                                ? `Reimbursed ${formatPHP(reimbursement.expected)}`
+                                ? `Reimbursed ${formatMoney(reimbursement.expected)}`
                                 : reimbursement.collected > 0
-                                  ? `${formatPHP(reimbursement.remaining)} left owed`
-                                  : `Owed ${formatPHP(reimbursement.expected)}${exp.reimbursableFrom ? ` (${exp.reimbursableFrom})` : ""}`}
+                                  ? `${formatMoney(reimbursement.remaining)} left owed`
+                                  : `Owed ${formatMoney(reimbursement.expected)}${exp.reimbursableFrom ? ` (${exp.reimbursableFrom})` : ""}`}
                             </span>
                             {reimbursement.yourShare > 0 && (
                               <span className="privacy-blur text-faint">
-                                Your share {formatPHP(reimbursement.yourShare)}
+                                Your share {formatMoney(reimbursement.yourShare)}
                               </span>
                             )}
                           </div>
@@ -636,7 +636,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
 
                     <div className="flex flex-col items-end shrink-0 ml-2">
                       <div className="flex items-center gap-2">
-                        <span className="privacy-blur text-[13px] font-bold font-mono text-strong">{formatPHP(-exp.amount)}</span>
+                        <span className="privacy-blur text-[13px] font-bold font-mono text-strong">{formatMoney(-exp.amount)}</span>
                         <button type="button" onClick={() => openExpenseEdit(exp)} aria-label={`Edit expense at ${exp.merchant}`} className="min-h-9 min-w-9 rounded-lg bg-fill p-2 text-muted transition hover:bg-fill-strong hover:text-primary">
                           <Edit2 size={13} />
                         </button>
@@ -692,7 +692,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                 category: result.category,
                 wallet: result.wallet,
               }));
-              setImportNote(fee > 0 ? `Includes a ${formatPHP(fee)} transaction fee. Check the total and wallet before saving.` : 'Check the details and wallet before saving.');
+              setImportNote(fee > 0 ? `Includes a ${formatMoney(fee)} transaction fee. Check the total and wallet before saving.` : 'Check the details and wallet before saving.');
               setReceiptReview(null);
             }} onTransfer={onReceiptTransfer ? draft => { onReceiptTransfer(draft); closeExpense(); } : undefined} /> : showPaste ? (
             <form onSubmit={createTextDraft} className="space-y-4">
@@ -750,13 +750,13 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   <p className="mt-1 text-xs text-muted">Tap to fill, then review before saving.</p>
                   <div className="mt-2 grid grid-cols-2 gap-2">{frequentExpenses.map(expense => {
                     const walletLabel = allWallets.find(wallet => wallet.id === expense.wallet)?.label || expense.wallet;
-                    return <button key={expense.key} type="button" aria-label={`Use ${expense.merchant}, ${formatPHP(expense.amount)}, ${walletLabel}`} onClick={() => {
+                    return <button key={expense.key} type="button" aria-label={`Use ${expense.merchant}, ${formatMoney(expense.amount)}, ${walletLabel}`} onClick={() => {
                       hasDraft.current = true; setSaveError("");
                       setForm(current => ({ ...current, merchant: expense.merchant, amount: String(expense.amount), category: expense.category, wallet: expense.wallet }));
                       expensePanelRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
                     }} className="privacy-blur min-h-11 min-w-0 rounded-xl border border-subtle bg-surface-elevated p-2 text-left text-xs transition hover:bg-fill-strong">
                       <span className="block break-words font-semibold text-primary">{expense.merchant}</span>
-                      <span className="mt-1 block break-words text-muted"><span className="font-mono">{formatPHP(expense.amount)}</span> · {walletLabel}</span>
+                      <span className="mt-1 block break-words text-muted"><span className="font-mono">{formatMoney(expense.amount)}</span> · {walletLabel}</span>
                     </button>;
                   })}</div>
                 </div>}
@@ -800,7 +800,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                       {editingExpense && !allWallets.some(wallet => wallet.id === editingExpense.wallet) && <option value={editingExpense.wallet} disabled>{originalWalletLabel}</option>}
                       {allWallets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
                     </select>
-                    <p id={`${expenseFormId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">Current balance: <span className="privacy-blur font-mono font-semibold">{selectedWalletBalance?.isValid ? formatPHP(selectedWalletBalance.balance) : "Unavailable"}</span></p>
+                    <p id={`${expenseFormId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">Current balance: <span className="privacy-blur font-mono font-semibold">{selectedWalletBalance?.isValid ? formatMoney(selectedWalletBalance.balance) : "Unavailable"}</span></p>
                   </div>
                 </div>
 

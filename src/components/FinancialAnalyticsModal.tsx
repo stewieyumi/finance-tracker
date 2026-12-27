@@ -12,7 +12,7 @@ import {
 import { readDebtPeriodBreakdown, reconcileDebt } from "../utils/debtReconciliation";
 import { readBudgetSpending } from "../utils/budgeting";
 import { normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { CategorySpendingBreakdown } from "./CategorySpendingBreakdown";
 
@@ -200,7 +200,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                 <span className="text-[10px] text-faint font-mono">{remainingDays}d left in month</span>
               </div>
               <div className="text-2xl font-bold font-mono text-emerald-400 mt-2">
-                {formatPHP(safeToSpend)}
+                {formatMoney(safeToSpend)}
               </div>
               <div className="text-[10px] text-faint mt-1 font-mono">
                 Cash after savings minus all remaining unpaid commitments
@@ -232,12 +232,12 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         <div
                           className="w-2.5 bg-emerald-500/80 rounded-t-sm shadow-[0_0_8px_rgba(16,185,129,0.3)] transition-all"
                           style={{ height: `${inflowHeight}%` }}
-                          title={`Inflow: ${formatPHP(d.inflow, { decimals: 0 })}`}
+                          title={`Inflow: ${formatMoney(d.inflow, { decimals: 0 })}`}
                         />
                         <div
                           className="w-2.5 bg-rose-500/80 rounded-t-sm shadow-[0_0_8px_rgba(244,63,94,0.3)] transition-all"
                           style={{ height: `${billsHeight}%` }}
-                          title={`Commitments: ${formatPHP(d.bills, { decimals: 0 })}`}
+                          title={`Commitments: ${formatMoney(d.bills, { decimals: 0 })}`}
                         />
                       </div>
                       <span className={`text-[10px] font-mono ${d.isCurrent ? "text-strong font-bold" : "text-faint"}`}>
@@ -256,7 +256,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   Spending by Category ({selectedMonth})
                 </span>
                 <span className="privacy-blur font-mono font-bold text-strong">
-                  {formatPHP(monthSpending.spent)}
+                  {formatMoney(monthSpending.spent)}
                 </span>
               </div>
               {monthSpendingCategories.length > 0 ? (
@@ -318,20 +318,20 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   <dl className="mt-5">
                     <dt className="text-xs text-muted">Scheduled in {selectedMonth}</dt>
                     <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">
-                      {debtPeriods.month.scheduled === null ? "Review needed" : formatPHP(debtPeriods.month.scheduled)}
+                      {debtPeriods.month.scheduled === null ? "Review needed" : formatMoney(debtPeriods.month.scheduled)}
                     </dd>
                   </dl>
                   <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
                     <div className="min-w-0">
                       <dt className="text-muted">Paid for {selectedMonth}</dt>
                       <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-positive">
-                        {formatPHP(debtPeriods.month.paid)}
+                        {formatMoney(debtPeriods.month.paid)}
                       </dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="text-muted">Remaining in {selectedMonth}</dt>
                       <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">
-                        {debtPeriods.month.remaining === null ? "Review needed" : formatPHP(debtPeriods.month.remaining)}
+                        {debtPeriods.month.remaining === null ? "Review needed" : formatMoney(debtPeriods.month.remaining)}
                       </dd>
                     </div>
                   </dl>
@@ -355,7 +355,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         </div>
                         <div className="text-right font-mono shrink-0">
                           <span className="privacy-blur block font-semibold text-strong">
-                            {item.amount === null ? "Review needed" : formatPHP(item.amount)}
+                            {item.amount === null ? "Review needed" : formatMoney(item.amount)}
                           </span>
                           <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.paid ? "bg-emerald-500/15 text-emerald-500" : item.isUpcoming ? "bg-blue-500/15 text-blue-400" : "bg-amber-500/15 text-amber-500"}`}>
                             {item.paid ? "Paid" : item.isUpcoming ? "Upcoming" : "Pending"}
@@ -398,20 +398,20 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   <dl className="mt-5">
                     <dt className="text-xs text-muted">Total scheduled in {debtPeriods.year.year}</dt>
                     <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">
-                      {debtPeriods.year.scheduled === null ? "Review needed" : formatPHP(debtPeriods.year.scheduled)}
+                      {debtPeriods.year.scheduled === null ? "Review needed" : formatMoney(debtPeriods.year.scheduled)}
                     </dd>
                   </dl>
                   <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
                     <div className="min-w-0">
                       <dt className="text-muted">Paid in {debtPeriods.year.year}</dt>
                       <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-positive">
-                        {formatPHP(debtPeriods.year.paid)}
+                        {formatMoney(debtPeriods.year.paid)}
                       </dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="text-muted">Remaining in {debtPeriods.year.year}</dt>
                       <dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">
-                        {debtPeriods.year.remaining === null ? "Review needed" : formatPHP(debtPeriods.year.remaining)}
+                        {debtPeriods.year.remaining === null ? "Review needed" : formatMoney(debtPeriods.year.remaining)}
                       </dd>
                     </div>
                   </dl>
@@ -440,7 +440,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                                 )}
                               </div>
                               <span className="text-[10px] text-faint block font-mono">
-                                {item.monthlyAmount === null ? "Amount needs review" : `${formatPHP(item.monthlyAmount)}/mo`} · {item.installmentsInYear} {item.installmentsInYear === 1 ? "month" : "months"} in {debtPeriods.year.year}
+                                {item.monthlyAmount === null ? "Amount needs review" : `${formatMoney(item.monthlyAmount)}/mo`} · {item.installmentsInYear} {item.installmentsInYear === 1 ? "month" : "months"} in {debtPeriods.year.year}
                               </span>
                             </div>
                             <div className="text-right font-mono shrink-0">
@@ -448,7 +448,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                                 {item.paidInYear} of {item.installmentsInYear} paid
                               </span>
                               <span className="privacy-blur text-[10px] text-faint block">
-                                {item.remainingInYear === null ? "Review needed" : `${formatPHP(item.remainingInYear)} left`}
+                                {item.remainingInYear === null ? "Review needed" : `${formatMoney(item.remainingInYear)} left`}
                               </span>
                             </div>
                           </div>
@@ -479,10 +479,10 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   </div>
                   <dl className="mt-5">
                     <dt className="text-xs text-muted">Remaining scheduled payments</dt>
-                    <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">{debt.isComplete ? formatPHP(debt.remainingScheduled) : "Review needed"}</dd>
+                    <dd className="privacy-blur mt-1 break-all font-mono text-3xl font-bold tracking-tight text-strong">{debt.isComplete ? formatMoney(debt.remainingScheduled) : "Review needed"}</dd>
                   </dl>
                   <dl className="mt-5 grid min-w-0 grid-cols-2 gap-4 border-t border-subtle pt-4 text-xs">
-                    <div className="min-w-0"><dt className="text-muted">Scheduled in {selectedMonth}</dt><dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">{debt.monthlyScheduled === null ? "Review needed" : formatPHP(debt.monthlyScheduled)}</dd></div>
+                    <div className="min-w-0"><dt className="text-muted">Scheduled in {selectedMonth}</dt><dd className="privacy-blur mt-1 break-all font-mono text-base font-semibold text-primary">{debt.monthlyScheduled === null ? "Review needed" : formatMoney(debt.monthlyScheduled)}</dd></div>
                     <div className="min-w-0"><dt className="text-muted">Last planned payment</dt><dd className="mt-1 break-words text-sm font-semibold text-primary">{debt.scheduledFinish ?? (debt.finishStatus === "past-due" ? "Overdue schedule" : debt.finishStatus === "review" ? "Review needed" : "No payments left")}</dd></div>
                   </dl>
                 </section>
@@ -497,7 +497,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                     <p>
                       {debt.upcomingLoans.length} upcoming {debt.upcomingLoans.length === 1 ? "plan" : "plans"} ·{" "}
                       <span className="privacy-blur font-mono text-primary font-semibold">
-                        {debt.upcomingScheduled === null ? "Review needed" : formatPHP(debt.upcomingScheduled)}
+                        {debt.upcomingScheduled === null ? "Review needed" : formatMoney(debt.upcomingScheduled)}
                       </span>{" "}
                       scheduled separately from active debt.
                     </p>
@@ -505,7 +505,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                       <p className="text-[11px] text-faint">
                         Combined overall (Active + Upcoming):{" "}
                         <span className="privacy-blur font-mono font-semibold text-strong">
-                          {formatPHP(debtPeriods.overall.combinedRemaining)}
+                          {formatMoney(debtPeriods.overall.combinedRemaining)}
                         </span>
                       </p>
                     )}
@@ -522,7 +522,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                     </ul>
                   </section>
                 )}
-                <p className="text-xs text-muted">{debt.isComplete ? "Recorded paid" : "Known paid"}: <span className="privacy-blur font-mono text-primary">{formatPHP(debt.totalPaid)}</span>{debt.approximate ? " · Includes estimates" : ""}</p>
+                <p className="text-xs text-muted">{debt.isComplete ? "Recorded paid" : "Known paid"}: <span className="privacy-blur font-mono text-primary">{formatMoney(debt.totalPaid)}</span>{debt.approximate ? " · Includes estimates" : ""}</p>
                 {onOpenTransactionHistory && <button type="button" onClick={onOpenTransactionHistory} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">View payment history</button>}
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wider text-secondary flex items-center gap-1.5">
@@ -548,7 +548,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                           <div className="min-w-0 flex-1 break-words">
                             <span className="privacy-blur font-semibold text-strong">{loan.name}{loan.archived && " · Archived"}</span>
                             <span className="text-[10px] text-faint block font-mono">
-                              {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatPHP(loan.monthlyAmount)}/mo`} • Ends {loan.endMonth}
+                              {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatMoney(loan.monthlyAmount)}/mo`} • Ends {loan.endMonth}
                             </span>
                           </div>
                           <div className="text-right font-mono">
@@ -556,7 +556,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                               {loan.status === "incomplete" ? "History needs review" : `Month ${loan.paidInstallments} of ${loan.totalMonths}`}
                             </span>
                             <span className="text-[10px] text-faint block">
-                              {loan.remainingScheduled === null ? "Review needed" : `${formatPHP(loan.remainingScheduled)} left`}
+                              {loan.remainingScheduled === null ? "Review needed" : `${formatMoney(loan.remainingScheduled)} left`}
                             </span>
                           </div>
                         </div>
@@ -589,7 +589,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                             <div className="min-w-0 flex-1 break-words">
                               <span className="privacy-blur font-semibold text-strong">{loan.name}{loan.archived && " · Archived"}</span>
                               <span className="text-[10px] text-faint block font-mono">
-                                {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatPHP(loan.monthlyAmount)}/mo`} • Starts {loan.startMonth} • Ends {loan.endMonth}
+                                {loan.monthlyAmount === null ? "Scheduled amount needs review" : `${formatMoney(loan.monthlyAmount)}/mo`} • Starts {loan.startMonth} • Ends {loan.endMonth}
                               </span>
                             </div>
                             <div className="text-right font-mono shrink-0">
@@ -597,7 +597,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                                 {loan.totalMonths} {loan.totalMonths === 1 ? "month" : "months"}
                               </span>
                               <span className="privacy-blur text-[10px] text-faint block">
-                                {loan.remainingScheduled === null ? "Review needed" : `${formatPHP(loan.remainingScheduled)} scheduled`}
+                                {loan.remainingScheduled === null ? "Review needed" : `${formatMoney(loan.remainingScheduled)} scheduled`}
                               </span>
                             </div>
                           </div>
@@ -611,7 +611,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   <details className="rounded-xl bg-surface-sunken p-3 text-xs">
                     <summary className="cursor-pointer text-secondary">Completed loans ({debt.completedLoans.length})</summary>
                     <ul className="mt-2 space-y-2 text-muted">
-                      {debt.completedLoans.map(loan => <li key={loan.id} className="flex flex-wrap justify-between gap-2"><span>{loan.name}{loan.archived && " · Archived"}</span><span className="font-mono">{formatPHP(loan.totalPaid)} recorded paid</span></li>)}
+                      {debt.completedLoans.map(loan => <li key={loan.id} className="flex flex-wrap justify-between gap-2"><span>{loan.name}{loan.archived && " · Archived"}</span><span className="font-mono">{formatMoney(loan.totalPaid)} recorded paid</span></li>)}
                     </ul>
                   </details>
                 )}
@@ -720,9 +720,9 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                               : `${walletLabel} ${goal.source === "savings" ? "Savings" : "Balance"}`}
                       </div>
                       <div className="text-base font-bold font-mono text-strong mt-0.5">
-                        {formatPHP(goalBalance)}
+                        {formatMoney(goalBalance)}
                         <span className="text-[11px] text-faint font-normal block sm:inline sm:ml-1">
-                          / {formatPHP(targetFund)}
+                          / {formatMoney(targetFund)}
                         </span>
                       </div>
                     </div>
@@ -732,7 +732,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         Monthly Deposit Needed
                       </div>
                       <div className="text-base font-bold font-mono text-blue-400 mt-0.5">
-                        {formatPHP(monthlyDepositNeeded)}
+                        {formatMoney(monthlyDepositNeeded)}
                       </div>
                       <div className="text-[10px] text-faint mt-1 font-mono">
                         Estimated monthly deposit to reach your target.
@@ -820,9 +820,9 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                               : `${extraProgress.walletLabel} ${extraProgress.source === "savings" ? "Savings" : "Balance"}`}
                       </div>
                       <div className="text-base font-bold font-mono text-strong mt-0.5">
-                        {formatPHP(extraProgress.amount)}
+                        {formatMoney(extraProgress.amount)}
                         <span className="text-[11px] text-faint font-normal block sm:inline sm:ml-1">
-                          / {formatPHP(extra.targetAmount)}
+                          / {formatMoney(extra.targetAmount)}
                         </span>
                       </div>
                     </div>
@@ -832,7 +832,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                         Monthly Deposit Needed
                       </div>
                       <div className="text-base font-bold font-mono text-blue-400 mt-0.5">
-                        {formatPHP(extraDeposit)}
+                        {formatMoney(extraDeposit)}
                       </div>
                       <div className="text-[10px] text-faint mt-1 font-mono">
                         Over {extraMonths} {extraMonths === 1 ? "month" : "months"} to reach your target.

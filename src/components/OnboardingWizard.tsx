@@ -28,7 +28,7 @@ import {
   DeductionType,
 } from "../types/finance";
 import { calculateNetSalary, parseWalletBalance } from "../utils/financeHelpers";
-import { formatCompactMoney, formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { formatCompactMoney, formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { normalizePaydayDays } from "../utils/dateHelpers";
 import { generateId } from "../utils/idHelpers";
 import { expenseCents } from "../utils/expenseChanges";
@@ -63,7 +63,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [step, setStep] = useState<number>(1);
   const formId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { headingRef.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.scrollY > 0) {
+      window.scrollTo?.(0, 0);
+    }
+    headingRef.current?.focus({ preventScroll: true });
+  }, [step]);
 
   const [workPreset, setWorkPreset] = useState<WorkPreset | "custom">("custom");
   const [incomePattern, setIncomePattern] = useState<"later" | "regular" | "irregular" | "mixed">(
@@ -197,7 +202,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     if (rawBalance !== "") {
       const parsed = Number(rawBalance);
       if (expenseCents(parsed) === null) {
-        setWalletBalanceError(`Enter a valid balance of ${formatPHP(0)} or more (up to 2 decimal places) for "${trimmed}".`);
+        setWalletBalanceError(`Enter a valid balance of ${formatMoney(0)} or more (up to 2 decimal places) for "${trimmed}".`);
         return;
       }
     }
@@ -250,7 +255,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       const numeric = Number(raw);
       if (expenseCents(numeric) === null) {
         setWalletBalanceError(
-          `Enter a valid starting balance of ${formatPHP(0)} or more (up to 2 decimal places) for "${w.label || "Wallet"}".`
+          `Enter a valid starting balance of ${formatMoney(0)} or more (up to 2 decimal places) for "${w.label || "Wallet"}".`
         );
         return false;
       }
@@ -392,8 +397,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-shell flex flex-col justify-center items-center px-4 py-8 sm:px-6">
-      <div className="w-full max-w-lg bg-surface-modal border border-inverse/[0.1] rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden animate-fade-in">
+    <div className="flex min-h-[100dvh] flex-col items-center overflow-x-hidden bg-shell px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-[calc(env(safe-area-inset-top)+1.5rem)] sm:px-6 sm:py-8">
+      <div className="my-auto w-full max-w-lg bg-surface-modal border border-inverse/[0.1] rounded-3xl p-6 sm:p-8 shadow-2xl relative animate-fade-in">
         {/* Step Indicator Progress Bar */}
         <div className="flex items-center justify-between mb-6 pb-4 border-b border-inverse/[0.06]">
           <div className="flex items-center gap-2">
@@ -669,7 +674,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="bg-surface-sunken border border-inverse/[0.05] rounded-xl p-3 flex justify-between items-center text-xs">
                   <span className="text-muted">Net Usable Salary:</span>
                   <span className="font-mono font-bold text-positive text-sm">
-                    {formatPHP(netSalary)}
+                    {formatMoney(netSalary)}
                   </span>
                 </div>
               </div>
@@ -717,13 +722,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="space-y-0.5 leading-relaxed">
                 <p className="font-semibold text-strong">Check your real balances first</p>
                 <p className="text-[11px] text-muted">
-                  Open your bank apps, e-wallets, and count cash on hand, then input each current balance below so your dashboard and Safe to Spend start accurately. Leave blank to start at {formatPHP(0)} and update anytime in Wallets.
+                  Open your bank apps, e-wallets, and count cash on hand, then input each current balance below so your dashboard and Safe to Spend start accurately. Leave blank to start at {formatMoney(0)} and update anytime in Wallets.
                 </p>
               </div>
             </div>
 
             <div className="space-y-3">
-              <div className="space-y-2 max-h-64 overflow-y-auto">
+              <div className="space-y-2">
                 {wallets.map((w, index) => {
                   const isSavings = savingsWalletIds.includes(w.id);
                   const isLockedSavings = reservedSavingsIds.includes(w.id);
@@ -821,7 +826,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               {totalStartingCash > 0 && (
                 <div className="flex items-center justify-between rounded-xl border border-subtle bg-surface-sunken px-3 py-2 text-xs">
                   <span className="text-muted">Total starting cash</span>
-                  <span className="font-mono font-bold text-positive">{formatPHP(totalStartingCash)}</span>
+                  <span className="font-mono font-bold text-positive">{formatMoney(totalStartingCash)}</span>
                 </div>
               )}
 
@@ -1019,7 +1024,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-strong">{bill.name}</span>
                       <span className="text-[11px] text-muted">
-                        {bill.type} · Due {bill.dueDay} · {formatPHP(bill.amount)}
+                        {bill.type} · Due {bill.dueDay} · {formatMoney(bill.amount)}
                       </span>
                     </div>
                     <button
@@ -1199,7 +1204,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="flex justify-between items-center text-muted">
                   <span>Regular pay per period:</span>
                   <span className="font-mono font-semibold text-strong">
-                    {hasRegularIncome ? formatPHP(netSalary) : incomePattern === "irregular" ? "No fixed pay" : "Set up later"}
+                    {hasRegularIncome ? formatMoney(netSalary) : incomePattern === "irregular" ? "No fixed pay" : "Set up later"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted">
@@ -1217,7 +1222,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="flex justify-between items-center text-muted">
                   <span>Starting Cash:</span>
                   <span className="font-mono font-semibold text-strong">
-                    {formatPHP(totalStartingCash)}
+                    {formatMoney(totalStartingCash)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-muted">

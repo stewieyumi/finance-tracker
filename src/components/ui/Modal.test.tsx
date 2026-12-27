@@ -111,6 +111,26 @@ describe("Modal Primitive", () => {
     expect(document.body.style.overflow).toBe("scroll");
   });
 
+  it("restores body scroll cleanly when nested or overlapping modals unmount together", () => {
+    document.body.style.overflow = "";
+
+    const { unmount } = render(
+      <Modal isOpen={true} onClose={vi.fn()} ariaLabel="Outer dialog">
+        <div>
+          Outer
+          <Modal isOpen={true} onClose={vi.fn()} ariaLabel="Inner dialog">
+            <div>Inner</div>
+          </Modal>
+        </div>
+      </Modal>
+    );
+
+    expect(document.body.style.overflow).toBe("hidden");
+
+    unmount();
+    expect(document.body.style.overflow).toBe("");
+  });
+
   it("handles Escape key dismissal and cleans up listener on unmount", () => {
     const onClose = vi.fn();
     const { unmount } = render(

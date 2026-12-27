@@ -1,6 +1,6 @@
 import { GuideButton } from "./ContextGuideControls";
 import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   X,
   History,
@@ -22,7 +22,7 @@ import { TransactionHistoryItem, UnifiedFinanceData } from "../types/finance";
 import { formatMonthYear } from "../utils/dateHelpers";
 import { compareTransactionsNewestFirst, confirmedTransactionMonth, formatHistoryDate, formatTransactionDateTime, transactionDay, transactionMonth } from "../utils/transactionDates";
 import { downloadTransactionCsv } from "../utils/transactionCsv";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { CategorySpendingBreakdown, type CategorySpendingItem } from "./CategorySpendingBreakdown";
 
@@ -88,7 +88,6 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const [selectedType, setSelectedType] = useState<"all" | "inflow" | "expense" | "bill" | "transfer">("all");
   const [sortOrder, setSortOrder] = useState<HistorySort>("newest");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [displayLimit, setDisplayLimit] = useState<number>(PAGE_SIZE);
 
   const [exportError, setExportError] = useState("");
   const [showDateRange, setShowDateRange] = useState(false);
@@ -96,6 +95,12 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const paginationFilterKey = `${selectedMonth}|${selectedWallet}|${selectedType}|${selectedCategory ?? ""}|${sortOrder}|${searchQuery}|${fromDate}|${toDate}`;
+  const [pagination, setPagination] = useState<{ key: string; limit: number }>({
+    key: paginationFilterKey,
+    limit: PAGE_SIZE,
+  });
+  const displayLimit = pagination.key === paginationFilterKey ? pagination.limit : PAGE_SIZE;
   const invalidRange = Boolean(fromDate && toDate && fromDate > toDate);
 
   const setDateRange = (from: string, to: string) => {
@@ -129,11 +134,6 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
     setFromDate("");
     setToDate("");
   };
-
-  // Reset pagination limit when filters or sort change
-  useEffect(() => {
-    setDisplayLimit(PAGE_SIZE);
-  }, [selectedMonth, selectedWallet, selectedType, selectedCategory, sortOrder, searchQuery, fromDate, toDate]);
 
   // Derive unique wallets present in transactions (plus any pre-selected wallet), sorted by label
   const availableWallets = useMemo(() => {
@@ -543,13 +543,13 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
                 <span className="text-[10px] text-faint block uppercase">In</span>
                 <span className="privacy-blur font-bold font-mono text-emerald-500">
-                  +{formatPHP(summary.inflows)}
+                  +{formatMoney(summary.inflows)}
                 </span>
               </div>
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
                 <span className="text-[10px] text-faint block uppercase">Out</span>
                 <span className="privacy-blur font-bold font-mono text-strong">
-                  −{formatPHP(summary.outflows)}
+                  −{formatMoney(summary.outflows)}
                 </span>
               </div>
               <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
@@ -559,7 +559,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                     summary.net >= 0 ? "text-emerald-500" : "text-rose-500"
                   }`}
                 >
-                  {summary.net >= 0 ? "+" : "−"}{formatPHP(Math.abs(summary.net))}
+                  {summary.net >= 0 ? "+" : "−"}{formatMoney(Math.abs(summary.net))}
                 </span>
               </div>
             </div>
@@ -654,7 +654,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                     </button>
                   )}
                   <span className="privacy-blur font-mono font-bold text-strong">
-                    {formatPHP(categoryBreakdown.total)}
+                    {formatMoney(categoryBreakdown.total)}
                   </span>
                 </div>
               </div>
@@ -750,7 +750,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                               tx.amount > 0 ? "text-emerald-500" : "text-strong"
                             }`}
                           >
-                            {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}{formatPHP(Math.abs(tx.amount))}
+                            {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}{formatMoney(Math.abs(tx.amount))}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">
@@ -780,7 +780,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                 <div className="pt-2 pb-1 flex justify-center">
                   <button
                     type="button"
-                    onClick={() => setDisplayLimit(prev => prev + PAGE_SIZE)}
+                    onClick={() => setPagination({ key: paginationFilterKey, limit: displayLimit + PAGE_SIZE })}
                     className="px-5 py-2.5 bg-surface-high hover:bg-inverse/[0.08] text-primary border border-inverse/[0.08] rounded-xl text-xs font-semibold transition shadow-sm"
                   >
                     Load More ({filteredTransactions.length - displayLimit} remaining)

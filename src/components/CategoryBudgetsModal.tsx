@@ -8,7 +8,7 @@ import {
   evaluateCategoryBudgets,
   EXTRA_BUDGET_CATEGORIES,
 } from "../utils/categoryBudgets";
-import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -124,7 +124,7 @@ export const CategoryBudgetsModal: React.FC<CategoryBudgetsModalProps> = ({
             {category}
           </label>
           <span className="privacy-blur font-mono text-[11px] text-muted">
-            {formatPHP(spent)} spent
+            {formatMoney(spent)} spent
           </span>
         </div>
 
@@ -188,10 +188,10 @@ export const CategoryBudgetsModal: React.FC<CategoryBudgetsModalProps> = ({
                 }`}
               >
                 {preview.status === "over"
-                  ? `Over by ${formatPHP(preview.overBy)}`
+                  ? `Over by ${formatMoney(preview.overBy)}`
                   : preview.status === "warning"
-                    ? `Near limit · ${formatPHP(preview.remaining)} left`
-                    : `${formatPHP(preview.remaining)} left`}
+                    ? `Near limit · ${formatMoney(preview.remaining)} left`
+                    : `${formatMoney(preview.remaining)} left`}
               </span>
               <span className="font-mono text-muted">{preview.percent}%</span>
             </div>
@@ -252,11 +252,11 @@ export const CategoryBudgetsModal: React.FC<CategoryBudgetsModalProps> = ({
             >
               Allocated{" "}
               <strong className="privacy-blur font-mono text-primary">
-                {formatPHP(totalDraftCents / 100)}
+                {formatMoney(totalDraftCents / 100)}
               </strong>{" "}
               of your{" "}
               <strong className="privacy-blur font-mono text-primary">
-                {formatPHP(overallLimit)}
+                {formatMoney(overallLimit)}
               </strong>{" "}
               {month} budget limit.
             </div>
@@ -294,7 +294,7 @@ export const CategoryBudgetsModal: React.FC<CategoryBudgetsModalProps> = ({
           <div className="text-xs text-muted">
             Total caps:{" "}
             <span className="privacy-blur font-mono font-semibold text-strong">
-              {formatPHP(totalDraftCents / 100)}
+              {formatMoney(totalDraftCents / 100)}
             </span>
           </div>
           <div className="flex items-center gap-2">

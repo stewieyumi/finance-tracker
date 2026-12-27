@@ -4,7 +4,7 @@ import { useBudgetDate } from '../hooks/useBudgetDate';
 import type { FinanceTransitionCommitter, UnifiedFinanceData } from '../types/finance';
 import { BUDGET_CATEGORIES, isMonthlyBudget, budgetMonthRange, effectiveBudget, readDailyBudget } from '../utils/budgeting';
 import { classifyCategoryBudget } from '../utils/categoryBudgets';
-import { formatPHP } from '../utils/currency';
+import { formatMoney } from '../utils/currency';
 import { entryDialogStyles } from './ui/dialogStyles';
 
 interface Props { data: UnifiedFinanceData; month: string; commitTransition?: FinanceTransitionCommitter; onSetup?: () => void; onEditCategoryLimits?: () => void; setupButtonId?: string; }
@@ -52,25 +52,25 @@ export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, onE
     {budget && daily && <div className="space-y-3">
       <p className="text-xs text-muted">Period: {budget.cashPlan?.startDate ?? budgetMonthRange(month).startDate} – {budget.cashPlan?.endDate ?? budgetMonthRange(month).endDate}</p>
       <div className="rounded-xl border border-subtle bg-surface-low p-3">
-        <div className="flex flex-wrap justify-between gap-2 text-xs"><span>Recorded spending</span><span className="privacy-blur font-mono">{formatPHP(daily.spending.spent)} / {formatPHP(budget.limit)}</span></div>
+        <div className="flex flex-wrap justify-between gap-2 text-xs"><span>Recorded spending</span><span className="privacy-blur font-mono">{formatMoney(daily.spending.spent)} / {formatMoney(budget.limit)}</span></div>
         <progress aria-label={`${month} budget used`} max={100} value={budget.limit > 0 ? Math.min(100, daily.spending.spent / budget.limit * 100) : daily.spending.spent > 0 ? 100 : 0} className={`privacy-blur mt-2 h-1.5 w-full accent-current ${remaining < 0 ? 'text-negative' : 'text-positive'}`} />
-        <p className={`privacy-blur mt-1 text-xs font-semibold ${remaining < 0 ? 'text-negative' : 'text-positive'}`}>{remaining < 0 ? `${formatPHP(-remaining)} over budget` : `${formatPHP(remaining)} remains in this plan`}</p>
+        <p className={`privacy-blur mt-1 text-xs font-semibold ${remaining < 0 ? 'text-negative' : 'text-positive'}`}>{remaining < 0 ? `${formatMoney(-remaining)} over budget` : `${formatMoney(remaining)} remains in this plan`}</p>
       </div>
-      <div className="rounded-2xl bg-fill p-4"><p className="text-xs text-muted">Left today</p><p className="privacy-blur mt-1 break-words font-mono text-3xl font-bold text-positive">{daily.ended || daily.future ? 'Period not active' : formatPHP(daily.remainingToday)}</p><p className="mt-2 text-xs text-muted">Your guide for everyday spending after reserved payments and savings.</p></div>
+      <div className="rounded-2xl bg-fill p-4"><p className="text-xs text-muted">Left today</p><p className="privacy-blur mt-1 break-words font-mono text-3xl font-bold text-positive">{daily.ended || daily.future ? 'Period not active' : formatMoney(daily.remainingToday)}</p><p className="mt-2 text-xs text-muted">Your guide for everyday spending after reserved payments and savings.</p></div>
       <div className="grid min-w-0 grid-cols-2 gap-2">
-        {[['Today’s allowance', daily.ended || daily.future ? 'Period not active' : formatPHP(daily.todayCap)], ['Spent today', formatPHP(daily.todaySpent)]].map(([label, value]) => <div key={label} className="min-w-0 rounded-xl bg-fill p-3"><p className="text-[11px] text-muted">{label}</p><p className="privacy-blur mt-1 break-words font-mono text-sm font-semibold text-primary">{value}</p></div>)}
+        {[['Today’s allowance', daily.ended || daily.future ? 'Period not active' : formatMoney(daily.todayCap)], ['Spent today', formatMoney(daily.todaySpent)]].map(([label, value]) => <div key={label} className="min-w-0 rounded-xl bg-fill p-3"><p className="text-[11px] text-muted">{label}</p><p className="privacy-blur mt-1 break-words font-mono text-sm font-semibold text-primary">{value}</p></div>)}
       </div>
-      <details><summary className="min-h-11 cursor-pointer content-center text-xs font-medium text-primary">Weekly and period details</summary><dl className="space-y-2 text-xs">{[['Average per remaining day', formatPHP(daily.averageRemaining)], ['Next 7 days, including today', formatPHP(daily.nextSevenDays)], ['Days left in this period', String(daily.daysLeft)]].map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-2"><dt className="text-muted">{label}</dt><dd className="privacy-blur font-mono text-primary">{value}</dd></div>)}</dl></details>
+      <details><summary className="min-h-11 cursor-pointer content-center text-xs font-medium text-primary">Weekly and period details</summary><dl className="space-y-2 text-xs">{[['Average per remaining day', formatMoney(daily.averageRemaining)], ['Next 7 days, including today', formatMoney(daily.nextSevenDays)], ['Days left in this period', String(daily.daysLeft)]].map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-2"><dt className="text-muted">{label}</dt><dd className="privacy-blur font-mono text-primary">{value}</dd></div>)}</dl></details>
       {!daily.ended && !daily.future && daily.todaySpent > daily.todayCap && <p role="status" className="text-xs text-warning">Today’s cap is exceeded. Later allowances absorb the excess; recorded expenses stay intact.</p>}
       {budget.cashPlan && !daily.ended && !daily.future && daily.averageRemaining < budget.cashPlan.dailyEssentials && <p role="status" className="text-xs text-warning">The remaining daily average is below your estimated essentials. Review flexible spending, savings or the period before reducing essential needs.</p>}
       <p className="text-[11px] leading-relaxed text-muted">Daily allowance includes unused earlier days. Commitments are reserved separately. The average shows another way to spread remaining money over {daily.daysLeft} days. Expected inflows are excluded until received.</p>
       {daily.funding.needsReview ? <p role="status" className="text-xs text-warning">A selected wallet is unavailable or needs review. Check Wallets before relying on this guide.</p> : daily.funding.available < Math.max(0, remaining) && <p role="status" className="text-xs text-warning">Available wallet cash is below the remaining plan. Daily guidance is limited to that cash; review the wallets or your plan.</p>}
-      {budget.cashPlan && <p className="privacy-blur text-xs text-muted">Planned savings: {formatPHP(budget.cashPlan.savingsTarget)} · Commitment reserve left: {formatPHP(daily.reserveLeft)}</p>}
+      {budget.cashPlan && <p className="privacy-blur text-xs text-muted">Planned savings: {formatMoney(budget.cashPlan.savingsTarget)} · Commitment reserve left: {formatMoney(daily.reserveLeft)}</p>}
       {daily.spending.excluded > 0 && <p role="status" className="text-xs text-warning">{daily.spending.excluded} older or invalid records need review and are excluded. Spending may be incomplete.</p>}
-      {daily.reviews.map(([category, amount]) => <p key={category} className="text-xs text-warning">Review optional spending in {category}: <span className="privacy-blur">{formatPHP(daily.spending.byCategory[category] - amount)}</span> above your category limit. Protect essentials before reducing them.</p>)}
+      {daily.reviews.map(([category, amount]) => <p key={category} className="text-xs text-warning">Review optional spending in {category}: <span className="privacy-blur">{formatMoney(daily.spending.byCategory[category] - amount)}</span> above your category limit. Protect essentials before reducing them.</p>)}
       {daily.spending.spent > 0 && <details><summary className="min-h-11 cursor-pointer content-center text-xs font-medium text-primary">Spending areas to review</summary>
         <p className="mb-2 text-[11px] text-muted">Largest categories first. Review optional purchases within them; essentials and required payments come first.</p>
-        <ul className="space-y-2 text-xs">{Object.entries(daily.spending.byCategory).filter(([, amount]) => amount > 0).sort(([, a], [, b]) => b - a).map(([category, amount]) => <li key={category} className="flex flex-wrap justify-between gap-1"><span className="text-muted">{category}</span><span className="privacy-blur font-mono text-primary">{formatPHP(amount)}</span></li>)}</ul>
+        <ul className="space-y-2 text-xs">{Object.entries(daily.spending.byCategory).filter(([, amount]) => amount > 0).sort(([, a], [, b]) => b - a).map(([category, amount]) => <li key={category} className="flex flex-wrap justify-between gap-1"><span className="text-muted">{category}</span><span className="privacy-blur font-mono text-primary">{formatMoney(amount)}</span></li>)}</ul>
       </details>}
       {(Object.keys(budget.categoryLimits ?? {}).length > 0 || daily.spending.spent > 0) && (
         <details open={Object.keys(budget.categoryLimits ?? {}).length > 0} className="rounded-xl border border-subtle bg-surface-low px-3 py-1">
@@ -104,7 +104,7 @@ export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, onE
                       )}
                     </span>
                     <span className={`privacy-blur font-mono ${status?.status === 'over' ? 'text-negative font-semibold' : status?.status === 'warning' ? 'text-warning font-semibold' : 'text-primary'}`}>
-                      {formatPHP(spent)}{amount !== undefined ? ` / ${formatPHP(amount)}` : ' · no individual cap'}
+                      {formatMoney(spent)}{amount !== undefined ? ` / ${formatMoney(amount)}` : ' · no individual cap'}
                     </span>
                   </div>
                   {status && (
@@ -117,8 +117,8 @@ export function MonthlyBudgetPanel({ data, month, commitTransition, onSetup, onE
                       </div>
                       <p className={`privacy-blur text-[10px] ${status.status === 'over' ? 'text-negative' : status.status === 'warning' ? 'text-warning' : 'text-muted'}`}>
                         {status.status === 'over'
-                          ? `${formatPHP(status.overBy)} over limit`
-                          : `${formatPHP(status.remaining)} left (${status.percent}%)`}
+                          ? `${formatMoney(status.overBy)} over limit`
+                          : `${formatMoney(status.remaining)} left (${status.percent}%)`}
                       </p>
                     </div>
                   )}

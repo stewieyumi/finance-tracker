@@ -1,5 +1,10 @@
 import React, { useEffect, useRef } from "react";
 
+// Reference-counted body scroll lock so nested/overlapping modals never leave
+// document.body.style.overflow stuck at "hidden" when they unmount together.
+let activeScrollLockCount = 0;
+let unlockedBodyOverflow = "";
+
 export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -71,15 +76,21 @@ export const Modal: React.FC<ModalProps> = ({
     }
   };
 
-  // Body scroll lock with exact previous overflow restoration
+  // Reference-counted body scroll lock with exact original overflow restoration
   useEffect(() => {
     if (!isOpen) return;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (activeScrollLockCount === 0) {
+      unlockedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    activeScrollLockCount += 1;
 
     return () => {
-      document.body.style.overflow = previousOverflow;
+      activeScrollLockCount = Math.max(0, activeScrollLockCount - 1);
+      if (activeScrollLockCount === 0) {
+        document.body.style.overflow = unlockedBodyOverflow;
+      }
     };
   }, [isOpen]);
 
@@ -110,7 +121,7 @@ export const Modal: React.FC<ModalProps> = ({
   const variantClasses =
     variant === "sheet"
       ? "flex flex-col justify-end sm:justify-center p-0 sm:p-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] sm:pt-4 overflow-y-auto"
-      : "flex items-center justify-center p-4 sm:p-6 pt-[calc(env(safe-area-inset-top)+1rem)] sm:pt-6 overflow-y-auto";
+      : "flex items-center justify-center [align-items:safe_center] p-4 sm:p-6 pt-[calc(env(safe-area-inset-top)+1rem)] sm:pt-6 overflow-y-auto";
 
   return (
     <div

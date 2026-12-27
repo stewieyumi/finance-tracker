@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ShieldCheck, FileText, X } from "lucide-react";
 import { Modal } from "./ui/Modal";
 
@@ -15,11 +15,12 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({
   initialTab = "privacy",
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<LegalDocTab>(initialTab);
-
-  useEffect(() => {
-    if (isOpen) setActiveTab(initialTab);
-  }, [isOpen, initialTab]);
+  const [tabOverride, setTabOverride] = useState<{ open: boolean; initial: LegalDocTab; tab: LegalDocTab } | null>(null);
+  const activeTab: LegalDocTab =
+    tabOverride && tabOverride.open === isOpen && tabOverride.initial === initialTab
+      ? tabOverride.tab
+      : initialTab;
+  const setActiveTab = (tab: LegalDocTab) => setTabOverride({ open: isOpen, initial: initialTab, tab });
 
   if (!isOpen) return null;
 

@@ -1,6 +1,6 @@
 import type { BillSettlement, UnifiedFinanceData } from "../types/finance";
 import { MONTH_LIST } from "../constants/config";
-import { formatPHP } from "./currency";
+import { formatMoney } from "./currency";
 import { formatTransactionDateTime } from "./transactionDates";
 
 export interface ReconciledDebtLoan {
@@ -198,7 +198,7 @@ export function reconcileDebt(
             if (state.approximate) {
               const dateNote = row.priorConfirmation ? "exact date unknown" : timestamp(row.paidAt) === null ? "payment date needs review" : `recorded date: ${formatTransactionDateTime(row.paidAt)}`;
               const statusNote = !Array.isArray(row.statusHistory) || row.historyComplete !== true ? " · paid/undo history incomplete" : "";
-              estimate(`${state.paid ? "Paid for" : "Payment record for"} ${key} · ${formatPHP(amount / 100)} · ${dateNote} · saved amount${statusNote}${state.paid ? "" : " · not counted as paid in this report"}.`);
+              estimate(`${state.paid ? "Paid for" : "Payment record for"} ${key} · ${formatMoney(amount / 100)} · ${dateNote} · saved amount${statusNote}${state.paid ? "" : " · not counted as paid in this report"}.`);
             }
             if (state.paid) { active++; paidCents += amount; }
           }
@@ -214,7 +214,7 @@ export function reconcileDebt(
           if (time === null) issue("A legacy payment date needs review.");
           settled = time !== null && time < cutoff;
           const dateNote = dated === undefined ? "exact date unknown" : time === null ? "payment date needs review" : `recorded date: ${formatTransactionDateTime(dated)}`;
-          estimate(`${settled ? "Paid for" : "Paid mark for"} ${key} · ${expected === null ? "amount needs review" : formatPHP(expected / 100)} · ${dateNote} · saved installment amount${settled ? "" : " · not counted as paid in this report"}.`);
+          estimate(`${settled ? "Paid for" : "Paid mark for"} ${key} · ${expected === null ? "amount needs review" : formatMoney(expected / 100)} · ${dateNote} · saved installment amount${settled ? "" : " · not counted as paid in this report"}.`);
           if (settled && expected !== null) paidCents += expected;
           if (expected === null) issue("A legacy payment amount needs review.");
         }

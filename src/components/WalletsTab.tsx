@@ -3,7 +3,7 @@ import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
 import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2 } from 'lucide-react';
 import { UnifiedFinanceData, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
-import { formatPHP, getCurrencySymbol } from '../utils/currency';
+import { formatMoney, getCurrencySymbol } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 import { enabledSavingsWalletIds, readWalletSavings, walletSavingsTotals } from "../utils/walletSavings";
 import { WalletGrid } from './WalletGrid';
@@ -210,8 +210,8 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
             <ArrowRightLeft size={16} aria-hidden="true" /> Transfer
           </button>}
         </div>
-        <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatPHP(totalWalletBalance)}</p>
-        <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Savings</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatPHP(savingsTotals.savings)}</dd></div><div><dt className="text-muted">Available to spend</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatPHP(savingsTotals.available)}</dd></div></dl>
+        <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatMoney(totalWalletBalance)}</p>
+        <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Savings</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatMoney(savingsTotals.savings)}</dd></div><div><dt className="text-muted">Available to spend</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatMoney(savingsTotals.available)}</dd></div></dl>
         <p className="mt-2 text-xs text-muted">Savings stay within your wallet balances. Setting money aside does not move it.</p>
         {savingsTotals.needsReview && <p role="status" className="mt-2 text-xs text-warning">Review wallet savings and balances before using the spending guidance.</p>}
         {onTransfer && customWallets.length < 2 && <p className="mt-2 text-xs text-muted">Add another wallet to enable transfers.</p>}
@@ -249,14 +249,14 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
       {reconciled.unlistedWallets.some(w => w.balance !== 0) && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-warning">
           <div className="flex items-center gap-2 font-semibold">
-            <Info size={14} /> Unlisted Accounts with Balances ({formatPHP(reconciled.unlistedTotal)})
+            <Info size={14} /> Unlisted Accounts with Balances ({formatMoney(reconciled.unlistedTotal)})
           </div>
           <p className="mt-1 text-muted">The following accounts hold funds but are not in your active account list:</p>
           <div className="mt-2 divide-y divide-subtle">
             {reconciled.unlistedWallets.filter(w => w.balance !== 0).map(w => (
               <div key={w.id} className="flex items-center justify-between py-1.5 text-xs">
                 <span>{w.label}</span>
-                <span className="font-mono font-medium">{formatPHP(w.balance)}</span>
+                <span className="font-mono font-medium">{formatMoney(w.balance)}</span>
               </div>
             ))}
           </div>
@@ -265,13 +265,13 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
       {reconciled.archivedWallets.some(w => w.balance !== 0) && (
         <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4 text-xs text-info">
           <div className="flex items-center gap-2 font-semibold">
-            <Info size={14} /> Archived Accounts with Balances ({formatPHP(reconciled.archivedTotal)})
+            <Info size={14} /> Archived Accounts with Balances ({formatMoney(reconciled.archivedTotal)})
           </div>
           <div className="mt-2 divide-y divide-subtle">
             {reconciled.archivedWallets.filter(w => w.balance !== 0).map(w => (
               <div key={w.id} className="flex items-center justify-between py-1.5 text-xs">
                 <span>{w.label}</span>
-                <span className="font-mono font-medium">{formatPHP(w.balance)}</span>
+                <span className="font-mono font-medium">{formatMoney(w.balance)}</span>
               </div>
             ))}
           </div>
@@ -301,7 +301,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
           <div className="mb-4 overflow-hidden rounded-xl bg-surface-low divide-y divide-subtle">
             {customWallets.map(w => (
               <div key={w.id} className="flex min-h-12 items-center justify-between px-3 py-2">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5"><div className={`h-2.5 w-2.5 shrink-0 rounded-full bg-current ${w.color || 'text-emerald-400'} shadow-[0_0_8px_currentColor]`} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><span className="privacy-blur block break-words text-xs font-semibold text-primary">{w.label}</span>{savingsEnabledIds.includes(w.id) && <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500"><PiggyBank size={10} aria-hidden="true" /> Savings</span>}</div><span className="privacy-blur mt-1 block break-all font-mono text-xs text-muted">{parseWalletBalance(globalData.wallets[w.id]).isValid ? formatPHP(getSafeWalletBalance(globalData.wallets[w.id])) : "Balance needs review"}</span></div></div>
+                <div className="flex min-w-0 flex-1 items-center gap-2.5"><div className={`h-2.5 w-2.5 shrink-0 rounded-full bg-current ${w.color || 'text-emerald-400'} shadow-[0_0_8px_currentColor]`} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><span className="privacy-blur block break-words text-xs font-semibold text-primary">{w.label}</span>{savingsEnabledIds.includes(w.id) && <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500"><PiggyBank size={10} aria-hidden="true" /> Savings</span>}</div><span className="privacy-blur mt-1 block break-all font-mono text-xs text-muted">{parseWalletBalance(globalData.wallets[w.id]).isValid ? formatMoney(getSafeWalletBalance(globalData.wallets[w.id])) : "Balance needs review"}</span></div></div>
                 <div className="flex items-center gap-1">
                   <button id={`${formId}-edit-${w.id}`} type="button" onClick={() => openEdit(w.id, w.label, w.color || COLORS[2])} aria-label={`Edit ${w.label} account`} className="grid min-h-11 min-w-11 place-items-center text-faint hover:text-amber-400 p-1.5 transition rounded-lg hover:bg-amber-500/10"><Edit2 size={14} /></button>
                   <button onClick={() => handleArchive(w.id, w.label)} aria-label={`Archive ${w.label} account`} className="grid min-h-11 min-w-11 place-items-center text-faint hover:text-rose-400 p-1.5 transition rounded-lg hover:bg-rose-500/10"><Archive size={14} /></button>

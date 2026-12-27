@@ -5,7 +5,7 @@ import type { PaymentHistoryAction } from "../utils/paymentHistory";
 import { useFinanceCalculations } from "../hooks/useFinanceCalculations";
 import { resolveBillWallet, useBillActions } from "../hooks/useBillActions";
 import { getSafeWalletBalance } from "../utils/financeHelpers";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -49,16 +49,16 @@ export function PayBillsAheadModal({ data, month, commitBillTransition, showToas
           </div>
           {eligible.length ? <ul aria-label={`${month} commitments to pay ahead`} className="divide-y divide-subtle rounded-2xl border border-subtle">
             {eligible.map(bill => <li key={bill.id} className="flex min-w-0 items-center justify-between gap-3 p-3">
-              <div className="min-w-0"><p className="privacy-blur break-words text-sm font-semibold text-primary">{bill.name}</p><p className="mt-1 text-xs text-muted">{month} · Day {bill.dueDay}</p><p className="privacy-blur mt-1 font-mono text-sm text-primary">{formatPHP(bill.amount)}</p></div>
+              <div className="min-w-0"><p className="privacy-blur break-words text-sm font-semibold text-primary">{bill.name}</p><p className="mt-1 text-xs text-muted">{month} · Day {bill.dueDay}</p><p className="privacy-blur mt-1 font-mono text-sm text-primary">{formatMoney(bill.amount)}</p></div>
               {bill.paid ? <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-positive"><Check size={14} aria-hidden="true" />Paid</span> : <button type="button" aria-label={`Pay ${bill.name} for ${month}`} onClick={() => { setNotice(null); setReview(bill); }} className="min-h-11 shrink-0 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">Record payment</button>}
             </li>)}
           </ul> : <p className="rounded-xl bg-fill p-4 text-sm text-muted">No eligible commitments in this range.</p>}
           {blocked.length > 0 && <div className="rounded-xl bg-fill p-3 text-xs text-muted"><p className="font-semibold text-primary">Earlier payments still pending</p><ul className="mt-2 space-y-1">{blocked.map(bill => <li key={bill.id} className="privacy-blur break-words">{bill.name} · {bill.targetMonthForDue}</li>)}</ul><p className="mt-2">Settle or review those earlier months first before paying the next installment here.</p></div>}
         </> : <section aria-label="Review early payment" className="space-y-3 rounded-2xl border border-subtle p-4">
           <h3 ref={reviewHeading} tabIndex={-1} className="privacy-blur break-words text-lg font-semibold text-primary">{review.name}</h3>
-          <p className="privacy-blur break-words font-mono text-3xl font-bold text-primary">{formatPHP(review.amount)}</p>
+          <p className="privacy-blur break-words font-mono text-3xl font-bold text-primary">{formatMoney(review.amount)}</p>
           <p className="text-sm text-muted">Settles {month} · Day {review.dueDay}. Payment date: today.</p>
-          {walletId ? <p className="privacy-blur break-words text-sm text-primary">Deduct from {walletLabel}<span className="mt-1 block text-xs text-muted">Current balance: {formatPHP(getSafeWalletBalance(data.wallets?.[walletId]))}</span></p> : <p role="alert" className="text-sm text-negative">{wallet && !wallet.ok ? wallet.message : "Choose an active wallet for this commitment first."}</p>}
+          {walletId ? <p className="privacy-blur break-words text-sm text-primary">Deduct from {walletLabel}<span className="mt-1 block text-xs text-muted">Current balance: {formatMoney(getSafeWalletBalance(data.wallets?.[walletId]))}</span></p> : <p role="alert" className="text-sm text-negative">{wallet && !wallet.ok ? wallet.message : "Choose an active wallet for this commitment first."}</p>}
           <p className="text-xs text-muted">Record only a payment you have already made. It reduces this wallet now and counts in spending on today’s date.</p>
           <div className="flex flex-wrap gap-2"><button type="button" onClick={() => setReview(null)} className="min-h-11 rounded-xl bg-fill px-4 text-sm font-semibold text-primary">Back</button><button type="button" disabled={!walletId} onClick={() => { toggleBillStatus(review, false, true); setReview(null); }} className={`${entryDialogStyles.primary} flex-1`}>Confirm payment</button></div>
         </section>}

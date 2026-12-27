@@ -1,5 +1,5 @@
 import { Bill, BillViewModel, Receivable, ReceivableViewModel, Shoot } from "../types/finance";
-import { formatPHP } from "./currency";
+import { formatMoney } from "./currency";
 import { parseMonthKey, normalizePaydayDays, isValidDateKey } from "./dateHelpers";
 
 /**
@@ -82,7 +82,7 @@ export function buildBillIcsEvent(
   const dtStart = formatIcsDate(startDate);
   const dtEnd = formatIcsDate(endDate);
 
-  const amountStr = formatPHP(bill.amount);
+  const amountStr = formatMoney(bill.amount);
 
   const isPaid = "paid" in bill ? bill.paid : false;
 
@@ -454,7 +454,7 @@ export function buildReceivableIcsEvents(
     const endDate = getNextDay(startDate);
     const dtStart = formatIcsDate(startDate);
     const dtEnd = formatIcsDate(endDate);
-    const amountLabel = isUnspecified ? "TBD" : formatPHP(payoutAmount);
+    const amountLabel = isUnspecified ? "TBD" : formatMoney(payoutAmount);
     const titleLabel = suffix ? `${receivable.name} (${suffix})` : receivable.name;
     const summaryText = `Inflow Expected: ${titleLabel} (${amountLabel})`;
     const descriptionLines = [

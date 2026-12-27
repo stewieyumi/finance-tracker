@@ -6,7 +6,7 @@ import { applyBudgetDistribution } from '../utils/budgetDistribution';
 import { budgetCash } from '../utils/budgeting';
 import { buildDistributionPresets, type DistributionPresetId } from '../utils/distributionPresets';
 import { expenseCents } from '../utils/expenseChanges';
-import { formatPHP, getCurrencySymbol } from '../utils/currency';
+import { formatMoney, getCurrencySymbol } from '../utils/currency';
 import { generateId } from '../utils/idHelpers';
 import { entryDialogStyles } from './ui/dialogStyles';
 
@@ -121,7 +121,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
         ...(receiptContext ? { receipt: receiptContext } : {}),
       }, data.wallets));
       if (!outcome.ok) { setError(outcome.error || 'Distribution failed.'); return; }
-      setDone(true); onSaved(mode === 'received' ? `Income recorded and allocated. Unassigned: ${formatPHP(0)}.` : `Cash allocated. Unassigned: ${formatPHP(0)}.`);
+      setDone(true); onSaved(mode === 'received' ? `Income recorded and allocated. Unassigned: ${formatMoney(0)}.` : `Cash allocated. Unassigned: ${formatMoney(0)}.`);
     } finally { busy.current = false; }
   };
 
@@ -154,8 +154,8 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                       ? 'Covered ✓'
                       : plan.total > 0
                         ? topUpFromBalances && plan.alreadyCovered > 0
-                          ? `+${formatPHP(plan.total)} needed`
-                          : formatPHP(plan.total)
+                          ? `+${formatMoney(plan.total)} needed`
+                          : formatMoney(plan.total)
                         : 'None yet'}
                   </span>
                 )}
@@ -189,7 +189,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                   All wallets already have enough balance for this preset.
                 </p>
                 <p className="privacy-blur text-[11px] text-muted">
-                  Target {formatPHP(activePresetPlan.fullTotal)} · Covered by current available balances. Uncheck “Only top up what’s needed” to allocate the full amount anyway.
+                  Target {formatMoney(activePresetPlan.fullTotal)} · Covered by current available balances. Uncheck “Only top up what’s needed” to allocate the full amount anyway.
                 </p>
               </div>
             ) : (
@@ -202,16 +202,16 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                         ? 'Budget & essentials'
                         : 'Commitments + Budget'}
                   </span>
-                  <span className="privacy-blur font-mono font-semibold text-strong">{formatPHP(activePresetPlan.total)}</span>
+                  <span className="privacy-blur font-mono font-semibold text-strong">{formatMoney(activePresetPlan.total)}</span>
                 </div>
                 {topUpFromBalances && activePresetPlan.alreadyCovered > 0 && (
                   <p className="privacy-blur text-[11px] text-positive">
-                    Target {formatPHP(activePresetPlan.fullTotal)} · Already in wallets {formatPHP(activePresetPlan.alreadyCovered)} · Adding {formatPHP(activePresetPlan.total)}
+                    Target {formatMoney(activePresetPlan.fullTotal)} · Already in wallets {formatMoney(activePresetPlan.alreadyCovered)} · Adding {formatMoney(activePresetPlan.total)}
                   </p>
                 )}
                 {activePresetPlan.id === 'all' && (
                   <p className="privacy-blur text-[11px] text-muted">
-                    Commitments {formatPHP(activePresetPlan.commitmentsTotal)} · Budget / Essentials {formatPHP(activePresetPlan.essentialsTotal)}
+                    Commitments {formatMoney(activePresetPlan.commitmentsTotal)} · Budget / Essentials {formatMoney(activePresetPlan.essentialsTotal)}
                   </p>
                 )}
                 {activePresetPlan.items.length > 0 && (
@@ -247,11 +247,11 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                                 <span className="min-w-0 truncate text-primary">
                                   {walletLabel(gap.walletId)}{' '}
                                   <span className="privacy-blur text-muted">
-                                    (has {formatPHP(gap.available)} / needs {formatPHP(gap.target)})
+                                    (has {formatMoney(gap.available)} / needs {formatMoney(gap.target)})
                                   </span>
                                 </span>
                                 <span className={`privacy-blur shrink-0 font-mono font-semibold ${gap.needed > 0 ? 'text-strong' : 'text-positive'}`}>
-                                  {gap.needed > 0 ? `+${formatPHP(gap.needed)}` : 'Covered ✓'}
+                                  {gap.needed > 0 ? `+${formatMoney(gap.needed)}` : 'Covered ✓'}
                                 </span>
                               </li>
                             ))}
@@ -261,7 +261,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
                           {activePresetPlan.items.map((item, idx) => (
                             <li key={`${item.group}-${item.label}-${idx}`} className="flex items-center justify-between gap-2">
                               <span className="min-w-0 truncate text-primary">{item.label} <span className="text-muted">→ {walletLabel(item.walletId)}</span></span>
-                              <span className="privacy-blur shrink-0 font-mono text-strong">{formatPHP(item.amount)}</span>
+                              <span className="privacy-blur shrink-0 font-mono text-strong">{formatMoney(item.amount)}</span>
                             </li>
                           ))}
                         </ul>
@@ -293,7 +293,7 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
         <div><label htmlFor={`${formId}-source`} className="mb-1 block text-xs text-muted">{mode === 'received' ? 'Receive into' : 'From wallet'}</label>
           <select id={`${formId}-source`} disabled={Boolean(receiptContext)} required className={inputClass} value={source} onChange={event => setSource(event.target.value)}>
             <option value="">Choose a wallet</option>{cash.wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.label}</option>)}
-          </select><p className="privacy-blur mt-1 break-words text-xs text-muted">Current balance: {formatPHP(sourceBalance)}</p>
+          </select><p className="privacy-blur mt-1 break-words text-xs text-muted">Current balance: {formatMoney(sourceBalance)}</p>
         </div>
         <div><label htmlFor={`${formId}-amount`} className="mb-1 block text-xs text-muted">{mode === 'received' ? `Amount received (${getCurrencySymbol()})` : `Amount to allocate (${getCurrencySymbol()})`}</label>
           <input id={`${formId}-amount`} required type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} className={inputClass} />
@@ -301,12 +301,12 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
       </div>
       {sourceShortfall > 0 && (
         <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-warning">
-          Selected wallet is short by <span className="privacy-blur font-mono font-semibold">{formatPHP(sourceShortfall)}</span>. Choose another From wallet, switch to New income received, or adjust the amounts below.
+          Selected wallet is short by <span className="privacy-blur font-mono font-semibold">{formatMoney(sourceShortfall)}</span>. Choose another From wallet, switch to New income received, or adjust the amounts below.
         </p>
       )}
       {sourceTargetGap > 0 && (
         <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-warning">
-          After these transfers, {walletLabel(source)} will be short of its own planned target by <span className="privacy-blur font-mono font-semibold">{formatPHP(sourceTargetGap)}</span>.
+          After these transfers, {walletLabel(source)} will be short of its own planned target by <span className="privacy-blur font-mono font-semibold">{formatMoney(sourceTargetGap)}</span>.
         </p>
       )}
       {mode === 'received' && (data.settings?.perPayoutSalary ?? 0) > 0 && <button type="button" onClick={() => {
@@ -332,12 +332,12 @@ export function CashDistributionPanel({ data, selectedMonth, activeBills = [], c
       </div>}
     </fieldset>
     <div role="status" aria-live="polite" className="rounded-xl border border-subtle bg-surface-low p-3 text-xs">
-      <div className="flex flex-wrap justify-between gap-2"><span>Total allocated</span><span className="privacy-blur font-mono">{Number.isFinite(allocatedCents) ? formatPHP(allocatedCents / 100) : 'Review amounts'}</span></div>
-      <div className={`mt-2 flex flex-wrap justify-between gap-2 font-semibold ${unassigned === 0 && amountCents ? 'text-positive' : 'text-warning'}`}><span>{unassigned < 0 ? 'Overallocated' : 'Unassigned'}</span><span className="privacy-blur font-mono">{Number.isFinite(unassigned) ? formatPHP(Math.abs(unassigned)) : 'Review amounts'}</span></div>
-      {unassigned !== 0 && <p className="mt-2 text-muted">Assign the remainder or reduce allocations until Unassigned is {formatPHP(0)}.</p>}
+      <div className="flex flex-wrap justify-between gap-2"><span>Total allocated</span><span className="privacy-blur font-mono">{Number.isFinite(allocatedCents) ? formatMoney(allocatedCents / 100) : 'Review amounts'}</span></div>
+      <div className={`mt-2 flex flex-wrap justify-between gap-2 font-semibold ${unassigned === 0 && amountCents ? 'text-positive' : 'text-warning'}`}><span>{unassigned < 0 ? 'Overallocated' : 'Unassigned'}</span><span className="privacy-blur font-mono">{Number.isFinite(unassigned) ? formatMoney(Math.abs(unassigned)) : 'Review amounts'}</span></div>
+      {unassigned !== 0 && <p className="mt-2 text-muted">Assign the remainder or reduce allocations until Unassigned is {formatMoney(0)}.</p>}
     </div>
     {error && <p role="alert" className="text-xs text-negative">{error}</p>}
-    {done ? <div className="space-y-2"><p role="status" className="text-sm font-semibold text-positive">Distribution recorded. Unassigned: {formatPHP(0)}.</p><button type="button" onClick={() => {
+    {done ? <div className="space-y-2"><p role="status" className="text-sm font-semibold text-positive">Distribution recorded. Unassigned: {formatMoney(0)}.</p><button type="button" onClick={() => {
       executionId.current = generateId('budget-distribution'); setDone(false); setPreset('custom'); setShowBreakdown(false); setReceiptContext(undefined); setAmount(''); setAllocations({}); setName(''); setError('');
     }} className={entryDialogStyles.primary}>New allocation</button></div> : <button data-guide-target="payday-save" type="submit" disabled={!canDistribute} className={`${entryDialogStyles.primary} w-full`}>{mode === 'received' ? 'Record income & distribute' : 'Distribute existing cash'}</button>}
     <p className="text-[11px] leading-relaxed text-muted">Records tracking entries here; use your bank or wallet app for actual money transfers. Income is only added in the “New income received” flow.</p>

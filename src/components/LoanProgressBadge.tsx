@@ -1,5 +1,5 @@
 import React from "react";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 
 interface LoanProgressBadgeProps {
   startMonth?: string;
@@ -95,7 +95,7 @@ export const LoanProgressBadge: React.FC<LoanProgressBadgeProps> = ({
           )}
         </span>
         <span className="font-mono text-secondary">
-          {remainingBalance === null ? "Review needed" : `${formatPHP(remainingBalance)} remaining`}
+          {remainingBalance === null ? "Review needed" : `${formatMoney(remainingBalance)} remaining`}
         </span>
       </div>
 

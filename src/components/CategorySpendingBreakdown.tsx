@@ -1,5 +1,5 @@
 import React from "react";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { classifyCategoryBudget } from "../utils/categoryBudgets";
 
 export interface CategorySpendingItem {
@@ -137,11 +137,11 @@ export const CategorySpendingBreakdown: React.FC<CategorySpendingBreakdownProps>
                           : "text-strong"
                     }`}
                   >
-                    {formatPHP(item.amount)}
+                    {formatMoney(item.amount)}
                   </span>
                   {budgetStatus ? (
                     <span className="privacy-blur text-[10px] text-muted">
-                      / {formatPHP(budgetStatus.limit)}
+                      / {formatMoney(budgetStatus.limit)}
                     </span>
                   ) : (
                     <span className="w-10 text-right text-[10px] text-muted">
@@ -166,8 +166,8 @@ export const CategorySpendingBreakdown: React.FC<CategorySpendingBreakdownProps>
                   }`}
                 >
                   {budgetStatus.status === "over"
-                    ? `${formatPHP(budgetStatus.overBy)} over monthly limit`
-                    : `${formatPHP(budgetStatus.remaining)} left in monthly limit`}
+                    ? `${formatMoney(budgetStatus.overBy)} over monthly limit`
+                    : `${formatMoney(budgetStatus.remaining)} left in monthly limit`}
                 </p>
               )}
             </div>
