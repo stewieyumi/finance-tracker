@@ -489,3 +489,69 @@ describe("Quick Expense setup reminder banner", () => {
     expect(screen.queryByRole("button", { name: /Update Quick Expense Shortcut/i })).not.toBeInTheDocument();
   });
 });
+
+it("includes Manage Ledger and wallet balance adjustment expenses in month and all-time spending totals", () => {
+  const data = createTestData();
+  data.library.expenses = [
+    {
+      id: "exp-1",
+      merchant: "Coffee Shop",
+      amount: 150,
+      category: "Food & Dining",
+      wallet: "maya",
+      date: "2026-12-10",
+    },
+  ];
+  data.library.manualTransactions = [
+    {
+      id: "mt_adj_exp_1",
+      title: "Balance Adjustment (Spending)",
+      amount: 350,
+      type: "expense",
+      wallet: "maya",
+      category: "Other",
+      date: "2026-12-15",
+      createdAt: 1,
+      postingMode: "wallet",
+    },
+    {
+      id: "mt_inc_1",
+      title: "Quick Add Money",
+      amount: 1000,
+      type: "income",
+      wallet: "maya",
+      category: "Income",
+      date: "2026-12-16",
+      createdAt: 2,
+      postingMode: "wallet",
+    },
+    {
+      id: "mt_tr_1",
+      title: "Move Cash",
+      amount: 500,
+      transferFee: 15,
+      type: "transfer",
+      wallet: "maya",
+      destinationWallet: "cash",
+      date: "2026-12-17",
+      createdAt: 3,
+      postingMode: "wallet",
+    },
+  ];
+
+  render(
+    <ExpensesTab
+      selectedMonth="December 2026"
+      globalData={data}
+      setGlobalData={vi.fn()}
+      showToast={vi.fn()}
+    />,
+  );
+
+  // 150 (expense) + 350 (wallet adjustment expense) + 15 (transfer fee) = 515.00
+  // Income (1000) and transfer principal (500) stay excluded.
+  expect(screen.getByText("₱515.00")).toBeInTheDocument();
+  expect(screen.getByText(/1 expense · 1 ledger\/adjustment entry · 1 transfer fee/)).toBeInTheDocument();
+  expect(screen.getByText(/from Manage Ledger & wallet adjustments\./)).toBeInTheDocument();
+  expect(screen.getByText("All time: ₱515.00")).toBeInTheDocument();
+});

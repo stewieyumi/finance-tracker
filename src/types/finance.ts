@@ -428,6 +428,8 @@ export type WalletMutationOutcome = { ok: true } | { ok: false; error: string };
 export interface WalletIncrementOptions {
   title?: string;
   date?: string;
+  /** Optional spending category when logging a balance decrease adjustment (defaults to "Other"). */
+  category?: string;
   /** When committing a balance edit, optionally log the difference in Transaction History. */
   logAdjustment?: boolean;
   /** Previous valid balance seen when opening the editor; guards against stale adjustment deltas. */

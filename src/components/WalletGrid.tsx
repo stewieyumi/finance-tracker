@@ -2,7 +2,7 @@ import React, { useState, useId, useRef, useEffect } from 'react';
 import { Modal } from './ui/Modal';
 import { Plus, X, CreditCard, CheckCircle2, PiggyBank, Pencil, ChevronLeft, ChevronRight, History } from 'lucide-react';
 import { entryDialogStyles } from './ui/dialogStyles';
-import { WalletState, CustomWallet, WalletMutationHandler, WalletMutationOutcome, AppSettings } from '../types/finance';
+import { WalletState, CustomWallet, WalletMutationHandler, WalletMutationOutcome, AppSettings, ExpenseCategory } from '../types/finance';
 import { readWalletSavings } from "../utils/walletSavings";
 import { formatPHP, getCurrencySymbol } from "../utils/currency";
 import { parseWalletBalance } from '../utils/financeHelpers';
@@ -13,6 +13,14 @@ const WALLET_CARD_INSET = 28;
 const WALLET_CARD_GAP = 0;
 const WALLET_BACK_SCALE = 0.89;
 const WALLET_OVERLAP_PX = 40;
+const ADJUSTMENT_EXPENSE_CATEGORIES: ExpenseCategory[] = [
+  "Food & Dining",
+  "Transport",
+  "Utilities",
+  "Laundry & Home",
+  "Shopping",
+  "Other",
+];
 
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement, onViewWalletHistory }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
@@ -22,6 +30,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
   const [addNote, setAddNote] = useState("");
   const [logAdjustment, setLogAdjustment] = useState(false);
   const [adjustmentNote, setAdjustmentNote] = useState("");
+  const [adjustmentCategory, setAdjustmentCategory] = useState<ExpenseCategory>("Other");
   const [error, setError] = useState("");
 
   const cardStackRef = useRef<HTMLDivElement>(null);
@@ -135,6 +144,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
     setError("");
     setAddNote("");
     setAdjustmentNote("");
+    setAdjustmentCategory("Other");
     setLogAdjustment(currentBalance !== null && currentBalance !== 0);
     setEditingWallet({ ...wallet, balance: currentBalance });
     setEditValue(
@@ -198,6 +208,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
         onCommit(editingWallet.id, parsed.balance, {
           logAdjustment: true,
           expectedBalance: editingWallet.balance,
+          ...(deltaCents < 0 && adjustmentCategory !== "Other" ? { category: adjustmentCategory } : {}),
           ...(adjustmentNote.trim() ? { title: adjustmentNote.trim() } : {}),
         })
       );
@@ -343,11 +354,28 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                       <span className="block font-semibold text-primary">Log difference in Transaction History</span>
                       <span className="block text-[11px] leading-snug text-muted">
                         {balanceDeltaCents < 0
-                          ? "Counts as untracked spending (Other) in History & Budgets."
+                          ? `Counts as untracked spending (${adjustmentCategory}) in History & Budgets.`
                           : "Records as added money in Transaction History."}
                       </span>
                     </span>
                   </label>
+                  {logAdjustment && balanceDeltaCents < 0 && (
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-muted">Category</span>
+                      <select
+                        aria-label="Adjustment category"
+                        value={adjustmentCategory}
+                        onChange={e => setAdjustmentCategory(e.target.value as ExpenseCategory)}
+                        className="w-full rounded-xl border border-subtle bg-surface-input px-3 py-2 text-xs text-primary outline-none focus:border-blue-500/50 cursor-pointer"
+                      >
+                        {ADJUSTMENT_EXPENSE_CATEGORIES.map(cat => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {logAdjustment && (
                     <label className="block space-y-1">
                       <span className="text-[11px] font-semibold text-muted">Note (optional)</span>
