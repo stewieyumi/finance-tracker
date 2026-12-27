@@ -3,8 +3,10 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
 import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
+import { getExpenseReimbursementStatus } from "../utils/splitExpense";
+import { SplitExpenseFields } from "./SplitExpenseFields";
 import { UnifiedFinanceData, Expense, ExpenseCategory, FinanceTransitionCommitter } from "../types/finance";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { getFinanceAuth } from "../utils/financeAuth";
@@ -100,7 +102,11 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     amount: "",
     category: "Food & Dining" as ExpenseCategory | string,
     wallet: defaultWallet,
-    date: getLocalToday()
+    date: getLocalToday(),
+    isReimbursable: false,
+    reimbursableAmount: "",
+    reimbursableFrom: "",
+    reimbursableDate: "",
   });
 
   useEffect(() => {
@@ -207,7 +213,17 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     setEditingExpense(null);
     setEditingRevision(null);
     setImportNote("");
-    setForm({ merchant: "", amount: "", category: "Food & Dining", wallet: defaultWallet, date: getLocalToday() });
+    setForm({
+      merchant: "",
+      amount: "",
+      category: "Food & Dining",
+      wallet: defaultWallet,
+      date: getLocalToday(),
+      isReimbursable: false,
+      reimbursableAmount: "",
+      reimbursableFrom: "",
+      reimbursableDate: "",
+    });
   };
 
   const closeExpense = () => {
@@ -225,7 +241,17 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     setSaveError("");
     setEditingExpense({ ...expense });
     setEditingRevision(globalData.expenseRevisions?.[expense.id] ?? null);
-    setForm({ merchant: expense.merchant, amount: String(expense.amount), category: expense.category, wallet: expense.wallet, date: expense.date });
+    setForm({
+      merchant: expense.merchant,
+      amount: String(expense.amount),
+      category: expense.category,
+      wallet: expense.wallet,
+      date: expense.date,
+      isReimbursable: false,
+      reimbursableAmount: "",
+      reimbursableFrom: "",
+      reimbursableDate: "",
+    });
     hasDraft.current = true;
     setShowForm(true);
   };
@@ -535,6 +561,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               expenses.map(exp => {
                 // Format the raw YYYY-MM-DD date into a cleaner format (e.g., "Sep 16, 2026")
                 const formattedDate = formatTransactionDateTime(exp.date, exp.loggedAt);
+                const reimbursement = getExpenseReimbursementStatus(globalData, exp);
 
                 return (
                   <div key={exp.id} className="group flex flex-wrap items-center justify-between px-3 py-2.5 transition-colors hover:bg-surface-high">
@@ -548,6 +575,27 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                           <span className="truncate text-muted">{exp.category}</span>
                           <span className="privacy-blur truncate text-muted before:mr-1 before:content-['·']">{allWallets.find(w => w.id === exp.wallet)?.label || exp.wallet}</span>
                         </div>
+                        {reimbursement && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span
+                              className={`privacy-blur inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${
+                                reimbursement.isFullyReimbursed ? "chip-emerald" : "chip-blue"
+                              }`}
+                            >
+                              <Users size={9} aria-hidden="true" className="shrink-0" />
+                              {reimbursement.isFullyReimbursed
+                                ? `Reimbursed ${formatPHP(reimbursement.expected)}`
+                                : reimbursement.collected > 0
+                                  ? `${formatPHP(reimbursement.remaining)} left owed`
+                                  : `Owed ${formatPHP(reimbursement.expected)}${exp.reimbursableFrom ? ` (${exp.reimbursableFrom})` : ""}`}
+                            </span>
+                            {reimbursement.yourShare > 0 && (
+                              <span className="privacy-blur text-faint">
+                                Your share {formatPHP(reimbursement.yourShare)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -601,8 +649,14 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
         <div ref={expensePanelRef} className={`${entryDialogStyles.card} max-w-md`}>
           {receiptReview ? <ReceiptReview result={receiptReview} onCancel={closeExpense}
             onExpense={(result, fee) => {
-              setForm({ merchant: result.merchant, amount: String((Math.round(Number(result.amount) * 100) + Math.round(fee * 100)) / 100),
-                date: result.date, category: result.category, wallet: result.wallet });
+              setForm(prev => ({
+                ...prev,
+                merchant: result.merchant,
+                amount: String((Math.round(Number(result.amount) * 100) + Math.round(fee * 100)) / 100),
+                date: result.date,
+                category: result.category,
+                wallet: result.wallet,
+              }));
               setImportNote(fee > 0 ? `Includes a ${formatPHP(fee)} transaction fee. Check the total and wallet before saving.` : 'Check the details and wallet before saving.');
               setReceiptReview(null);
             }} onTransfer={onReceiptTransfer ? draft => { onReceiptTransfer(draft); closeExpense(); } : undefined} /> : showPaste ? (
@@ -714,6 +768,18 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                     <p id={`${expenseFormId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">Current balance: <span className="privacy-blur font-mono font-semibold">{selectedWalletBalance?.isValid ? formatPHP(selectedWalletBalance.balance) : "Unavailable"}</span></p>
                   </div>
                 </div>
+
+                {!editingExpense && (
+                  <SplitExpenseFields
+                    idPrefix={expenseFormId}
+                    totalAmountStr={form.amount}
+                    enabled={form.isReimbursable}
+                    owedAmountStr={form.reimbursableAmount}
+                    fromStr={form.reimbursableFrom}
+                    expectedDateStr={form.reimbursableDate}
+                    onChange={patch => setForm(prev => ({ ...prev, ...patch }))}
+                  />
+                )}
 
                 {!editingExpense && <button type="button" aria-haspopup="dialog" onClick={() => setShowPaste(true)} className="min-h-11 rounded-lg px-2 text-xs font-medium text-muted hover:bg-fill hover:text-primary">
                   Paste receipt text

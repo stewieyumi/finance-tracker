@@ -1,10 +1,12 @@
-import React, { useId, useRef } from "react";
-import { Edit2, Save, Trash2, RotateCcw, X } from "lucide-react";
+import React, { useId, useMemo, useRef, useState } from "react";
+import { CalendarRange, Edit2, Save, Trash2, RotateCcw, X } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
-import { BillType, BillViewModel, CustomWallet, EditFormData } from "../types/finance";
+import { BillType, BillViewModel, CustomWallet, EditFormData, MonthLog } from "../types/finance";
+import { getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 import { getCurrencySymbol } from "../utils/currency";
+import { LoanScheduleModal } from "./LoanScheduleModal";
 
 interface BillEditModalProps {
   editingId: string;
@@ -15,6 +17,8 @@ interface BillEditModalProps {
   editScope: "monthOnly" | "default";
   onScopeChange: (scope: "monthOnly" | "default") => void;
   onReviewPriorPayments?: () => void;
+  onSaveLoanSchedule?: (billId: string, overrides: Record<string, number>, updatedEndMonth?: string) => boolean;
+  logs?: Record<string, MonthLog>;
   onCancel: () => void;
   onDeleteBill: (id: string) => void;
   onResetMonthOverride: (billId: string) => void;
@@ -33,6 +37,8 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
   onScopeChange,
   onCancel,
   onReviewPriorPayments,
+  onSaveLoanSchedule,
+  logs,
   onDeleteBill,
   onResetMonthOverride,
   onSaveEdit,
@@ -41,6 +47,79 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
 }) => {
   const formId = useId();
   const amountRef = useRef<HTMLInputElement>(null);
+  const [showSchedule, setShowSchedule] = useState(false);
+
+  const liveBill = activeBills.find(b => b.id === editingId);
+  const loanStart = String(editForm.startMonth || liveBill?.startMonth || "");
+  const loanEnd = String(editForm.endMonth || liveBill?.endMonth || "");
+  const validLoanRange =
+    editForm.type === "Loan / Installment" &&
+    Boolean(loanStart && loanEnd) &&
+    isValidMonthRange(loanStart, loanEnd);
+  const loanMonths = useMemo(
+    () => (validLoanRange ? getMonthRange(loanStart, loanEnd) : []),
+    [validLoanRange, loanStart, loanEnd]
+  );
+
+  const scheduleMeta = useMemo(() => {
+    const overrides: Record<string, number> = {};
+    const paidMonths = new Set<string>();
+    const paidAmounts: Record<string, number> = {};
+    for (const m of loanMonths) {
+      const log = logs?.[m];
+      const ov = log?.billOverrides?.[editingId];
+      if (typeof ov === "number" && Number.isFinite(ov)) {
+        overrides[m] = ov;
+      }
+      const settlements = log?.billSettlements?.[editingId];
+      const activeSettlement = Array.isArray(settlements)
+        ? settlements.find(row => row && !row.reversedAt)
+        : undefined;
+      if (log?.billsPaid?.includes(editingId) || activeSettlement) {
+        paidMonths.add(m);
+        if (activeSettlement && Number.isFinite(activeSettlement.amount)) {
+          paidAmounts[m] = activeSettlement.amount;
+        }
+      }
+    }
+    return { overrides, paidMonths, paidAmounts };
+  }, [loanMonths, logs, editingId]);
+
+  if (showSchedule && validLoanRange && onSaveLoanSchedule) {
+    const baseAmt = Number(liveBill?.baseAmount ?? editForm.baseAmount ?? editForm.amount ?? 0);
+    return (
+      <LoanScheduleModal
+        key={`${editingId}-${loanStart}-${loanEnd}`}
+        isOpen
+        loanName={String(editForm.name || liveBill?.name || "")}
+        startMonth={loanStart}
+        endMonth={loanEnd}
+        dueDay={String(editForm.dueDay || liveBill?.dueDay || "")}
+        baseAmount={Number.isFinite(baseAmt) && baseAmt > 0 ? baseAmt : 0}
+        initialOverrides={scheduleMeta.overrides}
+        paidMonths={scheduleMeta.paidMonths}
+        paidAmounts={scheduleMeta.paidAmounts}
+        allowEndMonthEdit
+        submitLabel="Save schedule"
+        onSave={(overrides, _suggestedBase, updatedEndMonth) => {
+          const targetEnd = updatedEndMonth ?? (loanEnd !== liveBill?.endMonth ? loanEnd : undefined);
+          const ok = onSaveLoanSchedule(editingId, overrides, targetEnd);
+          if (ok) {
+            const nextSelectedAmt = overrides[selectedMonth] ?? baseAmt;
+            setEditForm(prev => ({
+              ...prev,
+              ...(targetEnd ? { endMonth: targetEnd } : {}),
+              ...(editScope === "monthOnly" && Number.isFinite(nextSelectedAmt) && nextSelectedAmt > 0
+                ? { amount: nextSelectedAmt, monthAmount: nextSelectedAmt }
+                : {}),
+            }));
+          }
+        }}
+        onClose={() => setShowSchedule(false)}
+      />
+    );
+  }
+
   return (
   <Modal
     isOpen={true}
@@ -108,6 +187,25 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
                       {ALL_MONTH_YEAR_OPTIONS.map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
                   </div>
+                  {validLoanRange && onSaveLoanSchedule && (
+                    <div className="sm:col-span-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSchedule(true)}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-subtle bg-surface-low px-3.5 py-2 text-left text-xs font-semibold text-primary transition hover:bg-fill"
+                      >
+                        <span className="flex items-center gap-2">
+                          <CalendarRange size={14} aria-hidden="true" className="text-blue-400 shrink-0" />
+                          <span>Monthly amounts ({loanMonths.length} {loanMonths.length === 1 ? "month" : "months"})</span>
+                        </span>
+                        <span className="text-[11px] font-medium text-muted">
+                          {Object.keys(scheduleMeta.overrides).length > 0
+                            ? `${Object.keys(scheduleMeta.overrides).length} custom`
+                            : "Edit per month"}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               <div className="flex items-center gap-2 pt-4 border-t border-inverse/[0.04]">

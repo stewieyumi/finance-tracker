@@ -5,10 +5,10 @@ import { LoanProgressBadge } from "./LoanProgressBadge";
 import { BillMobileRow } from "./BillMobileRow";
 import { BillDesktopRow } from "./BillDesktopRow";
 import { BillEditModal } from "./BillEditModal";
-import { BillAddModal } from "./BillAddModal";
+import { BillAddModal, type NewBillForm } from "./BillAddModal";
 import { BillPriorPaymentModal } from "./BillPriorPaymentModal";
 import { BillsList } from "./BillsList";
-import { Bill, BillViewModel, BillType, EditFormData, CustomWallet } from "../types/finance";
+import { Bill, BillViewModel, BillType, EditFormData, CustomWallet, MonthLog } from "../types/finance";
 import { formatDaysRemaining, getMonthKey, parseMonthKey } from "../utils/dateHelpers";
 import { filterBills, sortBills, groupBillsByHalf, BillSortOption } from "../utils/bills/billListHelpers";
 import { PayPeriodFilter } from "./BillsList";
@@ -22,8 +22,10 @@ interface BillsTableProps {
   selectedMonth: string;
   onPayAhead?: () => void;
   onConfirmPriorBillPayments?: (billId: string, months: string[]) => void;
+  onSaveLoanSchedule?: (billId: string, overrides: Record<string, number>, updatedEndMonth?: string) => boolean;
+  logs?: Record<string, MonthLog>;
   onToggleStatus: (bill: BillViewModel, skipWalletMutation?: boolean) => void;
-  onAddBill: (bill: { name: string; amount: number; dueDay: string; type: BillType; startMonth: string; endMonth: string; wallet?: string }) => Bill | null;
+  onAddBill: (bill: { name: string; amount: number; dueDay: string; type: BillType; startMonth: string; endMonth: string; wallet?: string; monthlyOverrides?: Record<string, number> }) => Bill | null;
   onDeleteBill: (id: string) => void;
   onSaveEdit: (category: "bills", scope?: "monthOnly" | "default") => boolean;
   onResetMonthOverride: (billId: string) => void;
@@ -44,10 +46,10 @@ interface BillsTableProps {
 export const BillsTable: React.FC<BillsTableProps> = React.memo(({
   activeBills, selectedMonth, onPayAhead, jumpToBillId, onToggleStatus, onAddBill, onDeleteBill, onSaveEdit, onResetMonthOverride,
   editingId, setEditingId, editForm, setEditForm, customWallets, defaultWallet = "main", highlightOverdue = false,
-  onExportMonthCalendar, onConfirmPriorBillPayments, onImportNotes, onExportNotes
+  onExportMonthCalendar, onConfirmPriorBillPayments, onSaveLoanSchedule, logs, onImportNotes, onExportNotes
 }) => {
   const [isAdding, setIsAdding] = useState(false);
-  const [newBill, setNewBill] = useState({ name: "", amount: "", dueDay: "1", type: "Bill" as BillType, startMonth: selectedMonth, endMonth: selectedMonth, wallet: defaultWallet });
+  const [newBill, setNewBill] = useState<NewBillForm>({ name: "", amount: "", dueDay: "1", type: "Bill" as BillType, startMonth: selectedMonth, endMonth: selectedMonth, wallet: defaultWallet });
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [hideSettled, setHideSettled] = useState(false);
   const [payPeriod, setPayPeriod] = useState<PayPeriodFilter>("all");
@@ -88,9 +90,20 @@ export const BillsTable: React.FC<BillsTableProps> = React.memo(({
     const amount = parseFloat(newBill.amount);
     if (!name || !Number.isFinite(amount) || amount <= 0) return;
 
-    const createdBill = onAddBill({ name, amount, dueDay: newBill.dueDay, type: newBill.type, startMonth: newBill.startMonth, endMonth: newBill.endMonth, wallet: newBill.wallet });
+    const createdBill = onAddBill({
+      name,
+      amount,
+      dueDay: newBill.dueDay,
+      type: newBill.type,
+      startMonth: newBill.startMonth,
+      endMonth: newBill.endMonth,
+      wallet: newBill.wallet,
+      ...(newBill.type === "Loan / Installment" && newBill.monthlyOverrides && Object.keys(newBill.monthlyOverrides).length > 0
+        ? { monthlyOverrides: newBill.monthlyOverrides }
+        : {}),
+    });
     if (!createdBill) return;
-    setNewBill({ name: "", amount: "", dueDay: "1", type: "Bill", startMonth: selectedMonth, endMonth: selectedMonth, wallet: defaultWallet });
+    setNewBill({ name: "", amount: "", dueDay: "1", type: "Bill", startMonth: selectedMonth, endMonth: selectedMonth, wallet: defaultWallet, monthlyOverrides: undefined });
     setIsAdding(false);
 
     if (createdBill.type === "Loan / Installment" && createdBill.startMonth && parseMonthKey(createdBill.startMonth) <= parseMonthKey(getMonthKey(new Date()))) {
@@ -287,6 +300,8 @@ export const BillsTable: React.FC<BillsTableProps> = React.memo(({
            handleCancelEdit();
            setPendingPriorPayment({ bill: editingLoan, month: getMonthKey(new Date()) });
          } : undefined}
+         onSaveLoanSchedule={onSaveLoanSchedule}
+         logs={logs}
          onDeleteBill={onDeleteBill}
          onResetMonthOverride={onResetMonthOverride}
          onSaveEdit={onSaveEdit}

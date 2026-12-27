@@ -1,12 +1,14 @@
-import React, { useId, useRef } from "react";
-import { Plus, X } from "lucide-react";
+import React, { useId, useMemo, useRef, useState } from "react";
+import { CalendarRange, Plus, X } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { BillType, CustomWallet } from "../types/finance";
+import { getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
-import { getCurrencySymbol } from "../utils/currency";
+import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { LoanScheduleModal } from "./LoanScheduleModal";
 
-interface NewBillForm {
+export interface NewBillForm {
   name: string;
   amount: string;
   dueDay: string;
@@ -14,6 +16,7 @@ interface NewBillForm {
   startMonth: string;
   endMonth: string;
   wallet: string;
+  monthlyOverrides?: Record<string, number>;
 }
 
 interface BillAddModalProps {
@@ -33,6 +36,59 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
 }) => {
   const formId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
+  const [showSchedule, setShowSchedule] = useState(false);
+
+  const isLoan = newBill.type === "Loan / Installment";
+  const validLoanRange = isLoan && isValidMonthRange(newBill.startMonth, newBill.endMonth);
+  const loanMonths = useMemo(
+    () => (validLoanRange ? getMonthRange(newBill.startMonth, newBill.endMonth) : []),
+    [validLoanRange, newBill.startMonth, newBill.endMonth]
+  );
+  const baseAmt = Number(newBill.amount);
+  const safeBaseAmt = Number.isFinite(baseAmt) && baseAmt > 0 ? baseAmt : 0;
+  const activeOverrides = useMemo(() => {
+    const raw = newBill.monthlyOverrides || {};
+    const allowed = new Set(loanMonths);
+    return Object.fromEntries(Object.entries(raw).filter(([m]) => allowed.has(m)));
+  }, [newBill.monthlyOverrides, loanMonths]);
+  const customCount = Object.keys(activeOverrides).length;
+  const scheduleTotal = useMemo(() => {
+    let cents = 0;
+    for (const m of loanMonths) {
+      const amt = activeOverrides[m] ?? safeBaseAmt;
+      cents += Math.round((Number.isFinite(amt) ? amt : 0) * 100);
+    }
+    return cents / 100;
+  }, [loanMonths, activeOverrides, safeBaseAmt]);
+
+  if (showSchedule && validLoanRange) {
+    return (
+      <LoanScheduleModal
+        key={`${newBill.startMonth}-${newBill.endMonth}`}
+        isOpen
+        loanName={newBill.name}
+        startMonth={newBill.startMonth}
+        endMonth={newBill.endMonth}
+        dueDay={newBill.dueDay}
+        baseAmount={safeBaseAmt}
+        initialOverrides={activeOverrides}
+        allowEndMonthEdit
+        submitLabel="Apply schedule"
+        onSave={(overrides, suggestedBase, updatedEndMonth) => {
+          setNewBill(prev => ({
+            ...prev,
+            ...(suggestedBase !== undefined && !prev.amount.trim()
+              ? { amount: String(suggestedBase) }
+              : {}),
+            ...(updatedEndMonth ? { endMonth: updatedEndMonth } : {}),
+            monthlyOverrides: overrides,
+          }));
+        }}
+        onClose={() => setShowSchedule(false)}
+      />
+    );
+  }
+
   return <Modal
     isOpen={true}
     onClose={onCancel}
@@ -200,6 +256,31 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
                 ))}
               </select>
             </div>
+
+            {validLoanRange && (
+              <div className="sm:col-span-2 rounded-2xl border border-subtle bg-surface-low p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-primary">
+                      Different amount per month?
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {customCount > 0
+                        ? `${customCount} custom ${customCount === 1 ? "month" : "months"} · ${loanMonths.length}-month total: ${formatPHP(scheduleTotal)}`
+                        : `Set each month’s statement (TikTok PayLater, SPayLater, etc.) across ${loanMonths.length} ${loanMonths.length === 1 ? "month" : "months"}.`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSchedule(true)}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+                  >
+                    <CalendarRange size={13} aria-hidden="true" className="text-blue-400" />
+                    <span>{customCount > 0 ? "Edit monthly amounts" : "Set monthly amounts"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

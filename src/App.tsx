@@ -724,6 +724,7 @@ const {
   addBill: handleAddBill,
   toggleBillStatus,
   confirmPriorBillPayments,
+  updateLoanMonthlySchedule,
   deleteBill
 } = useBillActions({
   globalData,
@@ -1839,6 +1840,8 @@ const copySummaryToClipboard = async () => {
             onPayAhead={() => { if (dataOwnerSub && isDataOwnedByActiveSub) setPayAhead({ owner: dataOwnerSub, month: getAdjacentMonth(selectedMonth, 1) }); }}
             onToggleBillStatus={toggleBillStatus}
             onConfirmPriorBillPayments={confirmPriorBillPayments}
+            onSaveLoanSchedule={updateLoanMonthlySchedule}
+            logs={globalData.logs}
             onAddBill={handleAddBill}
             onDeleteBill={deleteBill}
             onSaveBillEdit={(_, scope) => saveBillEdit(scope)}

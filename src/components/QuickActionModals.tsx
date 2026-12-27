@@ -21,7 +21,8 @@ import type { PaymentHistoryAction } from "../utils/paymentHistory";
 import { useExpenseActions } from "../hooks/useExpenseActions";
 import { useExpenseScanner, type ScanResult } from "../hooks/useExpenseScanner";
 import { ReceiptReview, type ReceiptTransferDraft } from "./ReceiptReview";
-import { BillAddModal } from "./BillAddModal";
+import { SplitExpenseFields } from "./SplitExpenseFields";
+import { BillAddModal, type NewBillForm } from "./BillAddModal";
 import { BillPriorPaymentModal } from "./BillPriorPaymentModal";
 import ReceivableAddModal, { type NewReceivableForm } from "./ReceivableAddModal";
 import { ShootAddModal, type NewShootForm } from "./ShootAddModal";
@@ -64,6 +65,7 @@ export interface QuickActionModalsProps {
     startMonth: string;
     endMonth: string;
     wallet?: string;
+    monthlyOverrides?: Record<string, number>;
   }) => Bill | null;
   onToggleBillStatus: (bill: BillViewModel, skipWalletMutation?: boolean) => void;
   onConfirmPriorBillPayments?: (billId: string, months: string[]) => void;
@@ -115,6 +117,10 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
     category: "Food & Dining" as ExpenseCategory | string,
     wallet: defaultWallet,
     date: getLocalToday(),
+    isReimbursable: false,
+    reimbursableAmount: "",
+    reimbursableFrom: "",
+    reimbursableDate: "",
   });
   const [receiptReview, setReceiptReview] = useState<ScanResult | null>(null);
   const [showPaste, setShowPaste] = useState(false);
@@ -221,13 +227,14 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
             result={receiptReview}
             onCancel={closeModal}
             onExpense={(result, fee) => {
-              setForm({
+              setForm(prev => ({
+                ...prev,
                 merchant: result.merchant,
                 amount: String((Math.round(Number(result.amount) * 100) + Math.round(fee * 100)) / 100),
                 date: result.date,
                 category: result.category,
                 wallet: result.wallet,
-              });
+              }));
               setImportNote(
                 fee > 0
                   ? `Includes a ${formatPHP(fee)} transaction fee. Check the total and wallet before saving.`
@@ -476,6 +483,16 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                 </div>
               </div>
 
+              <SplitExpenseFields
+                idPrefix={formId}
+                totalAmountStr={form.amount}
+                enabled={form.isReimbursable}
+                owedAmountStr={form.reimbursableAmount}
+                fromStr={form.reimbursableFrom}
+                expectedDateStr={form.reimbursableDate}
+                onChange={patch => setForm(prev => ({ ...prev, ...patch }))}
+              />
+
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -519,7 +536,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
       ? defaultWallet
       : customWallets[0]?.id || "main";
 
-  const [newBill, setNewBill] = useState({
+  const [newBill, setNewBill] = useState<NewBillForm>({
     name: "",
     amount: "",
     dueDay: "1",
@@ -569,6 +586,9 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
       startMonth: newBill.startMonth,
       endMonth: newBill.endMonth,
       wallet: newBill.wallet,
+      ...(newBill.type === "Loan / Installment" && newBill.monthlyOverrides && Object.keys(newBill.monthlyOverrides).length > 0
+        ? { monthlyOverrides: newBill.monthlyOverrides }
+        : {}),
     });
     if (!createdBill) return;
 
@@ -580,6 +600,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
       startMonth: selectedMonth,
       endMonth: selectedMonth,
       wallet: defaultWallet,
+      monthlyOverrides: undefined,
     });
 
     if (

@@ -114,10 +114,14 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     data.library.bills.every(bill => isIdentifiedRecord(bill) && isMoney(bill.amount)) &&
     data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount) &&
       (receivable.endMonth === undefined || receivable.endMonth === "" || isInflowMonth(receivable.endMonth)) &&
-      (receivable.linkedShootId === undefined || typeof receivable.linkedShootId === "string")) &&
+      (receivable.linkedShootId === undefined || typeof receivable.linkedShootId === "string") &&
+      (receivable.linkedExpenseId === undefined || typeof receivable.linkedExpenseId === "string")) &&
     data.library.shoots.every(isIdentifiedRecord) &&
     (data.library.expenses === undefined || (Array.isArray(data.library.expenses) &&
-      data.library.expenses.every(expense => isIdentifiedRecord(expense) && isMoney(expense.amount)))) &&
+      data.library.expenses.every(expense => isIdentifiedRecord(expense) && isMoney(expense.amount) &&
+        (expense.reimbursableAmount === undefined || expenseCents(expense.reimbursableAmount) !== null) &&
+        (expense.reimbursableFrom === undefined || typeof expense.reimbursableFrom === "string") &&
+        (expense.linkedReceivableId === undefined || typeof expense.linkedReceivableId === "string")))) &&
     (data.library.manualTransactions === undefined || (Array.isArray(data.library.manualTransactions) &&
       data.library.manualTransactions.every(entry => isIdentifiedRecord(entry) && isMoney(entry.amount) &&
         (entry.transferFee === undefined || (entry.type === 'transfer' && isMoney(entry.transferFee) && entry.transferFee >= 0 &&

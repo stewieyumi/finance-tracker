@@ -35,6 +35,98 @@ export function resolveBillWallet(
   return resolveWalletRoutingOrReject(undefined, settings, wallets);
 }
 import { getMonthKey, getMonthRange, isValidMonthRange, parseMonthKey } from "../utils/dateHelpers";
+import { expenseCents } from "../utils/expenseChanges";
+
+export function applyLoanMonthlySchedule(
+  prev: UnifiedFinanceData,
+  billId: string,
+  overrides: Record<string, number>,
+  updatedEndMonth?: string
+): BillTransitionResult {
+  const bill = (prev.library?.bills || []).find(item => item.id === billId);
+  if (!bill || bill.type !== "Loan / Installment") {
+    return { ok: false, error: "Loan not found.", data: prev };
+  }
+  const targetStart = bill.startMonth || "";
+  const targetEnd = updatedEndMonth || bill.endMonth || "";
+  if (!targetStart || !targetEnd || !isValidMonthRange(targetStart, targetEnd)) {
+    return { ok: false, error: "Loan start month must be on or before the end month.", data: prev };
+  }
+
+  // Never shorten endMonth before an already-paid month
+  if (updatedEndMonth && updatedEndMonth !== bill.endMonth) {
+    const newEndTime = parseMonthKey(targetEnd).getTime();
+    for (const [mKey, log] of Object.entries(prev.logs || {})) {
+      const hasPaid = Boolean(
+        log?.billsPaid?.includes(billId) ||
+        (Array.isArray(log?.billSettlements?.[billId]) && log.billSettlements[billId].some(row => row && !row.reversedAt))
+      );
+      if (hasPaid && parseMonthKey(mKey).getTime() > newEndTime) {
+        return { ok: false, error: `End month cannot be earlier than already-paid month ${mKey}.`, data: prev };
+      }
+    }
+  }
+
+  const scheduleMonths = getMonthRange(targetStart, targetEnd);
+  const baseCents = Math.round(bill.amount * 100);
+  const nextLogs = { ...prev.logs };
+
+  for (const month of scheduleMonths) {
+    const existingLog = nextLogs[month];
+    const hasActiveSettlement = Array.isArray(existingLog?.billSettlements?.[billId]) &&
+      existingLog.billSettlements[billId].some(row => row && !row.reversedAt);
+    const isPaid = Boolean(existingLog?.billsPaid?.includes(billId) || hasActiveSettlement);
+    if (isPaid) continue; // Protect settled historical months
+
+    const hasIncoming = Object.prototype.hasOwnProperty.call(overrides, month);
+    if (hasIncoming) {
+      const rawAmount = overrides[month];
+      const cents = expenseCents(rawAmount);
+      if (cents === null || cents <= 0) {
+        return { ok: false, error: `Invalid amount for ${month}.`, data: prev };
+      }
+      if (cents !== baseCents) {
+        const monthLog = existingLog || { billsPaid: [], recsCollected: {} };
+        nextLogs[month] = {
+          ...monthLog,
+          billOverrides: {
+            ...monthLog.billOverrides,
+            [billId]: cents / 100,
+          },
+        };
+        continue;
+      }
+    }
+
+    // Remove override if cleared or matches base amount
+    if (existingLog?.billOverrides && Object.prototype.hasOwnProperty.call(existingLog.billOverrides, billId)) {
+      const nextOverrides = { ...existingLog.billOverrides };
+      delete nextOverrides[billId];
+      nextLogs[month] = {
+        ...existingLog,
+        billOverrides: nextOverrides,
+      };
+    }
+  }
+
+  const nextBills = updatedEndMonth && updatedEndMonth !== bill.endMonth
+    ? prev.library.bills.map(item => (item.id === billId ? { ...item, endMonth: targetEnd } : item))
+    : prev.library.bills;
+
+  return {
+    ok: true,
+    data: {
+      ...prev,
+      library: {
+        ...prev.library,
+        bills: nextBills,
+      },
+      logs: nextLogs,
+      updatedAt: Math.max(Date.now(), (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1),
+    },
+    billName: bill.name,
+  };
+}
 
 export type BillTransitionResult =
   | {
@@ -353,12 +445,30 @@ export function useBillActions({
     startMonth: string;
     endMonth: string;
     wallet?: string;
+    monthlyOverrides?: Record<string, number>;
   }): Bill | null => {
     const isLoan = bill.type === "Loan / Installment";
 
     if (isLoan && !isValidMonthRange(bill.startMonth, bill.endMonth)) {
       showToast("Loan start month must be on or before the end month");
       return null;
+    }
+
+    const validOverrides: Record<string, number> = {};
+    if (isLoan && bill.monthlyOverrides) {
+      const allowedMonths = new Set(getMonthRange(bill.startMonth, bill.endMonth));
+      const baseCents = Math.round(bill.amount * 100);
+      for (const [month, amt] of Object.entries(bill.monthlyOverrides)) {
+        if (!allowedMonths.has(month)) continue;
+        const cents = expenseCents(amt);
+        if (cents === null || cents <= 0) {
+          showToast(`Invalid monthly amount for ${month}`);
+          return null;
+        }
+        if (cents !== baseCents) {
+          validOverrides[month] = cents / 100;
+        }
+      }
     }
 
     const newBill: Bill = {
@@ -372,23 +482,62 @@ export function useBillActions({
       endMonth: isLoan ? bill.endMonth : ""
     };
 
-    const result = executeTransition(prev => ({
-      ok: true,
-      data: {
-        ...prev,
-        library: {
-          ...prev.library,
-          bills: [...prev.library.bills, newBill]
-        },
-        updatedAt: Date.now()
+    const result = executeTransition(prev => {
+      let nextLogs = prev.logs;
+      const overrideEntries = Object.entries(validOverrides);
+      if (overrideEntries.length > 0) {
+        nextLogs = { ...prev.logs };
+        for (const [month, amt] of overrideEntries) {
+          const monthLog = nextLogs[month] || { billsPaid: [], recsCollected: {} };
+          nextLogs[month] = {
+            ...monthLog,
+            billOverrides: {
+              ...monthLog.billOverrides,
+              [newBill.id]: amt,
+            },
+          };
+        }
       }
-    }));
+      return {
+        ok: true,
+        data: {
+          ...prev,
+          logs: nextLogs,
+          library: {
+            ...prev.library,
+            bills: [...prev.library.bills, newBill]
+          },
+          updatedAt: Date.now()
+        }
+      };
+    });
 
     if (result.ok) {
-      showToast(`Added ${bill.name}`);
+      const customCount = Object.keys(validOverrides).length;
+      showToast(
+        customCount > 0
+          ? `Added ${bill.name} with custom monthly schedule`
+          : `Added ${bill.name}`
+      );
       return newBill;
     }
     return null;
+  };
+
+  const updateLoanMonthlySchedule = (
+    billId: string,
+    overrides: Record<string, number>,
+    updatedEndMonth?: string
+  ): boolean => {
+    const result = executeTransition(prev =>
+      applyLoanMonthlySchedule(prev, billId, overrides, updatedEndMonth)
+    );
+    if (!result.ok) {
+      showToast(result.error);
+      return false;
+    }
+    showToast(`Saved monthly schedule for ${result.billName || "loan"}`);
+    return true;
   };
 
   const toggleBillStatus = (
@@ -509,6 +658,7 @@ export function useBillActions({
     addBill,
     toggleBillStatus,
     confirmPriorBillPayments,
+    updateLoanMonthlySchedule,
     deleteBill
   };
 }
