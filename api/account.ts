@@ -3,6 +3,7 @@ import { Redis } from "@upstash/redis";
 import { readFinanceSession, revokeFinanceSession } from "../server/financeSession.js";
 import { accountEpochKey, DELETE_ACCOUNT } from "../server/accountLifecycle.js";
 import { calendarUserKey } from "../server/appleCalendarConnection.js";
+import { purgeFeedbackForAccount } from "../server/feedbackStore.js";
 import type { VercelApiRequest, VercelApiResponse } from "./notion.js";
 
 export const config = { api: { bodyParser: { sizeLimit: "1kb" } } };
@@ -33,6 +34,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     if (result !== "deleted") throw new Error("Deletion not acknowledged.");
     // The epoch revokes every old session even if this best-effort row cleanup fails.
     // Do not clear the cookie here: another tab may have signed into a different account.
+    try { await purgeFeedbackForAccount(redis, { sub: profile.sub, email: profile.email }); } catch { /* Best-effort feedback cleanup. */ }
     try { await revokeFinanceSession(req); } catch { /* Remaining session rows expire automatically. */ }
     return res.status(200).json({ deleted: true, sub: profile.sub });
   } catch {

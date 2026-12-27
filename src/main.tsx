@@ -5,9 +5,11 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { registerServiceWorker } from "./utils/registerServiceWorker";
+import { installGlobalErrorReporting } from "./utils/errorReporting";
 import "./index.css";
 
 registerServiceWorker();
+installGlobalErrorReporting();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

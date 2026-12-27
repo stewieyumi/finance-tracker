@@ -10,6 +10,7 @@ const mockRedis = {
   lset: vi.fn(),
   del: vi.fn(),
   rpush: vi.fn(),
+  eval: vi.fn(),
 };
 
 vi.mock("@upstash/redis", () => ({
@@ -22,6 +23,7 @@ vi.mock("@upstash/redis", () => ({
     lset = mockRedis.lset;
     del = mockRedis.del;
     rpush = mockRedis.rpush;
+    eval = mockRedis.eval;
   },
 }));
 
@@ -33,6 +35,7 @@ vi.mock("../server/financeSession.js", () => ({
 }));
 
 import handler from "./feedback";
+import { hashFeedbackSub, purgeFeedbackForAccount } from "../server/feedbackStore";
 
 function makeRes() {
   let statusCode = 200;
@@ -68,6 +71,7 @@ describe("/api/feedback", () => {
     mockRedis.expire.mockResolvedValue(1);
     mockRedis.lpush.mockResolvedValue(1);
     mockRedis.ltrim.mockResolvedValue("OK");
+    mockRedis.eval.mockResolvedValue(1);
   });
 
   it("saves a sanitized suggestion from a local/guest user and strips non-whitelisted diagnostic fields", async () => {
@@ -163,10 +167,69 @@ describe("/api/feedback", () => {
     expect(patchRes.getStatus()).toBe(200);
     expect(mockRedis.lset).toHaveBeenCalledOnce();
 
-    // DELETE
+    // DELETE uses atomic Lua LREM without wiping the list
     const delRes = makeRes();
     await handler({ method: "DELETE", headers: {}, body: { id: "fb_abc123" } }, delRes.res);
     expect(delRes.getStatus()).toBe(200);
-    expect(mockRedis.del).toHaveBeenCalledOnce();
+    expect(mockRedis.eval).toHaveBeenCalledOnce();
+    expect(mockRedis.del).not.toHaveBeenCalled();
+
+    // DELETE returns 404 when Lua reports no match
+    mockRedis.eval.mockResolvedValueOnce(0);
+    const missingRes = makeRes();
+    await handler({ method: "DELETE", headers: {}, body: { id: "fb_missing" } }, missingRes.res);
+    expect(missingRes.getStatus()).toBe(404);
+  });
+
+  it("stores subHash for signed-in submissions, strips it on GET, and purges by subHash/email on account deletion", async () => {
+    mockUsesFinanceSession.mockReturnValue(true);
+    mockReadFinanceSession.mockResolvedValue({
+      sub: "google-sub-42",
+      name: "Alex",
+      email: "Alex@Example.com",
+    });
+
+    const postRes = makeRes();
+    await handler(
+      {
+        method: "POST",
+        headers: { "x-finance-feedback": "1" },
+        body: {
+          kind: "question",
+          area: "Other",
+          title: "Question about backups",
+          details: "How do I export a JSON backup?",
+        },
+      },
+      postRes.res
+    );
+    expect(postRes.getStatus()).toBe(201);
+    const stored = JSON.parse(mockRedis.lpush.mock.calls[0][1]);
+    expect(stored.submittedBy.subHash).toBe(hashFeedbackSub("google-sub-42"));
+
+    // Owner GET strips internal subHash
+    mockReadFinanceSession.mockResolvedValue({ sub: "owner_1", email: "owner@example.com" });
+    mockRedis.lrange.mockResolvedValue([JSON.stringify(stored)]);
+    const getRes = makeRes();
+    await handler({ method: "GET", headers: {} }, getRes.res);
+    expect(getRes.getStatus()).toBe(200);
+    expect((getRes.getBody() as { items: Array<{ submittedBy?: { subHash?: string; email?: string } }> }).items[0].submittedBy).toEqual({
+      mode: "signed-in",
+      name: "Alex",
+      email: "Alex@Example.com",
+    });
+
+    // Account deletion invokes atomic Lua purge with subHash, lowercase email, and rate-limit key
+    mockRedis.eval.mockResolvedValueOnce(1);
+    const removed = await purgeFeedbackForAccount(mockRedis as never, {
+      sub: "google-sub-42",
+      email: "Alex@Example.com",
+    });
+    expect(removed).toBe(1);
+    expect(mockRedis.eval).toHaveBeenLastCalledWith(
+      expect.stringContaining("LREM"),
+      ["ft_feedback_v1", "ft_feedback_rl_v1:sub:google-sub-42"],
+      [hashFeedbackSub("google-sub-42"), "alex@example.com", "200"]
+    );
   });
 });
