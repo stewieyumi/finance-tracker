@@ -87,6 +87,9 @@ export const SAVE_SHORTCUT_EXPENSE = `
   if receipt then return receipt end
   if redis.call('GET', KEYS[1]) ~= ARGV[3] then return 'conflict' end
   redis.call('SET', KEYS[1], ARGV[4])
+  if KEYS[5] and KEYS[5] ~= '' and ARGV[7] and ARGV[7] ~= '' then
+    redis.call('SET', KEYS[5], ARGV[7])
+  end
   redis.call('SET', KEYS[4], ARGV[5], 'EX', ARGV[6])
   return ARGV[5]
 `;
@@ -215,6 +218,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     const requestId = body.requestId.toLowerCase();
     const receiptKey = `ft_shortcut_receipt_v1:${connection.id}:${requestId}`;
     const financeKey = `finance_data_g_${connection.sub}`;
+    const metaKey = `finance_meta_g_${connection.sub}`;
 
     if (action === "transfer") {
       const fromWalletId = body.fromWalletId as string;
@@ -273,7 +277,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
           updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
         };
         const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Transferred ₱${amount.toFixed(2)} from ${fromLabel} to ${toLabel}${transferFee > 0 ? ` (₱${transferFee.toFixed(2)} fee)` : ""}.` });
-        const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL]);
+        const meta = JSON.stringify({ revision: revision + 1, updatedAt: next.updatedAt });
+        const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey, metaKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL, meta]);
         if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");
         if (result === "conflict") continue;
         return reply(String(result));
@@ -328,7 +333,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
           updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
         };
         const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Added ₱${amount.toFixed(2)} to ${label(data, selectedWallet)}.` });
-        const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL]);
+        const meta = JSON.stringify({ revision: revision + 1, updatedAt: next.updatedAt });
+        const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey, metaKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL, meta]);
         if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");
         if (result === "conflict") continue;
         return reply(String(result));
@@ -363,7 +369,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       if (balanceCents < cents || data.wallets[expense.wallet] < expense.amount) return fail(409, "Insufficient balance in the connected wallet.");
       const next = { ...data, wallets: { ...data.wallets, [expense.wallet]: (balanceCents - cents) / 100 }, library: { ...data.library, expenses: [expense, ...(data.library.expenses ?? [])] }, updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0) };
       const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Saved ₱${expense.amount.toFixed(2)} to ${label(data, expense.wallet)}.` });
-      const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL]);
+      const meta = JSON.stringify({ revision: revision + 1, updatedAt: next.updatedAt });
+      const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey, metaKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL, meta]);
       if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");
       if (result === "conflict") continue;
       return reply(String(result));

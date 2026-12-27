@@ -34,7 +34,7 @@ beforeEach(() => {
       if (records.get(keys[0]) !== args[0] || !records.has(keys[1])) return "missing";
       records.set(keys[0], String(args[0])); records.set(keys[1], String(args[1])); return 1;
     }
-    if (keys.length === 3) {
+    if (keys.length === 3 && !_script.includes("maxRevision")) {
       if ((records.get(keys[2]) ?? "") !== args[4]) return "revoked";
       const previous = records.get(keys[0]); if (previous) records.delete(String(args[0]) + previous);
       records.set(keys[0], String(args[1])); records.set(keys[1], String(args[2])); return 1;
@@ -46,7 +46,9 @@ beforeEach(() => {
     if (records.get(keys[1]) !== args[0] || records.get(keys[2]) !== args[1]) return "revoked";
     if (records.has(keys[3])) return records.get(keys[3]);
     if (records.get(keys[0]) !== args[2]) return "conflict";
-    records.set(keys[0], String(args[3])); records.set(keys[3], String(args[4])); return args[4];
+    records.set(keys[0], String(args[3])); records.set(keys[3], String(args[4]));
+    if (keys[4] && args[6]) records.set(keys[4], String(args[6]));
+    return args[4];
   });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -122,7 +124,7 @@ describe("expense-only Apple Shortcut connection", () => {
   it("retries a CAS conflict against the latest cloud state without dropping another writer's changes", async () => {
     const token = await connect(); const normal = evalMock.getMockImplementation()!; let raced = false;
     evalMock.mockImplementation(async (script, keys, args) => {
-      if (keys.length === 4 && !raced) { raced = true; const data = base(); data.wallets.cash = 900; records.set(keys[0], JSON.stringify({ data, revision: 5 })); }
+      if (keys.length >= 4 && !raced) { raced = true; const data = base(); data.wallets.cash = 900; records.set(keys[0], JSON.stringify({ data, revision: 5 })); }
       return normal(script, keys, args);
     });
     expect((await save(token)).status).toBe(200); expect(cloud().revision).toBe(6); expect(cloud().data.wallets).toEqual({ maya: 899.75, cash: 900 });
@@ -135,7 +137,7 @@ describe("expense-only Apple Shortcut connection", () => {
     expect(read.body.record.library.expenses).toHaveLength(1);
     const normal = evalMock.getMockImplementation()!;
     evalMock.mockImplementation(async (script, keys, args) => {
-      if (keys.length === 2 && script.includes("maxRevision")) {
+      if (script.includes("maxRevision")) {
         const current = cloud();
         if (args[0] !== current.revision) return JSON.stringify({ ok: false, conflict: true, raw: records.get(keys[0]), revision: current.revision });
         throw new Error("A stale browser write should never be accepted");
@@ -149,7 +151,7 @@ describe("expense-only Apple Shortcut connection", () => {
 
   it("checks revocation atomically at the moment of the wallet update", async () => {
     const token = await connect(); const normal = evalMock.getMockImplementation()!;
-    evalMock.mockImplementation(async (script, keys, args) => { if (keys.length === 4) records.delete(keys[2]); return normal(script, keys, args); });
+    evalMock.mockImplementation(async (script, keys, args) => { if (keys.length >= 4) records.delete(keys[2]); return normal(script, keys, args); });
     expect((await save(token)).status).toBe(401); expect(cloud().data.wallets.maya).toBe(1000);
   });
   it("rejects insufficient, deleted, or archived wallets without changing cloud data", async () => {
@@ -216,6 +218,7 @@ describe("per-run wallet picker", () => {
     expect((await save(token, selected)).body).toEqual(result.body);
     expect((await save(token, { ...selected, walletId: "maya" })).status).toBe(409);
     expect(cloud().revision).toBe(5);
+    expect(JSON.parse(records.get("finance_meta_g_account-a")!)).toMatchObject({ revision: 5 });
   });
   it("requires a choice and refuses unauthorized, newly created, deleted, or archived wallets", async () => {
     const token = await picker();
@@ -276,6 +279,7 @@ describe("shortcut transfers, added money, and keyless refresh", () => {
     expect(first.status).toBe(200);
     expect(first.body.success).toBe(true);
     expect(cloud().revision).toBe(5);
+    expect(JSON.parse(records.get("finance_meta_g_account-a")!)).toMatchObject({ revision: 5 });
     expect(cloud().data.wallets).toEqual({ maya: 734.5, cash: 750.5 });
     expect(cloud().data.library.manualTransactions[0]).toMatchObject({
       type: "transfer",
@@ -324,6 +328,7 @@ describe("shortcut transfers, added money, and keyless refresh", () => {
     const first = await save(token, incomePayload);
     expect(first.status).toBe(200);
     expect(cloud().revision).toBe(5);
+    expect(JSON.parse(records.get("finance_meta_g_account-a")!)).toMatchObject({ revision: 5 });
     expect(cloud().data.wallets).toEqual({ maya: 1000, cash: 825.75 });
     expect(cloud().data.library.manualTransactions[0]).toMatchObject({
       type: "income",

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useCloudSync, notifyAuthTokenChanged, setLocalPasscode, loadScopedConflictBackups, loadScopedFinanceData } from './useCloudSync';
+import { useCloudSync, SYNC_POLL_INTERVAL_MS, notifyAuthTokenChanged, setLocalPasscode, loadScopedConflictBackups, loadScopedFinanceData } from './useCloudSync';
 import { INITIAL_UNIFIED_DATA } from '../constants/initialData';
 
 const mockFetch = vi.fn();
@@ -2116,7 +2116,7 @@ describe('useCloudSync', () => {
         }),
       });
 
-      await act(() => vi.advanceTimersByTimeAsync(3000));
+      await act(() => vi.advanceTimersByTimeAsync(SYNC_POLL_INTERVAL_MS));
       expect(mockFetch.mock.calls.map(([url]) => url.split("&")[0])).toEqual([
         "/api/sync?version_only=true", expect.stringContaining("/api/sync?t="),
       ]);
@@ -2124,6 +2124,32 @@ describe('useCloudSync', () => {
         expect.objectContaining({ targetFund: 99000, updatedAt: 2000 }),
       );
       expect(localStorage.getItem("ft_sync_base_revision_user_123")).toBe("11");
+    });
+
+    it("uses a single throttled version_only check on focus + visibilitychange instead of pulling the full blob", async () => {
+      const localData = { ...globalData, updatedAt: 3000, targetFund: 11000 };
+      localStorage.setItem("ft_sync_base_revision_user_123", "10");
+      renderHook(() => useCloudSync(localData, setGlobalData, showToast));
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      mockFetch.mockReset();
+
+      mockFetch.mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ updatedAt: 3000, revision: 10 }),
+      });
+
+      // Advance past throttle window, then fire focus + visibilitychange back-to-back
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Only ONE lightweight version_only check fires; zero full-blob GETs when revision matches
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(String(mockFetch.mock.calls[0][0])).toContain("version_only=true");
     });
 
     it.each([
@@ -2404,9 +2430,9 @@ describe('useCloudSync', () => {
         });
       });
 
-      // Advance 3000ms to fire the 3-second version poll under Account A (user_123)
+      // Advance SYNC_POLL_INTERVAL_MS to fire the background version poll under Account A (user_123)
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(SYNC_POLL_INTERVAL_MS);
       });
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
