@@ -1,7 +1,8 @@
-import type { Expense, UnifiedFinanceData } from '../types/finance';
+import type { Expense, Receivable, UnifiedFinanceData } from '../types/finance';
 import { isValidDateKey } from './dateHelpers';
 import { parseWalletBalance, validateActiveWalletAssignment } from './financeHelpers';
 import { generateId } from './idHelpers';
+import { hasReceivableCollectionActivity } from './splitExpense';
 
 export interface ExpenseForm {
   merchant: string;
@@ -9,6 +10,10 @@ export interface ExpenseForm {
   category: string;
   wallet: string;
   date: string;
+  isReimbursable?: boolean;
+  reimbursableAmount?: string | number;
+  reimbursableFrom?: string;
+  reimbursableDate?: string;
 }
 export interface ExpenseChange {
   id: string;
@@ -16,9 +21,13 @@ export interface ExpenseChange {
   after?: Expense;
   index: number;
   beforeRevision?: string;
+  /** Optional linked reimbursement inflow atomically created alongside this expense. */
+  createdReceivable?: Receivable;
+  /** Optional uncollected reimbursement inflow atomically removed when deleting this expense. */
+  removedReceivable?: Receivable;
 }
 export type ExpenseTransitionResult =
-  | { ok: true; data: UnifiedFinanceData; expense?: Expense; refundAmount?: number; change?: ExpenseChange }
+  | { ok: true; data: UnifiedFinanceData; expense?: Expense; createdReceivable?: Receivable; removedReceivableId?: string; refundAmount?: number; change?: ExpenseChange }
   | { ok: false; data: UnifiedFinanceData; error: string };
 
 export function expenseCents(value: unknown): number | null {
@@ -93,7 +102,30 @@ export function applyExpenseReplay(prev: UnifiedFinanceData, change: ExpenseChan
   const nextRevision = direction === 'Undo' ? change.beforeRevision : change.id;
   if (nextRevision === undefined) delete expenseRevisions[id];
   else expenseRevisions[id] = nextRevision;
-  return { ok: true, data: { ...prev, expenseRevisions, wallets, library: { ...prev.library, expenses: nextExpenses },
+
+  let nextReceivables = prev.library.receivables ?? [];
+  if (change.createdReceivable) {
+    const rec = change.createdReceivable;
+    if (direction === 'Undo') {
+      if (!hasReceivableCollectionActivity(prev, rec.id)) {
+        nextReceivables = nextReceivables.filter(item => item.id !== rec.id);
+      }
+    } else if (!nextReceivables.some(item => item.id === rec.id)) {
+      nextReceivables = [...nextReceivables, { ...rec }];
+    }
+  }
+  if (change.removedReceivable) {
+    const rec = change.removedReceivable;
+    if (direction === 'Undo') {
+      if (!nextReceivables.some(item => item.id === rec.id)) {
+        nextReceivables = [...nextReceivables, { ...rec }];
+      }
+    } else if (!hasReceivableCollectionActivity(prev, rec.id)) {
+      nextReceivables = nextReceivables.filter(item => item.id !== rec.id);
+    }
+  }
+
+  return { ok: true, data: { ...prev, expenseRevisions, wallets, library: { ...prev.library, expenses: nextExpenses, receivables: nextReceivables },
     updatedAt: Math.max(Date.now(), (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1) }, expense: replacement };
 }
 

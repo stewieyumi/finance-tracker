@@ -6,7 +6,7 @@ import {
   ReceivableViewModel,
   UnifiedFinanceData
 } from "../types/finance";
-import { parseDateKey } from "./dateHelpers";
+import { getMonthRange, isValidMonthRange, parseDateKey } from "./dateHelpers";
 import { goalSourceLabel, readGoalProgress, readSavingsGoalProgress } from "./goalProgress";
 import { reconcileWalletBalances } from "./financeHelpers";
 import { budgetMonthRange, effectiveBudget } from "./budgeting";
@@ -137,11 +137,42 @@ export function buildFinancialSummary({
       (!row.id || ledgerIds.get(row.id) !== 1 || expenseCents(row.amount) === null || (row.transferFee !== undefined && expenseCents(row.transferFee) === null)))));
   const ledgerIncomeLines = ledger.filter(row => row.type === "income").map(row => `  • ${transactionDay(row.date)}: ${row.title}: ${sym}${fmt(row.amount)} [${row.postingMode === "wallet" ? "wallet entry" : "history only"}]`).join("\n") || "  • None";
   const debt = reconcileDebt(globalData, selectedMonth);
-  const debtLines = debt.loans.map(loan => [
-    `  • ${loan.name}${loan.archived ? " [archived]" : ""}: ${loan.paidInstallments}/${loan.totalMonths} installments; ${sym}${fmt(loan.totalPaid)} paid; ${loan.remainingScheduled === null ? "remaining schedule unknown" : `${sym}${fmt(loan.remainingScheduled)} remaining scheduled`}${loan.status === "incomplete" ? " — History needs review" : loan.approximate ? " — Historical payments" : ""}`,
-    ...loan.issues.map(issue => `    Review: ${issue}`),
-    ...loan.estimateNotes.map(note => `    Historical entry: ${note}`),
-  ].join("\n")).join("\n") || "  • No installment plans";
+  const debtLines = debt.loans.map(loan => {
+    const scheduleNotes: string[] = [];
+    if (
+      loan.startMonth &&
+      loan.endMonth &&
+      loan.monthlyAmount !== null &&
+      isValidMonthRange(loan.startMonth, loan.endMonth)
+    ) {
+      const months = getMonthRange(loan.startMonth, loan.endMonth);
+      const hasVariable = months.some(m => {
+        const ov = globalData.logs?.[m]?.billOverrides?.[loan.id];
+        return typeof ov === "number" && Number.isFinite(ov) && Math.round(ov * 100) !== Math.round(loan.monthlyAmount! * 100);
+      });
+      if (hasVariable) {
+        const unpaidEntries = months
+          .filter(m => !globalData.logs?.[m]?.billsPaid?.includes(loan.id))
+          .map(m => {
+            const ov = globalData.logs?.[m]?.billOverrides?.[loan.id];
+            const amt = typeof ov === "number" && Number.isFinite(ov) ? ov : loan.monthlyAmount!;
+            const shortM = m.replace(/^([A-Za-z]{3})[A-Za-z]*/, "$1");
+            return `${shortM}: ${sym}${fmt(amt)}`;
+          });
+        if (unpaidEntries.length > 0) {
+          const shown = unpaidEntries.slice(0, 12).join(" · ");
+          const suffix = unpaidEntries.length > 12 ? ` · +${unpaidEntries.length - 12} more` : "";
+          scheduleNotes.push(`    Upcoming monthly schedule: ${shown}${suffix}`);
+        }
+      }
+    }
+    return [
+      `  • ${loan.name}${loan.archived ? " [archived]" : ""}: ${loan.paidInstallments}/${loan.totalMonths} installments; ${sym}${fmt(loan.totalPaid)} paid; ${loan.remainingScheduled === null ? "remaining schedule unknown" : `${sym}${fmt(loan.remainingScheduled)} remaining scheduled`}${loan.status === "incomplete" ? " — History needs review" : loan.approximate ? " — Historical payments" : ""}`,
+      ...scheduleNotes,
+      ...loan.issues.map(issue => `    Review: ${issue}`),
+      ...loan.estimateNotes.map(note => `    Historical entry: ${note}`),
+    ].join("\n");
+  }).join("\n") || "  • No installment plans";
   const gigs = globalData.library.shoots ?? [];
   const gigLines = gigs.map(gig => `  • ${gig.title}: ${gig.date || "Date not set"} · ${gig.completed ? "Done" : gig.status}${gig.category ? ` · ${gig.category}` : ""}`).join("\n") || "  • No gigs/tasks saved";
   const goal = readGoalProgress(globalData, targetMilestoneFund);

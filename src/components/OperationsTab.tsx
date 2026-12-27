@@ -21,6 +21,7 @@ import {
   ShootStatus,
   EditFormData,
   CustomWallet,
+  MonthLog,
 } from "../types/finance";
 import type { LinkedInflowDraft } from "../hooks/useShootActions";
 
@@ -40,6 +41,8 @@ interface OperationsTabProps {
   onPayAhead?: () => void;
 
   onConfirmPriorBillPayments?: (billId: string, months: string[]) => void;
+  onSaveLoanSchedule?: (billId: string, overrides: Record<string, number>, updatedEndMonth?: string) => boolean;
+  logs?: Record<string, MonthLog>;
   onToggleBillStatus: (bill: BillViewModel, skipWalletMutation?: boolean) => void;
   onAddBill: (bill: {
     name: string;
@@ -49,6 +52,7 @@ interface OperationsTabProps {
     startMonth: string;
     endMonth: string;
     wallet?: string;
+    monthlyOverrides?: Record<string, number>;
   }) => Bill | null;
   onDeleteBill: (id: string) => void;
   onSaveBillEdit: (
@@ -121,6 +125,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
 
   onToggleBillStatus,
   onConfirmPriorBillPayments,
+  onSaveLoanSchedule,
+  logs,
   onAddBill,
   onDeleteBill,
   onSaveBillEdit,
@@ -208,6 +214,8 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               selectedMonth={selectedMonth}
               onToggleStatus={onToggleBillStatus}
               onConfirmPriorBillPayments={onConfirmPriorBillPayments}
+              onSaveLoanSchedule={onSaveLoanSchedule}
+              logs={logs}
               onAddBill={onAddBill}
               onDeleteBill={onDeleteBill}
               onSaveEdit={onSaveBillEdit}

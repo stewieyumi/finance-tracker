@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import {
   UnifiedFinanceData,
   Expense,
+  Receivable,
   FinanceTransitionCommitter
 } from "../types/finance";
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
@@ -9,6 +10,8 @@ import { applyExpenseEdit, applyExpenseReplay, expenseCents, makeExpenseChange, 
 import type { ExpenseChange, ExpenseForm, ExpenseTransitionResult } from "../utils/expenseChanges";
 export type { ExpenseForm, ExpenseTransitionResult } from "../utils/expenseChanges";
 import { generateId } from "../utils/idHelpers";
+import { isValidDateKey } from "../utils/dateHelpers";
+import { hasReceivableCollectionActivity } from "../utils/splitExpense";
 import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import { getExpenseBudgetWarningMessage } from "../utils/categoryBudgets";
 import {
@@ -41,8 +44,36 @@ export function applyExpenseSave(
 ): ExpenseTransitionResult {
   if (!validExpenseRevisions(prev)) return { ok: false, data: prev, error: "Expense history needs review." };
   const amount = Number(form.amount);
-  if (!form.merchant.trim() || expenseCents(amount) === null || amount <= 0) {
+  const amountCents = expenseCents(amount);
+  if (!form.merchant.trim() || amountCents === null || amount <= 0) {
     return { ok: false, error: "Invalid merchant or amount.", data: prev };
+  }
+
+  let reimbursableAmount: number | undefined;
+  let reimbursableFrom: string | undefined;
+  let reimbursableDate: string | undefined;
+  if (form.isReimbursable) {
+    const owed = Number(form.reimbursableAmount);
+    const owedCents = expenseCents(owed);
+    if (owedCents === null || owedCents <= 0 || owedCents > amountCents) {
+      return {
+        ok: false,
+        error: "Enter a reimbursable amount greater than 0 and up to the total expense.",
+        data: prev,
+      };
+    }
+    const trimmedDate = form.reimbursableDate?.trim() || "";
+    if (trimmedDate && !isValidDateKey(trimmedDate)) {
+      return {
+        ok: false,
+        error: "Choose a valid expected payback date, or leave it blank.",
+        data: prev,
+      };
+    }
+    reimbursableAmount = owedCents / 100;
+    const trimmedFrom = form.reimbursableFrom?.trim() || "";
+    if (trimmedFrom) reimbursableFrom = trimmedFrom;
+    if (trimmedDate) reimbursableDate = trimmedDate;
   }
 
   const routing = resolveWalletRoutingOrReject(form.wallet, prev.settings, prev.wallets);
@@ -60,8 +91,28 @@ export function applyExpenseSave(
     };
   }
 
+  const expenseId = generateId("exp");
+  let createdReceivable: Receivable | undefined;
+  if (reimbursableAmount !== undefined) {
+    const merchantLabel = form.merchant.trim();
+    const recName = reimbursableFrom
+      ? `${merchantLabel} (${reimbursableFrom})`
+      : `Reimbursement: ${merchantLabel}`;
+    createdReceivable = {
+      id: generateId("rec"),
+      name: recName,
+      amount: reimbursableAmount,
+      grossAmount: reimbursableAmount,
+      category: "Reimbursement",
+      frequency: reimbursableDate ? "By Date" : "No Specific Date",
+      ...(reimbursableDate ? { date: reimbursableDate } : {}),
+      wallet: walletId,
+      linkedExpenseId: expenseId,
+    };
+  }
+
   const newExpense: Expense = {
-    id: generateId("exp"),
+    id: expenseId,
     merchant: form.merchant,
     amount,
     deductedAmount: amount,
@@ -69,6 +120,9 @@ export function applyExpenseSave(
     wallet: walletId,
     date: form.date,
     loggedAt,
+    ...(reimbursableAmount !== undefined ? { reimbursableAmount } : {}),
+    ...(reimbursableFrom ? { reimbursableFrom } : {}),
+    ...(createdReceivable ? { linkedReceivableId: createdReceivable.id } : {}),
   };
 
   const nextWallets = { ...prev.wallets };
@@ -77,7 +131,10 @@ export function applyExpenseSave(
     -amount
   );
 
-  const change = makeExpenseChange(prev, undefined, newExpense, 0);
+  const change: ExpenseChange = {
+    ...makeExpenseChange(prev, undefined, newExpense, 0),
+    ...(createdReceivable ? { createdReceivable } : {}),
+  };
   return {
     ok: true,
     data: {
@@ -87,10 +144,14 @@ export function applyExpenseSave(
       library: {
         ...prev.library,
         expenses: [newExpense, ...(prev.library.expenses || [])],
+        receivables: createdReceivable
+          ? [...(prev.library.receivables || []), createdReceivable]
+          : prev.library.receivables || [],
       },
       updatedAt: Date.now(),
     },
     expense: newExpense,
+    ...(createdReceivable ? { createdReceivable } : {}),
     change,
   };
 }
@@ -137,7 +198,18 @@ export function applyExpenseDelete(
     nextWallets[current.wallet] = finalCents / 100;
   }
 
-  const change = makeExpenseChange(prev, current, undefined, (prev.library.expenses || []).findIndex(entry => entry.id === current.id));
+  const linkedReceivable = current.linkedReceivableId
+    ? (prev.library.receivables || []).find(r => r.id === current.linkedReceivableId)
+    : undefined;
+  const removableReceivable =
+    linkedReceivable && !hasReceivableCollectionActivity(prev, linkedReceivable.id)
+      ? linkedReceivable
+      : undefined;
+
+  const change: ExpenseChange = {
+    ...makeExpenseChange(prev, current, undefined, (prev.library.expenses || []).findIndex(entry => entry.id === current.id)),
+    ...(removableReceivable ? { removedReceivable: removableReceivable } : {}),
+  };
   return {
     ok: true,
     data: {
@@ -147,10 +219,14 @@ export function applyExpenseDelete(
       library: {
         ...prev.library,
         expenses: (prev.library.expenses || []).filter(e => e.id !== current.id),
+        receivables: removableReceivable
+          ? (prev.library.receivables || []).filter(r => r.id !== removableReceivable.id)
+          : prev.library.receivables || [],
       },
       updatedAt: Date.now(),
     },
     refundAmount,
+    ...(removableReceivable ? { removedReceivableId: removableReceivable.id } : {}),
     change,
   };
 }
@@ -238,7 +314,9 @@ export function useExpenseActions({
       }
 
       const budgetWarning = getExpenseBudgetWarningMessage(outcome.data, form.date, form.category);
-      const baseToast = `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
+      const baseToast = outcome.createdReceivable
+        ? `Logged ${getCurrencySymbol()}${amount} & created ${formatPHP(outcome.createdReceivable.amount)} reimbursement inflow`
+        : `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
       showExpenseChange(
         budgetWarning ? `${baseToast} · ${budgetWarning}` : baseToast,
         outcome.change
@@ -254,9 +332,17 @@ export function useExpenseActions({
       const expectedRevision = globalData.expenseRevisions?.[exp.id] ?? null;
       const refundAmount = exp.deductedAmount ?? exp.amount;
 
+      const hasUncollectedLinkedInflow = Boolean(
+        exp.linkedReceivableId &&
+          (globalData.library.receivables || []).some(r => r.id === exp.linkedReceivableId) &&
+          !hasReceivableCollectionActivity(globalData, exp.linkedReceivableId)
+      );
+
       if (
         !confirm(
-          `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
+          hasUncollectedLinkedInflow
+            ? `Delete ${exp.merchant}, refund ${getCurrencySymbol()}${refundAmount} to your wallet, and remove its uncollected reimbursement inflow?`
+            : `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
         )
       ) {
         return;

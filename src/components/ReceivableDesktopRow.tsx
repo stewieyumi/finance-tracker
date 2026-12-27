@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertCircle, Calendar, Camera, Check, CreditCard, Hourglass, X } from "lucide-react";
+import { AlertCircle, Calendar, Camera, Check, CreditCard, Hourglass, Receipt, X } from "lucide-react";
 import { ReceivableViewModel, Shoot } from "../types/finance";
 import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
@@ -110,6 +110,12 @@ export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
               <span className="truncate">{linkedShoot.title}</span>
               {linkedShoot.completed && <span className="shrink-0 opacity-80">· Done</span>}
             </button>
+          )}
+          {rec.linkedExpenseId && (
+            <span className="mt-1 inline-flex items-center gap-1 rounded-md chip-blue px-1.5 py-0.5 text-[10px] font-medium">
+              <Receipt size={9} aria-hidden="true" className="shrink-0" />
+              <span>From expense</span>
+            </span>
           )}
         </div>
       </td>

@@ -42,6 +42,12 @@ export interface Expense {
   category: ExpenseCategory | string;
   wallet: string;
   date: string;
+  /** Optional portion of this expense owed back by friends or a client (always <= amount). */
+  reimbursableAmount?: number;
+  /** Optional label for who owes the reimbursement (e.g. "Friends", "Acme Client"). */
+  reimbursableFrom?: string;
+  /** Optional auto-created Receivable.id tracking the reimbursement inflow. */
+  linkedReceivableId?: string;
 }
 
 export interface Bill {
@@ -87,6 +93,8 @@ export interface Receivable {
   endMonth?: string;
   /** Optional linked Gig / Task ID (Shoot.id) that this inflow corresponds to. */
   linkedShootId?: string;
+  /** Optional linked split/reimbursable Expense.id that generated this reimbursement inflow. */
+  linkedExpenseId?: string;
 }
 
 export interface ReceivableViewModel extends Receivable {
