@@ -24,7 +24,9 @@ import {
   CheckCircle2,
   FileText,
   Plus,
-  Pin
+  Pin,
+  Sparkles,
+  X
 } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { MilestoneProgressBar } from "./MilestoneProgressBar";
@@ -41,6 +43,7 @@ import {
 import { calculateMonthlyDepositNeeded, calculateSafeToSpend } from "../utils/financialAnalytics";
 import { goalSourceLabel, selectDashboardFeaturedGoal } from "../utils/goalProgress";
 import { reconcileWalletBalances, validateActiveWalletAssignment } from "../utils/financeHelpers";
+import { buildMonthlyRecap, dismissRecapMonth, readDismissedRecapMonth } from "../utils/monthlyRecap";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
 
@@ -148,6 +151,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [showPaydayModal, setShowPaydayModal] = useState(false);
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
+  const [dismissedRecap, setDismissedRecap] = useState<string | null>(() => readDismissedRecapMonth());
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -159,6 +163,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     () => selectDashboardFeaturedGoal(globalData, targetMilestoneFund),
     [globalData, targetMilestoneFund]
   );
+  const monthlyRecap = useMemo(
+    () => buildMonthlyRecap(globalData, selectedMonth),
+    [globalData, selectedMonth]
+  );
+  const showMonthlyRecap = Boolean(monthlyRecap && dismissedRecap !== monthlyRecap.month);
   const goal = featuredGoal.progress;
   const milestoneBalance = goal.amount;
 
@@ -735,6 +744,89 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <button type="button" onClick={() => onOpenSettings("baselines")} className="min-h-11 rounded-xl px-3 text-xs font-medium text-muted hover:bg-fill">Set up regular pay</button>
         </div>
       </div>)}
+
+      {/* 4.5 MONTHLY RECAP CARD (previous month snapshot, dismissible) */}
+      {showMonthlyRecap && monthlyRecap && (
+        <section
+          aria-label={`${monthlyRecap.month} recap`}
+          className="dashboard-material rounded-2xl p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Sparkles size={13} className="text-blue-400 shrink-0" aria-hidden="true" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-primary">
+                  {monthlyRecap.month} Recap
+                </h2>
+                {monthlyRecap.spendingDeltaPercent !== null && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      monthlyRecap.spendingDeltaPercent <= 0 ? "chip-emerald" : "chip-amber"
+                    }`}
+                  >
+                    {monthlyRecap.spendingDeltaPercent > 0 ? "+" : ""}
+                    {monthlyRecap.spendingDeltaPercent}% vs {monthlyRecap.priorMonth.split(" ")[0]}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] text-muted">
+                Quick look back at your previous month’s spending, income, and bills.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label={`Dismiss ${monthlyRecap.month} recap`}
+              onClick={() => {
+                dismissRecapMonth(monthlyRecap.month);
+                setDismissedRecap(monthlyRecap.month);
+              }}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-faint transition hover:bg-fill hover:text-primary"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Total Spent</span>
+              <span className="privacy-blur mt-1 block break-all font-mono text-sm font-bold text-strong">
+                {formatPHP(monthlyRecap.totalSpent)}
+              </span>
+            </div>
+            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Income Received</span>
+              <span className="privacy-blur mt-1 block break-all font-mono text-sm font-bold text-positive">
+                {formatPHP(monthlyRecap.incomeReceived)}
+              </span>
+            </div>
+            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Top Category</span>
+              <span className="mt-1 block truncate font-semibold text-primary">
+                {monthlyRecap.topCategory ? monthlyRecap.topCategory.name : "None"}
+              </span>
+              {monthlyRecap.topCategory && (
+                <span className="privacy-blur block font-mono text-[11px] text-muted">
+                  {formatPHP(monthlyRecap.topCategory.amount)}
+                </span>
+              )}
+            </div>
+            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Bills Settled</span>
+              <span className="mt-1 block font-mono text-sm font-bold text-primary">
+                {monthlyRecap.billsSettled} paid
+              </span>
+              {onOpenLedger && (
+                <button
+                  type="button"
+                  onClick={onOpenLedger}
+                  className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-400 hover:underline"
+                >
+                  Review history <ArrowRight size={10} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 5. RECENT ACTIVITY */}
       <ErrorBoundary>

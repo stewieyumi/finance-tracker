@@ -81,14 +81,17 @@ export function applyExpenseSave(
     return { ok: false, error: routing.message, data: prev };
   }
   const walletId = routing.walletId;
+  const skipWalletDeduction = form.alreadyInBalance === true;
 
-  const currentBal = getSafeWalletBalance(prev.wallets?.[walletId], 0);
-  if (!hasSufficientWalletBalance(currentBal, amount)) {
-    return {
-      ok: false,
-      error: insufficientExpenseBalanceMessage(prev, walletId, currentBal, amount),
-      data: prev
-    };
+  if (!skipWalletDeduction) {
+    const currentBal = getSafeWalletBalance(prev.wallets?.[walletId], 0);
+    if (!hasSufficientWalletBalance(currentBal, amount)) {
+      return {
+        ok: false,
+        error: insufficientExpenseBalanceMessage(prev, walletId, currentBal, amount),
+        data: prev
+      };
+    }
   }
 
   const expenseId = generateId("exp");
@@ -115,7 +118,7 @@ export function applyExpenseSave(
     id: expenseId,
     merchant: form.merchant,
     amount,
-    deductedAmount: amount,
+    deductedAmount: skipWalletDeduction ? 0 : amount,
     category: form.category,
     wallet: walletId,
     date: form.date,
@@ -126,10 +129,12 @@ export function applyExpenseSave(
   };
 
   const nextWallets = { ...prev.wallets };
-  nextWallets[walletId] = applyWalletTransaction(
-    nextWallets[walletId],
-    -amount
-  );
+  if (!skipWalletDeduction) {
+    nextWallets[walletId] = applyWalletTransaction(
+      nextWallets[walletId],
+      -amount
+    );
+  }
 
   const change: ExpenseChange = {
     ...makeExpenseChange(prev, undefined, newExpense, 0),
@@ -297,10 +302,12 @@ export function useExpenseActions({
       }
       const walletId = routing.walletId;
 
-      const currentBal = getSafeWalletBalance(globalData.wallets?.[walletId], 0);
-      if (!hasSufficientWalletBalance(currentBal, amount)) {
-        onError(insufficientExpenseBalanceMessage(globalData, walletId, currentBal, amount));
-        return;
+      if (!form.alreadyInBalance) {
+        const currentBal = getSafeWalletBalance(globalData.wallets?.[walletId], 0);
+        if (!hasSufficientWalletBalance(currentBal, amount)) {
+          onError(insufficientExpenseBalanceMessage(globalData, walletId, currentBal, amount));
+          return;
+        }
       }
 
       const loggedAt = new Date().toISOString();
@@ -316,7 +323,9 @@ export function useExpenseActions({
       const budgetWarning = getExpenseBudgetWarningMessage(outcome.data, form.date, form.category);
       const baseToast = outcome.createdReceivable
         ? `Logged ${getCurrencySymbol()}${amount} & created ${formatPHP(outcome.createdReceivable.amount)} reimbursement inflow`
-        : `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
+        : form.alreadyInBalance
+          ? `Logged ${getCurrencySymbol()}${amount} (wallet balance unchanged)`
+          : `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
       showExpenseChange(
         budgetWarning ? `${baseToast} · ${budgetWarning}` : baseToast,
         outcome.change
@@ -338,13 +347,15 @@ export function useExpenseActions({
           !hasReceivableCollectionActivity(globalData, exp.linkedReceivableId)
       );
 
-      if (
-        !confirm(
-          hasUncollectedLinkedInflow
-            ? `Delete ${exp.merchant}, refund ${getCurrencySymbol()}${refundAmount} to your wallet, and remove its uncollected reimbursement inflow?`
-            : `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
-        )
-      ) {
+      const confirmMsg = refundAmount > 0
+        ? hasUncollectedLinkedInflow
+          ? `Delete ${exp.merchant}, refund ${getCurrencySymbol()}${refundAmount} to your wallet, and remove its uncollected reimbursement inflow?`
+          : `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
+        : hasUncollectedLinkedInflow
+          ? `Delete ${exp.merchant} and remove its uncollected reimbursement inflow? (Your wallet balance won't change.)`
+          : `Delete ${exp.merchant}? (Your wallet balance won't change.)`;
+
+      if (!confirm(confirmMsg)) {
         return;
       }
 
@@ -357,7 +368,10 @@ export function useExpenseActions({
         return;
       }
 
-      showExpenseChange("Expense deleted and refunded.", outcome.change);
+      showExpenseChange(
+        refundAmount > 0 ? "Expense deleted and refunded." : "Expense deleted.",
+        outcome.change
+      );
     },
     [globalData, setGlobalData, commitExpenseTransition, showToast]
   );

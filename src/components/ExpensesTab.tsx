@@ -103,6 +103,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     category: "Food & Dining" as ExpenseCategory | string,
     wallet: defaultWallet,
     date: getLocalToday(),
+    alreadyInBalance: false,
     isReimbursable: false,
     reimbursableAmount: "",
     reimbursableFrom: "",
@@ -219,6 +220,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
       category: "Food & Dining",
       wallet: defaultWallet,
       date: getLocalToday(),
+      alreadyInBalance: false,
       isReimbursable: false,
       reimbursableAmount: "",
       reimbursableFrom: "",
@@ -247,6 +249,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
       category: expense.category,
       wallet: expense.wallet,
       date: expense.date,
+      alreadyInBalance: expense.deductedAmount === 0,
       isReimbursable: false,
       reimbursableAmount: "",
       reimbursableFrom: "",
@@ -601,9 +604,14 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="privacy-blur text-[13px] font-semibold text-strong truncate">{exp.merchant}</div>
-                        <div className="flex items-center gap-2 text-[10px] text-muted mt-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted mt-1">
                           <span className="truncate text-muted">{exp.category}</span>
                           <span className="privacy-blur truncate text-muted before:mr-1 before:content-['·']">{allWallets.find(w => w.id === exp.wallet)?.label || exp.wallet}</span>
+                          {exp.deductedAmount === 0 && (
+                            <span className="rounded-md bg-fill px-1.5 py-0.5 text-[9px] font-medium text-muted">
+                              Balance unchanged
+                            </span>
+                          )}
                         </div>
                         {reimbursement && (
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -800,6 +808,23 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                 </div>
 
                 {!editingExpense && (
+                  <label className="flex items-start gap-2.5 rounded-xl border border-subtle bg-surface-low p-3 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.alreadyInBalance}
+                      onChange={e => setForm(prev => ({ ...prev, alreadyInBalance: e.target.checked }))}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-primary">Already reflected in my balance</span>
+                      <span className="block text-[11px] leading-snug text-muted">
+                        Track this expense in spending &amp; budgets without deducting from your wallet again.
+                      </span>
+                    </span>
+                  </label>
+                )}
+
+                {!editingExpense && (
                   <SplitExpenseFields
                     idPrefix={expenseFormId}
                     totalAmountStr={form.amount}
@@ -815,7 +840,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   Paste receipt text
                 </button>}
                 <button type="submit" disabled={isScanning} className={`${entryDialogStyles.primary} w-full`}>
-                  <CheckCircle2 size={14} /> {editingExpense ? "Save Changes" : "Save & Deduct"}
+                  <CheckCircle2 size={14} /> {editingExpense ? "Save Changes" : form.alreadyInBalance ? "Save Expense" : "Save & Deduct"}
                 </button>
               </fieldset>
             </form>

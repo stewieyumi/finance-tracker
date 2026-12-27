@@ -117,6 +117,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
     category: "Food & Dining" as ExpenseCategory | string,
     wallet: defaultWallet,
     date: getLocalToday(),
+    alreadyInBalance: false,
     isReimbursable: false,
     reimbursableAmount: "",
     reimbursableFrom: "",
@@ -482,6 +483,21 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-subtle bg-surface-low p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.alreadyInBalance}
+                  onChange={e => setForm(prev => ({ ...prev, alreadyInBalance: e.target.checked }))}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+                />
+                <span className="min-w-0">
+                  <span className="block font-semibold text-primary">Already reflected in my balance</span>
+                  <span className="block text-[11px] leading-snug text-muted">
+                    Track this expense in spending &amp; budgets without deducting from your wallet again.
+                  </span>
+                </span>
+              </label>
 
               <SplitExpenseFields
                 idPrefix={formId}
