@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
+import { CURRENT_SCHEMA_VERSION, INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import { UnifiedFinanceData } from "../types/finance";
 import {
+  ensureSchemaVersion,
   migrateBaseWallets,
   migrateLegacyBills,
 } from "./financeMigrations";
+import { isValidFinanceBackup } from "./validationHelpers";
 
 const createTestData = (): UnifiedFinanceData => ({
   ...structuredClone(INITIAL_UNIFIED_DATA),
@@ -166,4 +168,17 @@ it("restarts both metadata migrations without changing balances or historical re
   expect(migrated.wallets).toBe(data.wallets);
   expect(migrated.logs).toBe(data.logs);
   expect(migrateLegacyBills(migrateBaseWallets(migrated))).toBe(migrated);
+});
+
+it("stamps schemaVersion idempotently and validates it in backups without breaking legacy exports", () => {
+  const legacy = createTestData();
+  delete legacy.schemaVersion;
+
+  expect(isValidFinanceBackup(legacy)).toBe(true);
+  const stamped = ensureSchemaVersion(legacy);
+  expect(stamped.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+  expect(ensureSchemaVersion(stamped)).toBe(stamped);
+  expect(isValidFinanceBackup(stamped)).toBe(true);
+  expect(isValidFinanceBackup({ ...stamped, schemaVersion: 0 })).toBe(false);
+  expect(isValidFinanceBackup({ ...stamped, schemaVersion: 1.5 })).toBe(false);
 });

@@ -320,9 +320,9 @@ export function applyBillStatusToggle(
       billSettlements: { ...monthLog.billSettlements, [bill.id]: nextSettlements }
     } : {}),
     paymentDates: willBePaid
-      ? { ...(monthLog.paymentDates || {}), [bill.id]: isRedo ? activeSettlement.paidAt : todayStr }
+      ? { ...monthLog.paymentDates, [bill.id]: isRedo ? activeSettlement.paidAt : todayStr }
       : (() => {
-          const pd = { ...(monthLog.paymentDates || {}) };
+          const pd = { ...monthLog.paymentDates };
           delete pd[bill.id];
           return pd;
         })(),

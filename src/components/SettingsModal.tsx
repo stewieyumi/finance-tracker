@@ -919,7 +919,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                         try {
                           const log = window.localStorage.getItem('scanner_status');
                           return log ? JSON.stringify(JSON.parse(log), null, 2) : 'No recent scans.';
-                        } catch (e) {
+                        } catch {
                           return 'No recent scans.';
                         }
                       })()}

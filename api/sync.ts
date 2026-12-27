@@ -139,7 +139,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         }
 
         googleSub = tokenInfo.sub;
-      } catch (err) {
+      } catch {
         return res.status(500).json({ error: "Internal error validating Google token." });
       }
     }

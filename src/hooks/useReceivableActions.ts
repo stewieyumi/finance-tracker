@@ -293,7 +293,7 @@ export function applyReceivableStatusToggle(
     };
   }
 
-  const nextPaymentDates = { ...(monthLog.paymentDates || {}) };
+  const nextPaymentDates = { ...monthLog.paymentDates };
   if (newCollected || newAmountReceived > 0) {
     nextPaymentDates[receivable.id] = todayStr;
   } else {
@@ -319,7 +319,7 @@ export function applyReceivableStatusToggle(
             : {}),
           paymentDates: nextPaymentDates,
           recsCollected: {
-            ...(monthLog.recsCollected || {}),
+            ...monthLog.recsCollected,
             [receivable.id]: { amountReceived: newAmountReceived, collected: newCollected }
           }
         }
@@ -452,9 +452,9 @@ export function applyAddPayment(
             ...monthLog.receivableSettlements,
             [receivable.id]: [...(monthLog.receivableSettlements?.[receivable.id] ?? []), settlement]
           },
-          paymentDates: { ...(monthLog.paymentDates || {}), [receivable.id]: todayStr },
+          paymentDates: { ...monthLog.paymentDates, [receivable.id]: todayStr },
           recsCollected: {
-            ...(monthLog.recsCollected || {}),
+            ...monthLog.recsCollected,
             [receivable.id]: nextStatus
           }
         }
@@ -516,7 +516,7 @@ export function applyMarkFinalPayDone(
         [targetMonth]: {
           ...monthLog,
           recsCollected: {
-            ...(monthLog?.recsCollected || {}),
+            ...monthLog?.recsCollected,
             [receivable.id]: nextStatus
           }
         }

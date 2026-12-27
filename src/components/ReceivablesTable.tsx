@@ -1,12 +1,11 @@
 import { roundMoney } from "../utils/currency";
 import { isValidTwiceMonthlySchedule, normalizePaydayDays, isValidDateKey } from "../utils/dateHelpers";
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Check, Hourglass, Plus, ArrowDownLeft, Filter, ChevronDown, X, Eye, EyeOff, FileText, Share2, CalendarPlus } from "lucide-react";
-import { Receivable, ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet, Shoot } from "../types/finance";
-import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
+import { Check, Plus, ArrowDownLeft, Filter, ChevronDown, Eye, EyeOff, FileText, Share2, CalendarPlus } from "lucide-react";
+import { ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet, Shoot } from "../types/finance";
+import { formatOrdinal } from "../utils/displayHelpers";
 import { filterReceivables, groupReceivablesByHalf } from "../utils/receivablesHelpers";
 import { exportMonthReceivablesToCalendar } from "../utils/calendarExport";
-import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 import { ReceivableMobileRow } from "./ReceivableMobileRow";
 import { ReceivableDesktopRow } from "./ReceivableDesktopRow";
 import { ReceivableEditModal } from "./ReceivableEditModal";
@@ -38,7 +37,7 @@ interface ReceivablesTableProps {
 
 
 export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
-  inflowsLabel, inflowCategories, walletLabels, defaultWallet, customWallets, activeReceivables, availableShoots = [], onJumpToGig, selectedMonth,
+  inflowsLabel, inflowCategories, walletLabels: _walletLabels, defaultWallet, customWallets, activeReceivables, availableShoots = [], onJumpToGig, selectedMonth,
   onToggleStatus, onAddPayment, onMarkFinalPayDone, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
   onImportNotes, onExportNotes
 }) => {

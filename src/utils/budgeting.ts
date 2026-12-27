@@ -3,7 +3,7 @@ import { reconcileWalletBalances, validateActiveWalletAssignment } from "./finan
 import type { MonthlyBudget, UnifiedFinanceData } from '../types/finance';
 import { MONTH_LIST } from '../constants/config';
 import { expenseCents } from './expenseChanges';
-import { isValidDateKey, parseDateKey, parseMonthKey } from './dateHelpers';
+import { getLocalDateKey, isValidDateKey, parseDateKey, parseMonthKey } from './dateHelpers';
 import { transactionDay } from './transactionDates';
 
 export const BUDGET_CATEGORIES = ['Food & Dining', 'Transport', 'Utilities', 'Laundry & Home', 'Shopping', 'Other', 'Commitments', 'Transfer fees'] as const;
@@ -110,7 +110,7 @@ export function readBudgetSpending(data: UnifiedFinanceData, month: string, opti
   return { byDay, spent: total / 100, byCategory: Object.fromEntries(Object.entries(centsByCategory).map(([key, cents]) => [key, cents / 100])), excluded };
 }
 
-export const budgetDateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+export const budgetDateKey = (date = new Date()) => getLocalDateKey(date);
 export function budgetMonthRange(month: string) {
   const start = parseMonthKey(month);
   return { startDate: budgetDateKey(start), endDate: budgetDateKey(new Date(start.getFullYear(), start.getMonth() + 1, 0)) };

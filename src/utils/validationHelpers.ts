@@ -93,7 +93,8 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     !isRecord(data.wallets) || !isRecord(data.library) ||
     !isRecord(data.logs) || !isRecord(data.settings)) return false;
 
-  return (data.expenseRevisions === undefined || (isRecord(data.expenseRevisions)
+  return (data.schemaVersion === undefined || (typeof data.schemaVersion === 'number' && Number.isInteger(data.schemaVersion) && data.schemaVersion >= 1)) &&
+    (data.expenseRevisions === undefined || (isRecord(data.expenseRevisions)
       && Object.entries(data.expenseRevisions).every(([id, revision]) => id.trim() !== '' && typeof revision === 'string' && revision.trim() !== ''))) &&
     (data.settings.milestoneSource === undefined || isGoalSource(data.settings.milestoneSource)) &&
     (data.settings.milestoneBillIds === undefined || isBillIdList(data.settings.milestoneBillIds)) &&

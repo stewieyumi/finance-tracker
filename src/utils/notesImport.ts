@@ -900,7 +900,7 @@ export function applyNotesImport(
   }
 
   const nextCustomWallets: CustomWallet[] = [...(prev.settings?.customWallets ?? [])];
-  const nextWallets: Record<string, number> = { ...(prev.wallets ?? {}) };
+  const nextWallets: Record<string, number> = { ...prev.wallets };
   const reservedSavingsIds = Object.entries(prev.settings?.walletSavings ?? {})
     .filter(([, amount]) => typeof amount === "number" && amount > 0)
     .map(([id]) => id);
@@ -977,7 +977,7 @@ export function applyNotesImport(
     nextCustomWallets.find(w => w.id === id)?.label || id;
 
   const newExpenses: Expense[] = [];
-  const nextExpenseRevisions: Record<string, string> = { ...(prev.expenseRevisions ?? {}) };
+  const nextExpenseRevisions: Record<string, string> = { ...prev.expenseRevisions };
   const loggedAt = new Date(now).toISOString();
 
   for (const item of selectedExpenses) {
@@ -1085,7 +1085,7 @@ export function applyNotesImport(
   }
 
   const nextSettings = {
-    ...(prev.settings ?? {}),
+    ...prev.settings,
     customWallets: nextCustomWallets,
     ...(savingsIdsTouched || prev.settings?.savingsWalletIds !== undefined
       ? { savingsWalletIds: [...nextSavingsIds] }

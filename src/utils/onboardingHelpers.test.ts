@@ -2,8 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   isReturningUser,
   shouldShowOnboarding,
-  hasFinancialData,
-  hasConfiguredSettings,
 } from "./onboardingHelpers";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import { UnifiedFinanceData } from "../types/finance";

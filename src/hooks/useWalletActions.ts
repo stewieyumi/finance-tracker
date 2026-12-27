@@ -1,13 +1,8 @@
 import { applyWalletSavings } from "../utils/walletSavings";
 import { parseWalletBalance, validateActiveWalletAssignment } from "../utils/financeHelpers";
-import { isValidDateKey } from "../utils/dateHelpers";
+import { getLocalDateKey, isValidDateKey } from "../utils/dateHelpers";
 import { generateId } from "../utils/idHelpers";
 import type { UnifiedFinanceData, FinanceTransitionCommitter, WalletMutationOutcome, WalletIncrementOptions, ManualTransaction } from "../types/finance";
-
-function todayDateKey(now: number): string {
-  const date = new Date(now);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 interface UseWalletActionsParams {
   setGlobalData?: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
@@ -80,7 +75,7 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
           const title = typeof options.title === "string" && options.title.trim()
             ? options.title.trim().slice(0, 120)
             : defaultTitle;
-          const date = isValidDateKey(options.date) ? options.date! : todayDateKey(now);
+          const date = isValidDateKey(options.date) ? options.date! : getLocalDateKey(now);
           const expenseCategory = typeof options.category === "string" && options.category.trim()
             ? options.category.trim().slice(0, 60)
             : "Other";
@@ -138,7 +133,7 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
       const title = typeof options?.title === "string" && options.title.trim()
         ? options.title.trim().slice(0, 120)
         : "Quick Add Money";
-      const date = isValidDateKey(options?.date) ? options!.date! : todayDateKey(now);
+      const date = isValidDateKey(options?.date) ? options!.date! : getLocalDateKey(now);
       const historyEntry: ManualTransaction = {
         id: generateId("mt_inc"),
         title,

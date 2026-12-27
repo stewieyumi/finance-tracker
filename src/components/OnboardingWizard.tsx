@@ -310,7 +310,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     const finalPaydays = paydayPreset === "15_30" ? [15, 30] : customPaydayDays;
 
     // Build the wallets map, saving entered starting balances or preserving existing/0 safely
-    const nextWallets = { ...(globalData.wallets || {}) };
+    const nextWallets = { ...globalData.wallets };
     wallets.forEach(w => {
       const existing = globalData.wallets?.[w.id];
       const existingParsed = existing !== undefined ? parseWalletBalance(existing) : null;
@@ -356,7 +356,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     const completedData: UnifiedFinanceData = {
       ...globalData,
       settings: {
-        ...(globalData.settings || {}),
+        ...globalData.settings,
         ...incomeSettings,
         ...(preset ? {
           inflowsLabel: preset.inflows, gigsLabel: preset.gigs,

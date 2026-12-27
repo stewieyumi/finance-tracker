@@ -1,15 +1,11 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { Check, Circle, Edit2, Save, Trash2, Plus, Calendar, CalendarPlus, Filter, ChevronDown, RotateCcw, X, Eye, EyeOff, FileText, Share2 } from "lucide-react";
-import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
-import { LoanProgressBadge } from "./LoanProgressBadge";
-import { BillMobileRow } from "./BillMobileRow";
-import { BillDesktopRow } from "./BillDesktopRow";
+import { Check, Plus, Calendar, CalendarPlus, Filter, ChevronDown, Eye, EyeOff, FileText, Share2 } from "lucide-react";
 import { BillEditModal } from "./BillEditModal";
 import { BillAddModal, type NewBillForm } from "./BillAddModal";
 import { BillPriorPaymentModal } from "./BillPriorPaymentModal";
 import { BillsList } from "./BillsList";
 import { Bill, BillViewModel, BillType, EditFormData, CustomWallet, MonthLog } from "../types/finance";
-import { formatDaysRemaining, getMonthKey, parseMonthKey } from "../utils/dateHelpers";
+import { getMonthKey, parseMonthKey } from "../utils/dateHelpers";
 import { filterBills, sortBills, groupBillsByHalf, BillSortOption } from "../utils/bills/billListHelpers";
 import { PayPeriodFilter } from "./BillsList";
 import { exportMonthBillsToCalendar } from "../utils/calendarExport";

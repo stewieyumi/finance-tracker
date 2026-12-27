@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ShootsTable } from "./ShootsTable";
 import { Shoot } from "../types/finance";
 import { syncShootsToNotion } from "../utils/notionSync";

@@ -3,6 +3,7 @@ import { ArrowDownLeft, Camera, Check, Circle, Edit2, Save, Trash2, Plus, Filter
 import { CustomWallet, Receivable, ReceivableCategory, ReceivableFrequency, ReceivableViewModel, Shoot, ShootCategory, ShootStatus, EditFormData } from "../types/finance";
 import type { LinkedInflowDraft } from "../hooks/useShootActions";
 import { formatCompactMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
+import { getLocalDateKey } from "../utils/dateHelpers";
 import { exportGigToCalendar } from "../utils/calendarExport";
 import { GIG_BOOKING_STATUSES, GIG_CALENDAR_GROUPS, getGigCalendarGroup } from "../utils/gigStatus";
 import { Modal } from "./ui/Modal";
@@ -49,13 +50,10 @@ const formatShortDate = (dateStr?: string) => {
   return dateStr;
 };
 
-const getLocalToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const getLocalToday = () => getLocalDateKey();
 
 export const ShootsTable: React.FC<ShootsTableProps> = React.memo(({
-  calendarSync, canSyncNotion = false, onChangeStatus, gigsLabel, gigCategories, activeShoots,
+  calendarSync, canSyncNotion = false, onChangeStatus, gigsLabel: _gigsLabel, gigCategories, activeShoots,
   activeReceivables = [], allReceivables, customWallets = [], defaultWallet, selectedMonth,
   onToggleCompletion, onAddShoot, onLinkReceivableToShoot, onAddReceivable, onJumpToInflows,
   onDeleteShoot, onSaveEdit, editingId, setEditingId, editForm, setEditForm,

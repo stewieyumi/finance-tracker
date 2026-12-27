@@ -6,6 +6,7 @@ import {
   getMonthRange,
   getDaysUntil,
   getMonthKey,
+  getLocalDateKey,
   isValidMonthRange,
   isValidDateKey
 } from './dateHelpers';
@@ -115,6 +116,14 @@ describe('Date Helpers & Month Math', () => {
       expect(isValidDateKey('2026-08-2')).toBe(false);
       expect(isValidDateKey('August 2026')).toBe(false);
       expect(isValidDateKey('not-a-date')).toBe(false);
+    });
+  });
+
+  describe('getLocalDateKey', () => {
+    it('formats Date instances and epoch timestamps as local YYYY-MM-DD keys', () => {
+      const d = new Date(2026, 0, 5, 14, 30, 0);
+      expect(getLocalDateKey(d)).toBe('2026-01-05');
+      expect(getLocalDateKey(d.getTime())).toBe('2026-01-05');
     });
   });
 });

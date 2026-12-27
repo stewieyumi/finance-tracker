@@ -12,18 +12,12 @@ import React, { useState, useMemo, useRef, useCallback, lazy, Suspense } from "r
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppUpdateBanner } from "./components/AppUpdateBanner";
 import { GoogleLogin, googleLogout } from "@react-oauth/google";
-import { Calendar, Settings, Cloud, Copy, Download, Upload, AlertTriangle, History, ArrowDownLeft, Receipt, CheckCircle2, BarChart2, Sparkles, RefreshCw, Eye, EyeOff, Bell } from "lucide-react";
+import { Calendar, Cloud, Download, AlertTriangle, CheckCircle2, BarChart2, Sparkles, RefreshCw, Eye, EyeOff, Bell } from "lucide-react";
 import { INITIAL_UNIFIED_DATA } from "./constants/initialData";
 import { QUICK_EXPENSE_HASH } from "./constants/config";
 import { getMonthKey, getAdjacentMonth, getDaysUntil, parseMonthKey } from "./utils/dateHelpers";
-import { UnifiedFinanceData, WalletState, EditFormData, TransactionHistoryItem, PaydayExecution, FinanceTransitionCommitter } from "./types/finance";
-import {
-  getWalletForBill,
-  getEffectiveBillAmount,
-  computeBillPerPaydayAmount,
-  computeScaledBaselineAllocations,
-  getReceivableStatus
-} from "./utils/financeHelpers";
+import { UnifiedFinanceData, EditFormData, PaydayExecution, FinanceTransitionCommitter } from "./types/finance";
+import { getEffectiveBillAmount } from "./utils/financeHelpers";
 import { migrateBaseWallets, migrateLegacyBills } from "./utils/financeMigrations";
 
 import { useCloudSync, notifyAuthTokenChanged } from "./hooks/useCloudSync";
@@ -444,7 +438,7 @@ const {
           : [id];
 
       syncedSetGlobalData(prev => {
-        const nextDismissed = { ...(prev.settings?.dismissedNotifications || {}) };
+        const nextDismissed = { ...prev.settings?.dismissedNotifications };
         const now = Date.now();
         idsToDismiss.forEach(dId => {
           nextDismissed[dId] = now;
@@ -464,7 +458,7 @@ const {
 
   const handleClearAllNotifications = useCallback(() => {
     syncedSetGlobalData(prev => {
-      const newDismissed = { ...(prev.settings?.dismissedNotifications || {}) };
+      const newDismissed = { ...prev.settings?.dismissedNotifications };
       const now = Date.now();
       notifications.forEach(n => {
         newDismissed[n.id] = now;
@@ -810,7 +804,6 @@ const { saveShootEdit } = useShootSaveActions({
     isOnline,
     syncNeedsSignIn,
     debugLog,
-    setDebugLog,
     forceManualSync,
     pullLatestData,
     commitDataChange,
@@ -924,7 +917,7 @@ const { saveShootEdit } = useShootSaveActions({
   } = useFinanceCalculations(globalData, selectedMonth);
 
   const walletDisplayLabels = useMemo(() => {
-    const map: Record<string, string> = { ...(globalData?.settings?.walletLabels || {}) };
+    const map: Record<string, string> = { ...globalData?.settings?.walletLabels };
     [...(globalData?.settings?.archivedWallets ?? []), ...(globalData?.settings?.customWallets ?? [])].forEach(w => {
       map[w.id] = w.label;
     });
@@ -1031,7 +1024,7 @@ const { saveShootEdit } = useShootSaveActions({
     pullLatestData(false);
   };
 
-    const { pullProgress } = usePullToRefresh(
+  usePullToRefresh(
     handlePullData,
     isModalOpen || isEditing || isGuestActive
   );
@@ -1214,7 +1207,7 @@ const copySummaryToClipboard = async () => {
             showToast("Imported backup successfully");
           }
         }
-      } catch (err) {
+      } catch {
         alert("Could not read that file.");
       }
     };

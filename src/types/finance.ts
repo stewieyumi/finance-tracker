@@ -312,6 +312,7 @@ export interface UnifiedFinanceData {
   budgetDistributionIds?: string[];
   /** Last acknowledged expense change, retained after deletion to reject stale replay. */
   expenseRevisions?: Record<string, string>;
+  schemaVersion?: number;
   settings?: AppSettings;
   targetFund?: number;
   updatedAt?: number;
