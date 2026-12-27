@@ -128,6 +128,8 @@ const GoalSetupModal = lazy(() => import("./components/GoalSetupModal")
   .then(module => ({ default: module.GoalSetupModal })));
 const CategoryBudgetsModal = lazy(() => import("./components/CategoryBudgetsModal")
   .then(module => ({ default: module.CategoryBudgetsModal })));
+const FeedbackSupportModal = lazy(() => import("./components/FeedbackSupportModal")
+  .then(module => ({ default: module.FeedbackSupportModal })));
 const DateJumpModal = lazy(() => import("./components/DateJumpModal")
   .then(module => ({ default: module.DateJumpModal })));
 
@@ -371,12 +373,14 @@ const {
     setShowNotesExportModal(false);
     setShowGoalsHubModal(false);
     setShowCategoryBudgetsModal(false);
+    setShowFeedbackModal(false);
     setShowReleaseSpotlight(false);
     setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
   }, [dataOwnerSub]);
   const [showAppleCalendar, setShowAppleCalendar] = useState(false);
   const [showGoalSetupModal, setShowGoalSetupModal] = useState(false);
   const [showCategoryBudgetsModal, setShowCategoryBudgetsModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalEditorTarget>(null);
   const [activeTab, setActiveTab] = useState<TabType>(() =>
     window.location.hash === QUICK_EXPENSE_HASH ? "expenses" : "home"
@@ -951,6 +955,7 @@ const { saveShootEdit } = useShootSaveActions({
     showNotesExportModal ||
     showGoalsHubModal ||
     showCategoryBudgetsModal ||
+    showFeedbackModal ||
     showReleaseSpotlight;
 
   const handleGlobalQuickAdd = (action: QuickAddAction) => {
@@ -1709,6 +1714,22 @@ const copySummaryToClipboard = async () => {
             </Suspense>
           </ErrorBoundary>
         )}
+        {showFeedbackModal && (
+          <ErrorBoundary onRetry={() => setShowFeedbackModal(false)}>
+            <Suspense fallback={deferredModalFallback}>
+              <FeedbackSupportModal
+                isOpen={showFeedbackModal}
+                onClose={() => setShowFeedbackModal(false)}
+                isOwner={Boolean(readAppSession()?.isOwner)}
+                isGuestMode={isGuestActive}
+                theme={globalData.settings?.theme || "dark"}
+                currency={globalData.settings?.currency || "PHP"}
+                isAppMode={appInstall.added}
+                showToast={showToast}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         {showAnalyticsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
@@ -1916,6 +1937,7 @@ const copySummaryToClipboard = async () => {
               setBackupRevision(n => n + 1);
             }}
             onOpenWhatsNew={openReleaseSpotlight}
+            onOpenFeedback={() => setShowFeedbackModal(true)}
             hasUnseenRelease={unseenRelease}
             onOpenInstallGuide={() => setShowInstallGuide(true)}
             isAppMode={appInstall.added}

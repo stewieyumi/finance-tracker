@@ -640,8 +640,9 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                       type="number"
                       min={currentItem.kind === "wallet" ? "0" : "0.01"}
                       step="0.01"
-                      value={currentItem.amount}
-                      onChange={event => updateCurrentItem({ amount: Number(event.target.value) || 0 })}
+                      placeholder="0.00"
+                      value={currentItem.amount === 0 ? "" : currentItem.amount}
+                      onChange={event => updateCurrentItem({ amount: event.target.value === "" ? 0 : Number(event.target.value) || 0 })}
                       className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 font-mono text-base text-strong outline-none focus:border-blue-500 sm:text-sm"
                     />
                   </div>

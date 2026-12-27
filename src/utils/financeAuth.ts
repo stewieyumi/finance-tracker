@@ -16,6 +16,7 @@ interface AppSession {
   binding: string;
   accountEpoch?: string;
   canSyncNotion?: boolean;
+  isOwner?: boolean;
 }
 
 function isAppSession(value: unknown): value is AppSession {
@@ -23,7 +24,8 @@ function isAppSession(value: unknown): value is AppSession {
   return Boolean(session && typeof session.profile?.sub === "string" && session.profile.sub &&
     typeof session.binding === "string" && /^[a-f0-9]{32}$/.test(session.binding) &&
     (session.accountEpoch === undefined || (typeof session.accountEpoch === "string" && /^v1_[a-f0-9]{32}$/.test(session.accountEpoch))) &&
-    (session.canSyncNotion === undefined || typeof session.canSyncNotion === "boolean"));
+    (session.canSyncNotion === undefined || typeof session.canSyncNotion === "boolean") &&
+    (session.isOwner === undefined || typeof session.isOwner === "boolean"));
 }
 
 export function readAppSession(): AppSession | null {

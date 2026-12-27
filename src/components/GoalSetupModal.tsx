@@ -505,7 +505,8 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                     <input
                       id="goal-setup-target"
                       type="number"
-                      value={form.targetFund}
+                      placeholder="0"
+                      value={form.targetFund === 0 ? "" : form.targetFund}
                       onChange={e =>
                         setForm(prev => ({
                           ...prev,
@@ -631,7 +632,8 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
                         type="number"
                         min="0"
                         step="0.01"
-                        value={startingAmount}
+                        placeholder="0"
+                        value={startingAmount === 0 ? "" : startingAmount}
                         onChange={e => setStartingAmount(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0))}
                         className="min-w-0 w-full rounded-lg border border-strong bg-surface-input px-3 py-2 text-sm text-primary tabular-nums focus-visible:outline focus-visible:outline-blue-500"
                       />

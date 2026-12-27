@@ -534,8 +534,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   min="0"
                   step="100"
                   aria-label="Gross Salary"
-                  value={grossSalary}
-                  onChange={e => setGrossSalary(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="0"
+                  value={grossSalary === 0 ? "" : grossSalary}
+                  onChange={e => setGrossSalary(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0))}
                   className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong font-mono focus:border-purple-500"
                 />
               </div>
@@ -642,10 +643,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           type="number"
                           aria-label={`Deduction ${index + 1} value`}
                           min="0"
-                          value={d.value}
+                          placeholder="0"
+                          value={d.value === 0 ? "" : d.value}
                           onChange={e =>
                             handleUpdateDeduction(d.id, {
-                              value: Math.max(0, Number(e.target.value) || 0),
+                              value: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0),
                             })
                           }
                           className="col-start-2 row-start-2 min-h-11 w-full min-w-0 bg-surface-input border border-strong rounded-lg px-2 py-1.5 text-xs text-strong font-mono sm:w-20"
@@ -1088,8 +1090,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   min="0"
                   step="1000"
                   aria-label="Target Amount"
-                  value={targetFund}
-                  onChange={e => setTargetFund(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="0"
+                  value={targetFund === 0 ? "" : targetFund}
+                  onChange={e => setTargetFund(e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0))}
                   className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong font-mono focus:border-blue-500"
                 />
               </div>

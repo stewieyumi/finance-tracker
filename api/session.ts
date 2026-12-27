@@ -51,6 +51,17 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     picture: payload.picture,
   };
 
+  const ownerEmail = (
+    process.env.FEEDBACK_ADMIN_EMAIL ||
+    process.env.ALLOWED_GOOGLE_EMAIL ||
+    ""
+  ).trim().toLowerCase();
+  const isOwner = Boolean(
+    ownerEmail &&
+    profile.email &&
+    profile.email.trim().toLowerCase() === ownerEmail
+  );
+
   const allowedNotionEmail = process.env.ALLOWED_GOOGLE_EMAIL?.trim().toLowerCase();
   const canSyncNotion = Boolean(
     allowedNotionEmail &&
@@ -68,6 +79,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       binding,
       ...(accountEpoch ? { accountEpoch } : {}),
       ...(canSyncNotion ? { canSyncNotion: true } : {}),
+      ...(isOwner ? { isOwner: true } : {}),
     });
   } catch {
     return res.status(503).json({ error: "Unable to start a session. Please try again." });

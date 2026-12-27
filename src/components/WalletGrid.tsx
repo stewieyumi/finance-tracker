@@ -133,7 +133,17 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
     setError("");
     setAddNote("");
     setEditingWallet({ ...wallet, balance: currentBalance });
-    setEditValue(mode === "savings" ? String(savings?.[wallet.id] ?? 0) : mode === "add" ? "" : currentBalance === null || currentBalance === 0 ? "" : String(currentBalance));
+    setEditValue(
+      mode === "savings"
+        ? (savings?.[wallet.id] ?? 0) === 0
+          ? ""
+          : String(savings?.[wallet.id])
+        : mode === "add"
+          ? ""
+          : currentBalance === null || currentBalance === 0
+            ? ""
+            : String(currentBalance)
+    );
   };
 
   const switchBalanceMode = (mode: "balance" | "add") => {
