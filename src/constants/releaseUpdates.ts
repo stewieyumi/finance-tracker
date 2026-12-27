@@ -30,6 +30,48 @@ export interface ReleaseUpdate {
  */
 export const RELEASE_UPDATES: readonly ReleaseUpdate[] = [
   {
+    id: "2026-12-27-budgets-splits-loan-schedules-wallet-history",
+    date: "Dec 27, 2026",
+    title: "Category Budgets, Split Expenses, Loan Schedules & Wallet History",
+    subtitle: "Set monthly category limits, split reimbursable expenses, customize per-month loan statements, log wallet balance adjustments, and filter Transaction History by wallet.",
+    features: [
+      {
+        id: "monthly-category-budgets",
+        title: "Monthly Category Budgets",
+        badge: "New",
+        summary: "Set optional monthly caps per spending category with soft 80% and over-limit indicators in Expenses, Transaction History, and Budget Plan.",
+        tab: "expenses",
+        targetSelector: "[data-guide-screen='expenses']",
+      },
+      {
+        id: "split-expenses-and-loan-schedules",
+        title: "Split Expenses & Per-Month Loan Schedules",
+        badge: "New",
+        summary: "Mark part of any expense as reimbursable to auto-track a linked Inflow, and edit individual monthly statement amounts for variable loans like Shopee or TikTok PayLater.",
+        tab: "operations",
+        opsTab: "bills",
+        targetSelector: "[data-guide-target='add']",
+      },
+      {
+        id: "wallet-adjustment-history-and-filter",
+        title: "Wallet Adjustment Logging & History Filter",
+        badge: "New",
+        summary: "Editing a wallet balance now previews the difference and can log untracked spending or added cash directly to Transaction History—plus filter History by any wallet.",
+        details: "Tap any wallet card to edit its balance, check the difference preview, or jump straight to that wallet's History.",
+        tab: "wallets",
+        targetSelector: "#wallets-total",
+      },
+      {
+        id: "in-app-feedback-and-help",
+        title: "In-App Feedback & Quick Help",
+        badge: "New",
+        summary: "Share feature suggestions, report issues with optional safe device info, or browse quick answers anytime from Account → Feedback & Help.",
+        tab: "account",
+        targetSelector: "[data-guide-screen='account']",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-local-mode-csv-gig-links-offline",
     date: "Dec 23, 2026",
     title: "Local Mode, Bank CSV Import, Linked Gigs & Smart Auto-Distribute",

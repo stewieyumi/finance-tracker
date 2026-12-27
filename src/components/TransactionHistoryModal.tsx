@@ -33,6 +33,7 @@ export interface TransactionHistoryModalProps {
   globalData?: UnifiedFinanceData;
   reportingMonth?: string;
   walletLabels?: Record<string, string>;
+  initialWalletId?: string | null;
   formatDateTime?: (dateStr: string, loggedAt?: string | number) => string;
   onOpenManualLedger?: () => void;
   onOpenCategoryBudgets?: () => void;
@@ -71,6 +72,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   globalData,
   reportingMonth,
   walletLabels,
+  initialWalletId = null,
   formatDateTime = formatTransactionDateTime,
   onOpenManualLedger,
   onOpenCategoryBudgets
@@ -82,6 +84,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const historyListRef = useRef<HTMLDivElement>(null);
   const historyListHeight = useTransactionListHeight(historyPanelRef, historyListRef, "dialog", isOpen);
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
+  const [selectedWallet, setSelectedWallet] = useState<string>(() => initialWalletId || "ALL");
   const [selectedType, setSelectedType] = useState<"all" | "inflow" | "expense" | "bill" | "transfer">("all");
   const [sortOrder, setSortOrder] = useState<HistorySort>("newest");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -119,6 +122,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
   const clearAllFilters = () => {
     setSelectedMonth("ALL");
+    setSelectedWallet("ALL");
     setSelectedType("all");
     setSelectedCategory(null);
     setSearchQuery("");
@@ -129,7 +133,19 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   // Reset pagination limit when filters or sort change
   useEffect(() => {
     setDisplayLimit(PAGE_SIZE);
-  }, [selectedMonth, selectedType, selectedCategory, sortOrder, searchQuery, fromDate, toDate]);
+  }, [selectedMonth, selectedWallet, selectedType, selectedCategory, sortOrder, searchQuery, fromDate, toDate]);
+
+  // Derive unique wallets present in transactions (plus any pre-selected wallet), sorted by label
+  const availableWallets = useMemo(() => {
+    const ids = new Set<string>();
+    if (initialWalletId) ids.add(initialWalletId);
+    transactions.forEach(tx => {
+      if (tx.wallet) ids.add(tx.wallet);
+    });
+    return Array.from(ids)
+      .map(id => ({ id, label: walletLabels?.[id] || id }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [transactions, walletLabels, initialWalletId]);
 
   // Derive unique months (YYYY-MM) present in transactions, sorted newest first
   const availableMonths = useMemo(() => {
@@ -161,6 +177,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
       const day = transactionDay(tx.date);
       if ((fromDate || toDate) && (confirmedTransactionMonth(tx) || !day || (fromDate && day < fromDate) || (toDate && day > toDate))) return false;
       if (selectedMonth !== "ALL" && transactionMonth(tx) !== selectedMonth) return false;
+      if (selectedWallet !== "ALL" && tx.wallet !== selectedWallet) return false;
       if (query) {
         const titleMatch = tx.title?.toLowerCase().includes(query);
         const categoryMatch = tx.category?.toLowerCase().includes(query);
@@ -170,7 +187,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
       }
       return true;
     });
-  }, [transactions, selectedMonth, searchQuery, walletLabels, fromDate, toDate, invalidRange]);
+  }, [transactions, selectedMonth, selectedWallet, searchQuery, walletLabels, fromDate, toDate, invalidRange]);
 
   // Counts for type pills reflect active date range, month, and search filters
   const typeCounts = useMemo(() => {
@@ -263,7 +280,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
   const visibleTransactions = filteredTransactions.slice(0, displayLimit);
   const hasMore = filteredTransactions.length > displayLimit;
-  const hasActiveFilters = Boolean(selectedMonth !== "ALL" || selectedType !== "all" || activeCategory || searchQuery || fromDate || toDate);
+  const hasActiveFilters = Boolean(selectedMonth !== "ALL" || selectedWallet !== "ALL" || selectedType !== "all" || activeCategory || searchQuery || fromDate || toDate);
   const rangeSummaryLabel = fromDate && toDate
     ? (fromDate === toDate ? formatShortDay(fromDate) : `${formatShortDay(fromDate)} – ${formatShortDay(toDate)}`)
     : fromDate
@@ -368,13 +385,13 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
               )}
             </div>
 
-            <div className="w-full sm:w-44 shrink-0">
+            <div className={`grid gap-2 sm:flex sm:shrink-0 ${availableWallets.length > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
               <select
                 value={selectedMonth}
                 onChange={e => { setSelectedMonth(e.target.value); setFromDate(""); setToDate(""); }}
                 data-guide-target="history-filters"
                 aria-label="Filter by month"
-                className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-blue-500 cursor-pointer"
+                className="w-full sm:w-40 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-blue-500 cursor-pointer"
               >
                 <option value="ALL">All Months ({transactions.length})</option>
                 {availableMonths.map(ym => (
@@ -383,6 +400,21 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                   </option>
                 ))}
               </select>
+              {availableWallets.length > 0 && (
+                <select
+                  value={selectedWallet}
+                  onChange={e => setSelectedWallet(e.target.value)}
+                  aria-label="Filter by wallet"
+                  className="w-full sm:w-40 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="ALL">All Wallets</option>
+                  {availableWallets.map(w => (
+                    <option key={w.id} value={w.id}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 

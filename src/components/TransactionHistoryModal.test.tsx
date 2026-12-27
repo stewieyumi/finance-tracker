@@ -71,13 +71,14 @@ describe("TransactionHistoryModal", () => {
   it("renders transactions and summary when isOpen is true", () => {
     render(<TransactionHistoryModal {...defaultProps} />);
 
+    const list = screen.getByRole("region", { name: "History transactions" });
     expect(screen.getByText("Transaction History")).toBeInTheDocument();
-    expect(screen.getByText("Client Payment")).toBeInTheDocument();
-    expect(screen.getByText("Grocery Store")).toBeInTheDocument();
-    expect(screen.getByText("Internet Bill")).toBeInTheDocument();
-    expect(screen.getByText("Main Account")).toBeInTheDocument();
-    expect(screen.getByText("GCash Wallet")).toBeInTheDocument();
-    expect(screen.getByText("Date: 2026-09-15")).toBeInTheDocument();
+    expect(within(list).getByText("Client Payment")).toBeInTheDocument();
+    expect(within(list).getByText("Grocery Store")).toBeInTheDocument();
+    expect(within(list).getByText("Internet Bill")).toBeInTheDocument();
+    expect(within(list).getByText("Main Account")).toBeInTheDocument();
+    expect(within(list).getByText("GCash Wallet")).toBeInTheDocument();
+    expect(within(list).getByText("Date: 2026-09-15")).toBeInTheDocument();
   });
 
   it("calls onClose when the close button is clicked", () => {
@@ -279,7 +280,7 @@ describe("TransactionHistoryModal", () => {
       { id: "tx-unmapped", title: "Unmapped Item", amount: 500, date: "2026-09-01", type: "inflow", wallet: "unmapped_wallet_id" }
     ];
     render(<TransactionHistoryModal {...defaultProps} transactions={unmappedTx} />);
-    expect(screen.getByText("unmapped_wallet_id")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "History transactions" })).getByText("unmapped_wallet_id")).toBeInTheDocument();
   });
 
   it("resolves active custom wallet IDs to custom labels through merged walletLabels map", () => {
@@ -295,7 +296,7 @@ describe("TransactionHistoryModal", () => {
       }
     };
     render(<TransactionHistoryModal {...props} />);
-    expect(screen.getByText("Vault Account")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "History transactions" })).getByText("Vault Account")).toBeInTheDocument();
   });
 
   it("calls onClose when Escape key or backdrop is clicked", () => {
@@ -438,4 +439,36 @@ it("shows outflows by category inside Transaction History and filters rows when 
   // Clear filter brings back Internet Bill
   fireEvent.click(screen.getByRole("button", { name: "Clear Food & Dining filter" }));
   expect(within(list).getByText("Internet Bill")).toBeInTheDocument();
+});
+
+it("filters transactions by wallet and supports initialWalletId pre-filtering", () => {
+  const walletLabels = { main: "Main Account", gcash: "GCash Wallet", bpi: "BPI Savings" };
+  render(
+    <TransactionHistoryModal
+      isOpen
+      onClose={vi.fn()}
+      transactions={mockTransactions}
+      walletLabels={walletLabels}
+      initialWalletId="gcash"
+    />,
+  );
+
+  const walletSelect = screen.getByLabelText("Filter by wallet") as HTMLSelectElement;
+  expect(walletSelect.value).toBe("gcash");
+
+  const list = screen.getByRole("region", { name: "History transactions" });
+  expect(within(list).getByText("Grocery Store")).toBeInTheDocument();
+  expect(within(list).queryByText("Internet Bill")).not.toBeInTheDocument();
+  expect(within(list).queryByText("Client Payment")).not.toBeInTheDocument();
+
+  // Switch to BPI
+  fireEvent.change(walletSelect, { target: { value: "bpi" } });
+  expect(within(list).getByText("Internet Bill")).toBeInTheDocument();
+  expect(within(list).queryByText("Grocery Store")).not.toBeInTheDocument();
+
+  // Switch back to All Wallets
+  fireEvent.change(walletSelect, { target: { value: "ALL" } });
+  expect(within(list).getByText("Grocery Store")).toBeInTheDocument();
+  expect(within(list).getByText("Internet Bill")).toBeInTheDocument();
+  expect(within(list).getByText("Client Payment")).toBeInTheDocument();
 });

@@ -30,7 +30,7 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
     return { ok: false, error: "The wallet change could not be committed." };
   };
 
-  const commitWallet = (key: string, value: number): WalletMutationOutcome | void => {
+  const commitWallet = (key: string, value: number, options?: WalletIncrementOptions): WalletMutationOutcome | void => {
     const now = Date.now();
     return execute(prev => {
       const identity = validateActiveWalletAssignment(key, prev.settings);
@@ -42,6 +42,72 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
       if (typeof value !== "number" || !parsed.isValid) {
         return { ok: false, error: "Enter a valid balance within the supported range.", data: prev };
       }
+
+      if (options?.logAdjustment) {
+        if (!identity.ok) {
+          return { ok: false, error: identity.message, data: prev };
+        }
+        const prevParsed = parseWalletBalance(prev.wallets?.[key]);
+        if (!prevParsed.isValid) {
+          return {
+            ok: false,
+            error: "Save the repaired balance without logging an adjustment first, because the previous balance needs review.",
+            data: prev,
+          };
+        }
+        const prevCents = Math.round(prevParsed.balance * 100);
+        if (options.expectedBalance !== undefined) {
+          const expectedCents = Math.round(options.expectedBalance * 100);
+          if (!Number.isFinite(options.expectedBalance) || prevCents !== expectedCents) {
+            return {
+              ok: false,
+              error: "This wallet balance changed before you saved. Reopen the editor to review the latest balance.",
+              data: prev,
+            };
+          }
+        }
+        const nextCents = Math.round(parsed.balance * 100);
+        const deltaCents = nextCents - prevCents;
+        if (!Number.isSafeInteger(deltaCents)) {
+          return { ok: false, error: "The balance adjustment amount is out of range.", data: prev };
+        }
+        if (deltaCents !== 0) {
+          const isIncrease = deltaCents > 0;
+          const amount = Math.abs(deltaCents) / 100;
+          const defaultTitle = isIncrease
+            ? "Balance Adjustment (Added)"
+            : "Balance Adjustment (Spending)";
+          const title = typeof options.title === "string" && options.title.trim()
+            ? options.title.trim().slice(0, 120)
+            : defaultTitle;
+          const date = isValidDateKey(options.date) ? options.date! : todayDateKey(now);
+          const historyEntry: ManualTransaction = {
+            id: generateId(isIncrease ? "mt_adj_inc" : "mt_adj_exp"),
+            title,
+            amount,
+            type: isIncrease ? "income" : "expense",
+            wallet: key,
+            category: isIncrease ? "Income" : "Other",
+            date,
+            note: `Balance edited from ${prevParsed.balance.toFixed(2)} to ${parsed.balance.toFixed(2)}`,
+            createdAt: now,
+            postingMode: "wallet",
+          };
+          return {
+            ok: true,
+            data: {
+              ...prev,
+              wallets: { ...prev.wallets, [key]: parsed.balance },
+              library: {
+                ...prev.library,
+                manualTransactions: [historyEntry, ...(prev.library.manualTransactions ?? [])],
+              },
+              updatedAt: now,
+            },
+          };
+        }
+      }
+
       // An explicit replacement may repair a known invalid balance. Quick Add cannot.
       return {
         ok: true,

@@ -3,6 +3,8 @@ import { renderHook, act } from "@testing-library/react";
 import { useWalletActions } from "./useWalletActions";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import { buildTransactionHistory } from "../utils/transactionHistory";
+import { readBudgetSpending } from "../utils/budgeting";
+import { applyLedgerDelete } from "../components/HistoricalLedgerModal";
 import { UnifiedFinanceData } from "../types/finance";
 
 describe("useWalletActions", () => {
@@ -122,5 +124,114 @@ describe("useWalletActions", () => {
       wallets: { main: 100, savings: 50 },
     });
     expect(next.wallets.savings).toBe(300);
+  });
+
+  it("logs balance decreases as untracked spending in History & Budget and reverses cleanly on ledger delete", () => {
+    let state: UnifiedFinanceData = {
+      ...INITIAL_UNIFIED_DATA,
+      wallets: { main: 2500 },
+    };
+    const commitTransition = vi.fn((transition) => {
+      const res = transition(state);
+      if (res.ok) state = res.data;
+      return res;
+    });
+    const { result } = renderHook(() => useWalletActions({ commitTransition }));
+
+    act(() => {
+      const outcome = result.current.commitWallet("main", 2150.25, {
+        logAdjustment: true,
+        expectedBalance: 2500,
+        title: "Forgotten snacks",
+        date: "2026-12-20",
+      });
+      expect(outcome).toMatchObject({ ok: true });
+    });
+
+    expect(state.wallets.main).toBe(2150.25);
+    expect(state.library.manualTransactions).toHaveLength(1);
+    const entry = state.library.manualTransactions![0];
+    expect(entry).toMatchObject({
+      title: "Forgotten snacks",
+      amount: 349.75,
+      type: "expense",
+      wallet: "main",
+      category: "Other",
+      date: "2026-12-20",
+      postingMode: "wallet",
+    });
+
+    const history = buildTransactionHistory(state);
+    expect(history[0]).toMatchObject({
+      title: "Forgotten snacks",
+      amount: -349.75,
+      type: "expense",
+      wallet: "main",
+      category: "Other",
+      date: "2026-12-20",
+    });
+
+    const spending = readBudgetSpending(state, "December 2026");
+    expect(spending.spent).toBe(349.75);
+    expect(spending.byCategory.Other).toBe(349.75);
+
+    const deleted = applyLedgerDelete(state, { id: entry.id, expectedTx: entry });
+    expect(deleted.ok).toBe(true);
+    expect(deleted.data.wallets.main).toBe(2500);
+    expect(deleted.data.library.manualTransactions).toHaveLength(0);
+  });
+
+  it("logs balance increases as income without inflating spending, skips zero deltas, and guards stale balances", () => {
+    let state: UnifiedFinanceData = {
+      ...INITIAL_UNIFIED_DATA,
+      wallets: { main: 1000 },
+    };
+    const commitTransition = vi.fn((transition) => {
+      const res = transition(state);
+      if (res.ok) state = res.data;
+      return res;
+    });
+    const { result } = renderHook(() => useWalletActions({ commitTransition }));
+
+    act(() => {
+      const stale = result.current.commitWallet("main", 1150, {
+        logAdjustment: true,
+        expectedBalance: 900,
+      });
+      expect(stale).toMatchObject({ ok: false });
+    });
+    expect(state.wallets.main).toBe(1000);
+    expect(state.library.manualTransactions ?? []).toHaveLength(0);
+
+    act(() => {
+      const unchanged = result.current.commitWallet("main", 1000, {
+        logAdjustment: true,
+        expectedBalance: 1000,
+      });
+      expect(unchanged).toMatchObject({ ok: true });
+    });
+    expect(state.library.manualTransactions ?? []).toHaveLength(0);
+
+    act(() => {
+      const inc = result.current.commitWallet("main", 1150.5, {
+        logAdjustment: true,
+        expectedBalance: 1000,
+        date: "2026-12-21",
+      });
+      expect(inc).toMatchObject({ ok: true });
+    });
+
+    expect(state.wallets.main).toBe(1150.5);
+    expect(state.library.manualTransactions).toHaveLength(1);
+    expect(state.library.manualTransactions?.[0]).toMatchObject({
+      title: "Balance Adjustment (Added)",
+      amount: 150.5,
+      type: "income",
+      wallet: "main",
+      category: "Income",
+      date: "2026-12-21",
+      postingMode: "wallet",
+    });
+    expect(readBudgetSpending(state, "December 2026").spent).toBe(0);
   });
 });

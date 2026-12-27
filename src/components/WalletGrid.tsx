@@ -1,25 +1,27 @@
 import React, { useState, useId, useRef, useEffect } from 'react';
 import { Modal } from './ui/Modal';
-import { Plus, X, CreditCard, CheckCircle2, PiggyBank, Pencil, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, X, CreditCard, CheckCircle2, PiggyBank, Pencil, ChevronLeft, ChevronRight, History } from 'lucide-react';
 import { entryDialogStyles } from './ui/dialogStyles';
 import { WalletState, CustomWallet, WalletMutationHandler, WalletMutationOutcome, AppSettings } from '../types/finance';
 import { readWalletSavings } from "../utils/walletSavings";
 import { formatPHP, getCurrencySymbol } from "../utils/currency";
 import { parseWalletBalance } from '../utils/financeHelpers';
 
-interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; }
+interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; onViewWalletHistory?: (walletId: string) => void; }
 
 const WALLET_CARD_INSET = 28;
 const WALLET_CARD_GAP = 0;
 const WALLET_BACK_SCALE = 0.89;
 const WALLET_OVERLAP_PX = 40;
 
-export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement }) => {
+export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement, onViewWalletHistory }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
   const [editMode, setEditMode] = useState<"balance" | "add" | "savings">("balance");
   const savingsSnapshot = useRef<{ balance: unknown; savings: unknown }>({ balance: undefined, savings: undefined });
   const [editValue, setEditValue] = useState("");
   const [addNote, setAddNote] = useState("");
+  const [logAdjustment, setLogAdjustment] = useState(false);
+  const [adjustmentNote, setAdjustmentNote] = useState("");
   const [error, setError] = useState("");
 
   const cardStackRef = useRef<HTMLDivElement>(null);
@@ -132,6 +134,8 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
     savingsSnapshot.current = { balance: wallets[wallet.id], savings: savings?.[wallet.id] };
     setError("");
     setAddNote("");
+    setAdjustmentNote("");
+    setLogAdjustment(currentBalance !== null && currentBalance !== 0);
     setEditingWallet({ ...wallet, balance: currentBalance });
     setEditValue(
       mode === "savings"
@@ -185,8 +189,36 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
       setError("Enter the correct balance before saving.");
       return;
     }
+    const deltaCents =
+      editingWallet.balance !== null
+        ? Math.round(parsed.balance * 100) - Math.round(editingWallet.balance * 100)
+        : 0;
+    if (editingWallet.balance !== null && logAdjustment && deltaCents !== 0) {
+      finishChange(
+        onCommit(editingWallet.id, parsed.balance, {
+          logAdjustment: true,
+          expectedBalance: editingWallet.balance,
+          ...(adjustmentNote.trim() ? { title: adjustmentNote.trim() } : {}),
+        })
+      );
+      return;
+    }
     finishChange(onCommit(editingWallet.id, parsed.balance));
   };
+
+  const cleanedPreview = editValue.replace(/,/g, "").trim();
+  const parsedBalancePreview =
+    editingWallet && editMode === "balance"
+      ? parseWalletBalance(cleanedPreview === "" && editingWallet.balance !== null ? 0 : cleanedPreview)
+      : null;
+  const balanceDeltaCents =
+    editingWallet &&
+    editMode === "balance" &&
+    editingWallet.balance !== null &&
+    parsedBalancePreview?.isValid
+      ? Math.round(parsedBalancePreview.balance * 100) - Math.round(editingWallet.balance * 100)
+      : 0;
+  const balanceDelta = balanceDeltaCents / 100;
 
   return (
     <>
@@ -261,7 +293,24 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                 <div className={entryDialogStyles.icon}>{editMode === "savings" ? <PiggyBank size={18} /> : <CreditCard size={18} />}</div>
                 <div><h3 id={`${balanceFormId}-title`} className="text-sm font-bold text-strong leading-tight">{editMode === "savings" ? "Savings" : editMode === "add" ? "Add Money" : "Edit Balance"}</h3><p className="text-[11px] text-muted font-medium">{editingWallet.label}</p></div>
               </div>
-              <button type="button" aria-label="Close balance editor" onClick={() => setEditingWallet(null)} className={entryDialogStyles.close}><X size={16}/></button>
+              <div className="flex items-center gap-1.5">
+                {editMode !== "savings" && onViewWalletHistory && (
+                  <button
+                    type="button"
+                    aria-label={`View ${editingWallet.label} history`}
+                    onClick={() => {
+                      const targetId = editingWallet.id;
+                      setEditingWallet(null);
+                      onViewWalletHistory(targetId);
+                    }}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-fill px-2.5 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+                  >
+                    <History size={13} aria-hidden="true" />
+                    <span>History</span>
+                  </button>
+                )}
+                <button type="button" aria-label="Close balance editor" onClick={() => setEditingWallet(null)} className={entryDialogStyles.close}><X size={16}/></button>
+              </div>
             </div>
             {editMode !== "savings" && (
               <div role="tablist" aria-label="Wallet balance mode" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-fill p-1">
@@ -269,12 +318,51 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                 <button type="button" role="tab" aria-selected={editMode === "add"} onClick={() => switchBalanceMode("add")} className={`min-h-9 rounded-lg text-xs font-semibold transition ${editMode === "add" ? "bg-surface-elevated text-strong shadow-sm" : "text-muted hover:text-primary"}`}>Add Money</button>
               </div>
             )}
-            <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside part or all of this wallet for savings. This reduces spending guidance without moving money or blocking actual expenses and transfers." : editMode === "add" ? "Add money to this wallet and record it in Transaction History." : "Set the current balance to match your bank, e-wallet, or cash on hand. Quick Add Income adds money to the existing balance and logs it in History."}</p>
-            <form onSubmit={handleSave} className="space-y-6">
+            <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside part or all of this wallet for savings. This reduces spending guidance without moving money or blocking actual expenses and transfers." : editMode === "add" ? "Add money to this wallet and record it in Transaction History." : "Set the current balance to match your bank, e-wallet, or cash on hand. Balance changes can be logged in History, and Quick Add Income adds money directly."}</p>
+            <form onSubmit={handleSave} className="space-y-4">
               <div className="relative flex items-center justify-center bg-surface-lowest border border-strong rounded-2xl p-5 focus-within:border-blue-500/50 transition-colors shadow-inner">
                 <span className="absolute left-5 text-faint font-mono text-xl">{getCurrencySymbol()}</span>
                 <input ref={balanceInputRef} aria-label={editMode === "savings" ? "Savings amount" : editMode === "add" ? "Amount to add" : "Balance"} aria-describedby={`${balanceFormId}-help${error ? ` ${balanceFormId}-error` : ''}`} aria-invalid={Boolean(error)} type="number" inputMode="decimal" step="0.01" value={editValue} onChange={e => { setEditValue(e.target.value); setError(""); }} className="bg-transparent text-center text-3xl font-bold font-mono outline-none w-full text-strong" placeholder="0.00" />
               </div>
+              {editMode === "balance" && editingWallet.balance !== null && balanceDeltaCents !== 0 && (
+                <div className="space-y-2.5 rounded-2xl border border-subtle bg-surface-low p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-muted">Difference</span>
+                    <span className={`font-mono font-bold tabular-nums ${balanceDeltaCents < 0 ? "text-negative" : "text-positive"}`}>
+                      {balanceDeltaCents > 0 ? "+" : "-"}{formatPHP(Math.abs(balanceDelta))}
+                    </span>
+                  </div>
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={logAdjustment}
+                      onChange={e => setLogAdjustment(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-primary">Log difference in Transaction History</span>
+                      <span className="block text-[11px] leading-snug text-muted">
+                        {balanceDeltaCents < 0
+                          ? "Counts as untracked spending (Other) in History & Budgets."
+                          : "Records as added money in Transaction History."}
+                      </span>
+                    </span>
+                  </label>
+                  {logAdjustment && (
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-muted">Note (optional)</span>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={adjustmentNote}
+                        onChange={e => setAdjustmentNote(e.target.value)}
+                        placeholder={balanceDeltaCents < 0 ? "e.g. Forgotten snacks or small purchases" : "e.g. Cash found or interest"}
+                        className="w-full rounded-xl border border-subtle bg-surface-input px-3 py-2 text-xs text-primary outline-none focus:border-blue-500/50"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
               {editMode === "add" && (
                 <label className="block space-y-1.5">
                   <span className="text-[11px] font-semibold text-muted">Note / source (optional)</span>
