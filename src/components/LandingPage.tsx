@@ -35,11 +35,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-shell flex flex-col items-center justify-center p-6 text-text-secondary font-sans relative overflow-hidden">
+    <div className="relative flex min-h-[100dvh] flex-col items-center overflow-x-hidden bg-shell px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.5rem)] font-sans text-text-secondary">
       {/* Background Glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-blue-600/20 blur-[120px] rounded-full pointer-events-none" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-blue-600/20 blur-[120px] rounded-full" />
+      </div>
 
-      <div className="z-10 w-full max-w-md flex flex-col items-center">
+      <div className="z-10 my-auto flex w-full max-w-md flex-col items-center">
         {lastProfile ? (
           // META-STYLE "WELCOME BACK" UI
           <div className="w-full flex flex-col items-center animate-in fade-in zoom-in-95 duration-500">

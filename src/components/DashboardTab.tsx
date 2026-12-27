@@ -1,5 +1,5 @@
 import { GuideButton } from "./ContextGuideControls";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { budgetCash } from "../utils/budgeting";
 import { formatHistoryDate } from "../utils/transactionDates";
@@ -353,7 +353,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <div className="flex min-w-0 items-center justify-between gap-3 py-3 sm:block sm:px-4">
                       <div className="text-xs font-medium text-muted">Pending Inflows</div>
                       <div className="text-sm sm:text-base font-semibold font-mono tracking-tight text-right sm:mt-1 sm:text-center text-warning">
-                        {formatPHP(totalPendingReceivables)}
+                        {formatMoney(totalPendingReceivables)}
                       </div>
                     </div>
 
@@ -362,7 +362,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                         {selectedMonth.split(" ")[0]} Income
                       </div>
                       <div className="text-sm sm:text-base font-semibold font-mono tracking-tight text-right sm:mt-1 sm:text-center text-positive">
-                        {formatPHP(monthIncomeCollected)}
+                        {formatMoney(monthIncomeCollected)}
                       </div>
                       {incomeReport && <div className="col-span-2"><InflowIncomeNotes report={incomeReport} /></div>}
                     </div>
@@ -419,7 +419,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
                   <div className="my-auto">
                     <div className="text-2xl sm:text-3xl font-bold font-mono text-positive tracking-tight">
-                      {formatPHP(safeToSpend)}
+                      {formatMoney(safeToSpend)}
                     </div>
                     <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
                       Cash after savings minus all remaining unpaid commitments
@@ -428,10 +428,10 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px] text-faint">
                     <span className="font-mono">
-                      After savings: {formatPHP(savingsTotals.available)}
+                      After savings: {formatMoney(savingsTotals.available)}
                     </span>
                     <span className="font-mono">
-                      Commitments: {formatPHP(totalUnpaidCommitments)}
+                      Commitments: {formatMoney(totalUnpaidCommitments)}
                     </span>
                   </div>
                 </div>
@@ -485,13 +485,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   <div className="my-auto">
                     <div className="text-2xl sm:text-3xl font-bold font-mono text-strong tracking-tight">
                       {!debt.isComplete ? "Review needed" : debtLoans.length > 0
-                        ? formatPHP(totalDebtPrincipal)
-                        : formatPHP(0)}
+                        ? formatMoney(totalDebtPrincipal)
+                        : formatMoney(0)}
                     </div>
                     <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
                       {!debt.isComplete ? "Some records need review before calculating debt" : debtLoans.length > 0
                         ? debt.upcomingLoans.length > 0
-                          ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatPHP(debt.upcomingScheduled) : "review needed"})`
+                          ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatMoney(debt.upcomingScheduled) : "review needed"})`
                           : "Remaining scheduled payments, including archived debt"
                         : debt.upcomingLoans.length > 0 ? `${debt.upcomingLoans.length} upcoming plans tracked separately` : "No active installment debt obligations"}
                     </p>
@@ -499,7 +499,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
                     <span className="text-faint font-mono">
-                      {debt.monthlyScheduled === null ? "Monthly schedule needs review" : `${formatPHP(debt.monthlyScheduled)} scheduled this month`}
+                      {debt.monthlyScheduled === null ? "Monthly schedule needs review" : `${formatMoney(debt.monthlyScheduled)} scheduled this month`}
                     </span>
                     {onOpenAnalytics && (
                       <span className="font-medium text-violet-accent flex items-center gap-1 group-hover:text-violet-accent transition">
@@ -606,13 +606,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <ArrowRight size={16} className="text-muted transition group-hover:translate-x-0.5" />
         </span>
         <span className="privacy-blur mt-3 block font-mono text-3xl font-bold tracking-tight text-strong sm:text-4xl">
-          {formatPHP(totalLiquid)}
+          {formatMoney(totalLiquid)}
         </span>
         <span className="mt-2 block text-xs text-muted">
           Total cash across {Object.keys(globalData.wallets || {}).length} wallets
           {!reconciled.isComplete && " • ⚠️ Corrupted balances detected"}
         </span>
-        {(savingsTotals.savings > 0 || savingsTotals.needsReview) && <span className="privacy-blur mt-2 block text-xs text-muted">Savings {formatPHP(savingsTotals.savings)} · Available {formatPHP(savingsTotals.available)}{savingsTotals.needsReview ? " · Savings need review" : ""}</span>}
+        {(savingsTotals.savings > 0 || savingsTotals.needsReview) && <span className="privacy-blur mt-2 block text-xs text-muted">Savings {formatMoney(savingsTotals.savings)} · Available {formatMoney(savingsTotals.available)}{savingsTotals.needsReview ? " · Savings need review" : ""}</span>}
       </button>
 
       <section aria-labelledby="dashboard-goals">
@@ -715,7 +715,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <span className="block w-full">
             <span className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-lg sm:text-xl font-bold font-mono text-strong tracking-tight">
-                {formatPHP(totalUnpaidCommitments)}
+                {formatMoney(totalUnpaidCommitments)}
               </span>
               {overdueBills.length > 0 && (
                 <span className="chip-amber text-[11px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
@@ -734,7 +734,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       <button type="button" aria-haspopup="dialog" data-guide-target="planning" onClick={() => setShowPaydayModal(true)}
         className="dashboard-material flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-left transition hover:border-emerald-500/30 sm:p-5">
         <span className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fill text-positive"><Banknote size={18} /></span><span><span className="block text-xs font-bold uppercase tracking-wider text-positive">Budget Plan</span><span className="mt-1 block text-xs text-muted">Wallet cash · daily spending · savings · allocations</span></span></span>
-        <span className="privacy-blur font-mono text-sm font-bold text-primary">{formatPHP(budgetCash(globalData).available)}</span>
+        <span className="privacy-blur font-mono text-sm font-bold text-primary">{formatMoney(budgetCash(globalData).available)}</span>
       </button>
       {(globalData.settings?.perPayoutSalary ?? 0) <= 0 && (<div className="dashboard-material rounded-2xl p-4 sm:p-5">
         <h2 data-guide-target="planning" className="text-sm font-semibold text-primary">Income at your pace</h2>
@@ -789,13 +789,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
               <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Total Spent</span>
               <span className="privacy-blur mt-1 block break-all font-mono text-sm font-bold text-strong">
-                {formatPHP(monthlyRecap.totalSpent)}
+                {formatMoney(monthlyRecap.totalSpent)}
               </span>
             </div>
             <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
               <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Income Received</span>
               <span className="privacy-blur mt-1 block break-all font-mono text-sm font-bold text-positive">
-                {formatPHP(monthlyRecap.incomeReceived)}
+                {formatMoney(monthlyRecap.incomeReceived)}
               </span>
             </div>
             <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
@@ -805,7 +805,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               </span>
               {monthlyRecap.topCategory && (
                 <span className="privacy-blur block font-mono text-[11px] text-muted">
-                  {formatPHP(monthlyRecap.topCategory.amount)}
+                  {formatMoney(monthlyRecap.topCategory.amount)}
                 </span>
               )}
             </div>
@@ -864,7 +864,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </div>
                   <div className="flex flex-col items-end shrink-0">
                     <span className={`privacy-blur text-[13px] font-bold font-mono ${tx.amount > 0 ? "text-positive" : "text-strong"}`}>
-                      {tx.amount > 0 ? "+" : ""}{formatPHP(Math.abs(tx.amount))}
+                      {tx.amount > 0 ? "+" : ""}{formatMoney(Math.abs(tx.amount))}
                     </span>
                   </div>
                   <span className="basis-full text-[10px] text-faint mt-1 text-right">{formatHistoryDate(tx, formatDateTime)}</span>

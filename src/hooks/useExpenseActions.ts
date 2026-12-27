@@ -12,7 +12,7 @@ export type { ExpenseForm, ExpenseTransitionResult } from "../utils/expenseChang
 import { generateId } from "../utils/idHelpers";
 import { isValidDateKey } from "../utils/dateHelpers";
 import { hasReceivableCollectionActivity } from "../utils/splitExpense";
-import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatCompactMoney, formatMoney, getCurrencySymbol } from "../utils/currency";
 import { getExpenseBudgetWarningMessage } from "../utils/categoryBudgets";
 import {
   applyWalletTransaction,
@@ -33,7 +33,7 @@ function insufficientExpenseBalanceMessage(data: UnifiedFinanceData, walletId: s
   const label = data.settings?.customWallets?.find(wallet => wallet.id === walletId)?.label
     || data.settings?.walletLabels?.[walletId] || walletId;
   return balance === 0
-    ? `${label} has ${formatPHP(0)}. Check its balance in Wallets or choose another wallet.`
+    ? `${label} has ${formatMoney(0)}. Check its balance in Wallets or choose another wallet.`
     : `Insufficient balance in ${label}. Need ${formatCompactMoney(amount)}`;
 }
 
@@ -322,7 +322,7 @@ export function useExpenseActions({
 
       const budgetWarning = getExpenseBudgetWarningMessage(outcome.data, form.date, form.category);
       const baseToast = outcome.createdReceivable
-        ? `Logged ${getCurrencySymbol()}${amount} & created ${formatPHP(outcome.createdReceivable.amount)} reimbursement inflow`
+        ? `Logged ${getCurrencySymbol()}${amount} & created ${formatMoney(outcome.createdReceivable.amount)} reimbursement inflow`
         : form.alreadyInBalance
           ? `Logged ${getCurrencySymbol()}${amount} (wallet balance unchanged)`
           : `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;

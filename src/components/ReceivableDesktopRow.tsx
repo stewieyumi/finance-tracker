@@ -1,7 +1,7 @@
 import React from "react";
 import { AlertCircle, Calendar, Camera, Check, CreditCard, Hourglass, Receipt, X } from "lucide-react";
 import { ReceivableViewModel, Shoot } from "../types/finance";
-import { formatCompactMoney, formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatCompactMoney, formatMoney, getCurrencySymbol } from "../utils/currency";
 import { formatOrdinal, formatShortDate } from "../utils/displayHelpers";
 import { ReceivablePaymentActions } from "./ReceivablePaymentActions";
 
@@ -127,19 +127,19 @@ export const ReceivableDesktopRow: React.FC<ReceivableDesktopRowProps> = ({
       >
         <div>
           <div>
-            {rec.amountUnspecified ? "—" : formatPHP(isSettledFinalPartial ? received : rec.amount)}
+            {rec.amountUnspecified ? "—" : formatMoney(isSettledFinalPartial ? received : rec.amount)}
           </div>
           {isSettledFinalPartial ? (
             <div className="text-[9px] text-muted font-mono font-normal mt-0.5">
-              Final pay (of {formatPHP(rec.amount)})
+              Final pay (of {formatMoney(rec.amount)})
             </div>
           ) : isPartial ? (
             <div className="space-y-0.5 mt-0.5">
               <div className="text-[10px] text-emerald-400 font-mono font-medium">
-                {formatPHP(received)} received
+                {formatMoney(received)} received
               </div>
               <div className="text-[9px] text-muted font-mono">
-                {formatPHP(rec.amount - received)} remaining
+                {formatMoney(rec.amount - received)} remaining
               </div>
             </div>
           ) : (

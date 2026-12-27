@@ -4,7 +4,7 @@ import { Plus, X, CreditCard, CheckCircle2, PiggyBank, Pencil, ChevronLeft, Chev
 import { entryDialogStyles } from './ui/dialogStyles';
 import { WalletState, CustomWallet, WalletMutationHandler, WalletMutationOutcome, AppSettings, ExpenseCategory } from '../types/finance';
 import { readWalletSavings } from "../utils/walletSavings";
-import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import { parseWalletBalance } from '../utils/financeHelpers';
 
 interface WalletGridProps { enabledSavingsIds?: string[]; savings?: AppSettings["walletSavings"]; onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void; firstBalanceButtonRef?: React.Ref<HTMLButtonElement>; wallets: WalletState; customWallets?: CustomWallet[]; milestoneWallet?: string; savingsWallet?: string; onCommit: WalletMutationHandler; onIncrement: WalletMutationHandler; onViewWalletHistory?: (walletId: string) => void; }
@@ -272,7 +272,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                   {isSavingsWallet && <span className="sr-only">Savings wallet</span>}
                   <span className="relative block w-full min-w-0">
                     <span className="block text-[10px] font-medium uppercase tracking-wider text-muted">Total balance</span>
-                    <span className="privacy-blur mt-0.5 block break-all font-mono text-2xl font-bold tracking-tight text-strong">{currentBalance === null ? "Invalid balance" : formatPHP(currentBalance)}</span>
+                    <span className="privacy-blur mt-0.5 block break-all font-mono text-2xl font-bold tracking-tight text-strong">{currentBalance === null ? "Invalid balance" : formatMoney(currentBalance)}</span>
                   </span>
                   {!hasSavings && <span aria-hidden="true" className="relative flex w-full items-center justify-between text-[10px] text-muted">
                     <span>Tap to edit balance</span>
@@ -282,9 +282,9 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                 {hasSavings && <div className="relative mx-4 mb-3 grid min-w-0 grid-cols-2 gap-2 border-t border-subtle pt-2.5 text-xs sm:mx-5">
                   <button type="button" onClick={() => openEdit(w, currentBalance, "savings")} aria-label={`Set savings for ${w.label}`} className="min-h-11 min-w-0 rounded-xl bg-fill px-2.5 py-1.5 text-left transition hover:bg-surface-high">
                     <span className="flex items-center gap-1 text-[11px] text-muted"><PiggyBank size={11} aria-hidden="true" /> Savings</span>
-                    <span className="privacy-blur mt-0.5 block break-all font-mono text-xs font-semibold text-primary">{funds.savings === null ? "Needs review" : formatPHP(funds.savings)}</span>
+                    <span className="privacy-blur mt-0.5 block break-all font-mono text-xs font-semibold text-primary">{funds.savings === null ? "Needs review" : formatMoney(funds.savings)}</span>
                   </button>
-                  <div className="min-w-0 px-2 py-1.5"><span className="block text-[11px] text-muted">Available to spend</span><span className="privacy-blur mt-0.5 block break-all font-mono text-xs font-semibold text-primary">{funds.balance === null || funds.savings === null ? "Needs review" : formatPHP(funds.available)}</span></div>
+                  <div className="min-w-0 px-2 py-1.5"><span className="block text-[11px] text-muted">Available to spend</span><span className="privacy-blur mt-0.5 block break-all font-mono text-xs font-semibold text-primary">{funds.balance === null || funds.savings === null ? "Needs review" : formatMoney(funds.available)}</span></div>
                 </div>}
                 {funds.needsReview && <p className="relative px-4 pb-3 text-xs text-warning sm:px-5">Review this wallet’s savings. Actual spending may have reduced its balance.</p>}
               </article>
@@ -340,7 +340,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-muted">Difference</span>
                     <span className={`font-mono font-bold tabular-nums ${balanceDeltaCents < 0 ? "text-negative" : "text-positive"}`}>
-                      {balanceDeltaCents > 0 ? "+" : "-"}{formatPHP(Math.abs(balanceDelta))}
+                      {balanceDeltaCents > 0 ? "+" : "-"}{formatMoney(Math.abs(balanceDelta))}
                     </span>
                   </div>
                   <label className="flex items-start gap-2.5 cursor-pointer">
@@ -399,7 +399,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
               )}
               {error && <p id={`${balanceFormId}-error`} role="alert" className="text-sm text-primary">{error}</p>}
               {editMode === "savings" ? <>
-                <dl className="grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Total balance</dt><dd className="privacy-blur mt-1 break-all font-mono text-primary">{editingWallet.balance === null ? "Needs review" : formatPHP(editingWallet.balance)}</dd></div><div><dt className="text-muted">Available after savings</dt><dd className="privacy-blur mt-1 break-all font-mono text-primary">{editingWallet.balance === null || !Number.isFinite(Number(editValue)) ? "—" : formatPHP(Math.max(0, editingWallet.balance - Math.max(0, Number(editValue))))}</dd></div></dl>
+                <dl className="grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Total balance</dt><dd className="privacy-blur mt-1 break-all font-mono text-primary">{editingWallet.balance === null ? "Needs review" : formatMoney(editingWallet.balance)}</dd></div><div><dt className="text-muted">Available after savings</dt><dd className="privacy-blur mt-1 break-all font-mono text-primary">{editingWallet.balance === null || !Number.isFinite(Number(editValue)) ? "—" : formatMoney(Math.max(0, editingWallet.balance - Math.max(0, Number(editValue))))}</dd></div></dl>
                 <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setEditValue(String(Math.max(0, editingWallet.balance ?? 0))); setError(""); }} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary">Set all aside</button><button type="button" onClick={() => { setEditValue("0"); setError(""); }} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary">Release savings</button></div>
                 <p className="text-xs text-muted">New money stays available. You can change this amount whenever needed.</p>
               </> : <div>

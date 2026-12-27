@@ -13,7 +13,7 @@ import type {
   FinanceTransitionCommitter,
   UnifiedFinanceData,
 } from "../types/finance";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import {
   applyCsvStatementImport,
   buildCsvImportRows,
@@ -580,7 +580,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                           }`}
                         >
                           {row.kind === "income" ? "+" : "-"}
-                          {formatPHP(row.amount)}
+                          {formatMoney(row.amount)}
                         </span>
                       </div>
                     </div>
@@ -604,9 +604,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
                 {selectionStats.total > 0 && (
                   <span className="text-[11px] text-muted">
-                    {selectionStats.expenses > 0 ? `-${formatPHP(selectionStats.expenseTotal)}` : ""}
+                    {selectionStats.expenses > 0 ? `-${formatMoney(selectionStats.expenseTotal)}` : ""}
                     {selectionStats.expenses > 0 && selectionStats.income > 0 ? " · " : ""}
-                    {selectionStats.income > 0 ? `+${formatPHP(selectionStats.incomeTotal)}` : ""}
+                    {selectionStats.income > 0 ? `+${formatMoney(selectionStats.incomeTotal)}` : ""}
                   </span>
                 )}
                 <button

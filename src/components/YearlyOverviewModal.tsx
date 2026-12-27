@@ -6,7 +6,7 @@ import { X, Calendar, ChevronDown, Check } from "lucide-react";
 import { MONTH_LIST, YEAR_LIST } from "../constants/config";
 import { parseMonthKey, parseDateKey, getMonthKey } from "../utils/dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 
 interface YearlyOverviewModalProps {
@@ -169,10 +169,10 @@ const fallbackStartMonth = getMonthKey(new Date());
               {activeYear} Commitments
             </div>
             <div className="text-base font-bold font-mono text-rose-400 mt-1">
-              {formatPHP(yearlyStats.totalYearCommitments)}
+              {formatMoney(yearlyStats.totalYearCommitments)}
             </div>
             <div className="text-[10px] text-faint mt-1 font-mono">
-              Paid: {formatPHP(yearlyStats.totalYearPaid)}
+              Paid: {formatMoney(yearlyStats.totalYearPaid)}
             </div>
           </div>
 
@@ -182,10 +182,10 @@ const fallbackStartMonth = getMonthKey(new Date());
             </div>
             {globalData.library.receivables.some(r => r.frequency === "No Specific Date") && <p className="mt-1 text-xs text-muted">No-date expectations excluded; actual receipts included below.</p>}
             <div className="text-base font-bold font-mono text-emerald-400 mt-1">
-              {formatPHP(yearlyStats.totalYearProjectedIncome)}
+              {formatMoney(yearlyStats.totalYearProjectedIncome)}
             </div>
             <div className="text-[10px] text-faint mt-1 font-mono">
-              Collected: {formatPHP(yearlyStats.totalYearCollected)}
+              Collected: {formatMoney(yearlyStats.totalYearCollected)}
             </div>
           </div>
         </div>
@@ -195,7 +195,7 @@ const fallbackStartMonth = getMonthKey(new Date());
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted font-medium">Net Projected {activeYear} Surplus:</span>
             <span className={`font-mono font-bold text-sm ${yearlyStats.netYearBalance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-              {formatPHP(yearlyStats.netYearBalance)}
+              {formatMoney(yearlyStats.netYearBalance)}
             </span>
           </div>
         </div>

@@ -12,7 +12,7 @@ import {
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
 import { getMonthKey } from "../utils/dateHelpers";
 import { formatOrdinal } from "../utils/displayHelpers";
-import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import {
   calculateDeductionAmount,
   calculateNetSalary,
@@ -448,7 +448,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
           <details className="group bg-surface-sunken border border-inverse/[0.05] rounded-2xl p-4">
             <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-primary [&::-webkit-details-marker]:hidden">
               <span>Deductions ({currentDeductions.length})</span>
-              <span className="flex min-w-0 items-center gap-2"><span className="privacy-blur break-all font-mono text-muted">{editForm.amountUnspecified ? "—" : `-${formatPHP(totalDeductions)}`}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" /></span>
+              <span className="flex min-w-0 items-center gap-2"><span className="privacy-blur break-all font-mono text-muted">{editForm.amountUnspecified ? "—" : `-${formatMoney(totalDeductions)}`}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" /></span>
             </summary>
             <div className="mt-3 space-y-2">
               <div className="flex items-center justify-between">
@@ -541,7 +541,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     data-testid="receivable-gross-display"
                     className="text-xs font-mono font-bold text-strong mt-0.5"
                   >
-                    {editForm.amountUnspecified ? "—" : formatPHP(currentGross)}
+                    {editForm.amountUnspecified ? "—" : formatMoney(currentGross)}
                   </div>
                 </div>
                 <div>
@@ -552,7 +552,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     data-testid="receivable-deductions-display"
                     className="text-xs font-mono font-bold text-negative mt-0.5"
                   >
-                    {editForm.amountUnspecified ? "—" : `-${formatPHP(totalDeductions)}`}
+                    {editForm.amountUnspecified ? "—" : `-${formatMoney(totalDeductions)}`}
                   </div>
                 </div>
                 <div>
@@ -563,7 +563,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                     data-testid="receivable-net-display"
                     className="text-xs font-mono font-bold text-positive mt-0.5"
                   >
-                    {editForm.amountUnspecified ? "—" : formatPHP(netAmount)}
+                    {editForm.amountUnspecified ? "—" : formatMoney(netAmount)}
                   </div>
                 </div>
               </div>

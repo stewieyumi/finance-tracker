@@ -4,7 +4,7 @@ import type {
   ManualTransaction,
   UnifiedFinanceData,
 } from "../types/finance";
-import { formatPHP, roundMoney } from "./currency";
+import { formatMoney, roundMoney } from "./currency";
 import { isValidDateKey } from "./dateHelpers";
 import { expenseCents, makeExpenseChange, validExpenseRevisions } from "./expenseChanges";
 import {
@@ -585,7 +585,7 @@ export function applyCsvStatementImport(
         const currentBal = getSafeWalletBalance(nextWallets[targetWallet.id], 0);
         if (!hasSufficientWalletBalance(currentBal, amount)) {
           return reject(
-            `Insufficient balance in ${targetWallet.label} for "${description}" (${formatPHP(amount)}). Keep "Already included in wallet balance" turned on for past bank statements.`
+            `Insufficient balance in ${targetWallet.label} for "${description}" (${formatMoney(amount)}). Keep "Already included in wallet balance" turned on for past bank statements.`
           );
         }
         nextWallets[targetWallet.id] = applyWalletTransaction(nextWallets[targetWallet.id], -amount);

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { ScanResult } from '../hooks/useExpenseScanner';
 import { isValidDateKey } from '../utils/dateHelpers';
-import { formatPHP, getCurrencySymbol } from '../utils/currency';
+import { formatMoney, getCurrencySymbol } from '../utils/currency';
 import { entryDialogStyles } from './ui/dialogStyles';
 
 export interface ReceiptTransferDraft {
@@ -50,7 +50,7 @@ export function ReceiptReview({ result, onCancel, onExpense, onTransfer }: Props
       <label className="col-span-2 text-xs text-muted">Payment date<input aria-label="Receipt payment date" type="date" value={date} onChange={event => setDate(event.target.value)} className="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 text-primary" /></label>
     </div>
     {fee === '' && <p className="text-xs text-muted">The fee wasn’t readable. Check your receipt and enter 0 if there was no fee.</p>}
-    {money(amount) && money(fee) && <p className="text-xs text-muted">Total deducted: <span className="privacy-blur font-mono">{formatPHP((Math.round(Number(amount) * 100) + Math.round(Number(fee) * 100)) / 100)}</span></p>}
+    {money(amount) && money(fee) && <p className="text-xs text-muted">Total deducted: <span className="privacy-blur font-mono">{formatMoney((Math.round(Number(amount) * 100) + Math.round(Number(fee) * 100)) / 100)}</span></p>}
     {error && <p role="alert" className="text-xs text-primary">{error}</p>}
     <p className="text-xs text-muted">Nothing is saved yet. You’ll choose the wallet and confirm on the next screen.</p>
     <div className="flex gap-2"><button type="button" onClick={onCancel} className="min-h-11 flex-1 rounded-xl bg-fill text-xs font-semibold text-primary">Cancel</button><button type="submit" className={`${entryDialogStyles.primary} flex-1`}>Continue</button></div>

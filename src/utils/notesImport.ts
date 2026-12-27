@@ -11,7 +11,7 @@ import type {
   ShootStatus,
   UnifiedFinanceData,
 } from "../types/finance";
-import { formatPHP } from "./currency";
+import { formatMoney } from "./currency";
 import { isValidDateKey } from "./dateHelpers";
 import { isBudgetMonth } from "./budgeting";
 import { expenseCents, makeExpenseChange, validExpenseRevisions } from "./expenseChanges";
@@ -996,7 +996,7 @@ export function applyNotesImport(
       const currentBal = getSafeWalletBalance(nextWallets[walletId], 0);
       if (!hasSufficientWalletBalance(currentBal, amount)) {
         return reject(
-          `Insufficient balance in ${walletLabelFor(walletId)} for "${merchant}" (${formatPHP(amount)}). Turn on "Already included in my current wallet balances" or pick another wallet.`
+          `Insufficient balance in ${walletLabelFor(walletId)} for "${merchant}" (${formatMoney(amount)}). Turn on "Already included in my current wallet balances" or pick another wallet.`
         );
       }
       nextWallets[walletId] = applyWalletTransaction(nextWallets[walletId], -amount);

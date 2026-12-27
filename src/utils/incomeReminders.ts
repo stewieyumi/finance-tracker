@@ -3,7 +3,7 @@ import { expenseCents } from './expenseChanges';
 import { validateActiveWalletAssignment } from './financeHelpers';
 import { transactionTimestamp } from './transactionDates';
 import { isValidDateKey } from './dateHelpers';
-import { formatPHP } from './currency';
+import { formatMoney } from './currency';
 
 export const INCOME_REMINDER_DELAY = 2 * 60 * 1000;
 const RECENT_INCOME_WINDOW = 7 * 24 * 60 * 60 * 1000;
@@ -35,7 +35,7 @@ export function readIncomeReminders(data: UnifiedFinanceData, now = new Date()):
     if (clock < readyAt) { nextUpdateAt = Math.min(nextUpdateAt, readyAt); continue; }
     nextUpdateAt = Math.min(nextUpdateAt, received + RECENT_INCOME_WINDOW);
     notifications.push({ id, type: 'received_income', title: `Inflow received: ${inflow.name}`,
-      message: `${formatPHP(receipt.amount)} received for ${inflow.name}. This receipt was already added to your wallet. Distribute when you’re ready.`,
+      message: `${formatMoney(receipt.amount)} received for ${inflow.name}. This receipt was already added to your wallet. Distribute when you’re ready.`,
       amount: receipt.amount, date: receipt.receivedAt, actionRoute: 'budget/distribute', targetId: inflowId,
       incomeReceipt: { receiptId: receipt.id, inflowId, month, wallet: receipt.wallet, amount: receipt.amount, name: inflow.name } });
   }

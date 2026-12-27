@@ -4,7 +4,7 @@ import type { FinanceTransitionCommitter, UnifiedFinanceData } from '../types/fi
 import { applyEmergencyFundGoal, readFinancialCheckup } from '../utils/financialCheckup';
 import { enabledSavingsWalletIds, readWalletSavings } from '../utils/walletSavings';
 import { validateActiveWalletAssignment } from '../utils/financeHelpers';
-import { formatPHP, getCurrencySymbol } from '../utils/currency';
+import { formatMoney, getCurrencySymbol } from '../utils/currency';
 import { entryDialogStyles } from './ui/dialogStyles';
 
 interface Props {
@@ -41,12 +41,12 @@ export function FinancialCheckupPanel({ data, month, unpaidCommitments, commitTr
   const daily = report.daily;
   const guideActive = daily && !daily.ended && !daily.future;
   const fields = [
-    ['Available after Savings (active wallets, now)', formatPHP(report.cash.available)],
-    [`Unpaid commitments (${month} view)`, report.unpaid === null ? 'Needs review' : formatPHP(report.unpaid)],
-    [report.afterCommitments !== null && report.afterCommitments < 0 ? 'Cash shortfall for those commitments' : 'Cash after those commitments', report.afterCommitments === null ? 'Needs review' : formatPHP(Math.abs(report.afterCommitments))],
-    [`Recorded spending (${month})`, formatPHP(report.spending.spent)],
-    [`Inflows received (${month})`, formatPHP(report.income.actual)],
-    ['Left in today’s guide', guideActive ? formatPHP(daily.remainingToday) : 'Build or review your budget period'],
+    ['Available after Savings (active wallets, now)', formatMoney(report.cash.available)],
+    [`Unpaid commitments (${month} view)`, report.unpaid === null ? 'Needs review' : formatMoney(report.unpaid)],
+    [report.afterCommitments !== null && report.afterCommitments < 0 ? 'Cash shortfall for those commitments' : 'Cash after those commitments', report.afterCommitments === null ? 'Needs review' : formatMoney(Math.abs(report.afterCommitments))],
+    [`Recorded spending (${month})`, formatMoney(report.spending.spent)],
+    [`Inflows received (${month})`, formatMoney(report.income.actual)],
+    ['Left in today’s guide', guideActive ? formatMoney(daily.remainingToday) : 'Build or review your budget period'],
   ];
   return <section aria-label="Financial checkup" className="min-w-0 space-y-4">
     <div><h3 className="text-sm font-semibold text-primary">Your financial checkup</h3><p className="mt-1 text-xs leading-relaxed text-muted">Current cash, the selected view’s commitments, and recorded activity. Expected income stays separate until received.</p></div>
@@ -58,16 +58,16 @@ export function FinancialCheckupPanel({ data, month, unpaidCommitments, commitTr
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 id={`${id}-goal`} className="text-sm font-semibold text-primary">Emergency fund (optional)</h3>{!editing && <button ref={opener} type="button" disabled={!commitTransition} onClick={open} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary disabled:opacity-50">{fund.goal ? 'Edit emergency goal' : 'Set emergency goal'}</button>}</div>
       <p className="text-xs leading-relaxed text-muted">Choose your own target and which Savings wallets count toward it. This tracks existing Savings rather than creating another balance.</p>
       {fund.goal && !editing && <>
-        <p className="privacy-blur break-words font-mono text-sm text-primary">{formatPHP(fund.saved)} of {formatPHP(fund.goal.target)}</p>
+        <p className="privacy-blur break-words font-mono text-sm text-primary">{formatMoney(fund.saved)} of {formatMoney(fund.goal.target)}</p>
         <progress aria-label="Emergency-fund goal progress" max={100} value={fund.percent ?? 0} className="h-2 w-full accent-current text-positive" />
-        <p className="privacy-blur text-xs text-muted">{fund.reached ? 'Your chosen target is reached.' : `${formatPHP(fund.remaining ?? 0)} left to your target.`}</p>
+        <p className="privacy-blur text-xs text-muted">{fund.reached ? 'Your chosen target is reached.' : `${formatMoney(fund.remaining ?? 0)} left to your target.`}</p>
         <p className="privacy-blur break-words text-xs text-muted">Wallets: {fund.goal.walletIds.map(walletId => data.settings?.customWallets?.find(wallet => wallet.id === walletId)?.label ?? `${walletId} (needs review)`).join(', ')}</p>
       </>}
       {!fund.goal && !editing && <p className="text-xs text-muted">No emergency-fund goal set. Your regular Savings still counts in Wallets.</p>}
       {fund.needsReview && <p role="status" className="text-xs text-warning">Review this goal’s Savings wallets before relying on its progress.</p>}
       {editing && <form aria-label="Emergency-fund goal" onSubmit={event => { event.preventDefault(); save(); }} className="space-y-3">
         <label className="block text-xs text-primary" htmlFor={`${id}-target`}>Emergency-fund target ({getCurrencySymbol()})</label><input id={`${id}-target`} autoFocus type="number" inputMode="decimal" min="0.01" step="0.01" required value={target} onChange={event => { setTarget(event.target.value); setError(''); }} className="min-h-11 w-full min-w-0 rounded-xl border border-subtle bg-surface-input px-3 text-base text-primary" />
-        <fieldset className="min-w-0"><legend className="mb-2 text-xs font-semibold text-primary">Use Savings from these wallets</legend>{wallets.map(wallet => <label key={wallet.id} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 text-xs text-primary"><input type="checkbox" checked={walletIds.includes(wallet.id)} onChange={event => setWalletIds(current => event.target.checked ? [...current, wallet.id] : current.filter(value => value !== wallet.id))} /><span className="privacy-blur min-w-0 break-words">{wallet.label} · Savings {formatPHP(readWalletSavings(data, wallet.id).savings ?? 0)}</span></label>)}{!wallets.length && <p className="text-xs text-muted">Enable a Savings wallet in Settings → Wallet Defaults first. You can set its Savings amount in Wallets afterward.</p>}</fieldset>
+        <fieldset className="min-w-0"><legend className="mb-2 text-xs font-semibold text-primary">Use Savings from these wallets</legend>{wallets.map(wallet => <label key={wallet.id} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 text-xs text-primary"><input type="checkbox" checked={walletIds.includes(wallet.id)} onChange={event => setWalletIds(current => event.target.checked ? [...current, wallet.id] : current.filter(value => value !== wallet.id))} /><span className="privacy-blur min-w-0 break-words">{wallet.label} · Savings {formatMoney(readWalletSavings(data, wallet.id).savings ?? 0)}</span></label>)}{!wallets.length && <p className="text-xs text-muted">Enable a Savings wallet in Settings → Wallet Defaults first. You can set its Savings amount in Wallets afterward.</p>}</fieldset>
         {onConfigureSavings && <button type="button" onClick={onConfigureSavings} className="min-h-11 rounded-lg bg-fill px-3 text-xs text-primary">Choose Savings wallets in Settings</button>}
         {error && <p role="alert" className="text-xs text-negative">{error}</p>}
         <div className="flex flex-wrap gap-2"><button type="submit" className={`${entryDialogStyles.primary} flex-1`}>Save emergency goal</button><button type="button" onClick={close} className="min-h-11 rounded-lg bg-fill px-3 text-xs text-primary">Cancel goal edit</button>{data.settings?.emergencyFundGoal != null && <button type="button" onClick={() => save(true)} className="min-h-11 rounded-lg px-3 text-xs text-negative">Remove emergency goal</button>}</div>

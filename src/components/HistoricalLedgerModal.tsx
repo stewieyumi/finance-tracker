@@ -6,7 +6,7 @@ import { getLocalDateKey } from "../utils/dateHelpers";
 import { generateId } from '../utils/idHelpers';
 import { Modal } from './ui/Modal';
 import { entryDialogStyles } from './ui/dialogStyles';
-import { formatCompactMoney, formatPHP, getCurrencySymbol } from '../utils/currency';
+import { formatCompactMoney, formatMoney, getCurrencySymbol } from '../utils/currency';
 import type { ReceiptTransferDraft } from './ReceiptReview';
 import { getDefaultTransferWallets, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 
@@ -466,7 +466,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
   const walletLabel = (id?: string) => customWallets.find(wallet => wallet.id === id)?.label ??
     archivedWallets.find(wallet => wallet.id === id)?.label ?? id;
   const walletBalance = (id: string) => typeof globalData.wallets[id] === 'number' && Number.isFinite(globalData.wallets[id])
-    ? formatPHP(globalData.wallets[id]) : '—';
+    ? formatMoney(globalData.wallets[id]) : '—';
   const usesArchivedWallet = (data: UnifiedFinanceData, tx: ManualTransaction) =>
     tx.postingMode !== "history-only" && data.settings?.archivedWallets?.some(wallet => wallet.id === tx.wallet || wallet.id === tx.destinationWallet);
 
@@ -621,7 +621,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                           </>
                         )}
                       </div>
-                      {tx.type === 'transfer' && !!tx.transferFee && <span className="privacy-blur text-[10px] text-muted">Fee: {formatPHP(tx.transferFee)}</span>}
+                      {tx.type === 'transfer' && !!tx.transferFee && <span className="privacy-blur text-[10px] text-muted">Fee: {formatMoney(tx.transferFee)}</span>}
                       <div className="flex items-center gap-1">
                         <button onClick={() => openEdit(tx)} className="p-1.5 text-faint hover:text-amber-400 rounded hover:bg-amber-500/10 transition"><Edit2 size={13}/></button>
                         <button onClick={() => handleDelete(tx)} className="p-1.5 text-faint hover:text-rose-400 rounded hover:bg-rose-500/10 transition"><Trash2 size={13}/></button>
@@ -687,7 +687,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                 <label className="block text-xs text-muted" htmlFor={`${formId}-fee`}>Transfer fee ({getCurrencySymbol()})
                   <input id={`${formId}-fee`} type="number" inputMode="decimal" min="0" step="0.01" value={form.transferFee} onChange={e => setForm({ ...form, transferFee: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 text-xs text-primary" />
                 </label>
-                {Number.isFinite(Number(form.amount)) && Number.isFinite(Number(form.transferFee)) && <p className="text-xs text-muted">Total from source: <span className="privacy-blur font-mono">{formatPHP((Math.round(Number(form.amount) * 100) + Math.round(Number(form.transferFee) * 100)) / 100)}</span></p>}
+                {Number.isFinite(Number(form.amount)) && Number.isFinite(Number(form.transferFee)) && <p className="text-xs text-muted">Total from source: <span className="privacy-blur font-mono">{formatMoney((Math.round(Number(form.amount) * 100) + Math.round(Number(form.transferFee) * 100)) / 100)}</span></p>}
                 {initialReceipt && <label className="block text-xs text-muted" htmlFor={`${formId}-receipt-date`}>Payment date<input id={`${formId}-receipt-date`} type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 text-xs text-primary" /></label>}
               </>}
               {!isWalletTransfer && <><label className="flex items-center gap-2 text-xs text-primary">

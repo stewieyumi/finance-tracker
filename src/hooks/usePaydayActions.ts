@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { generateId } from "../utils/idHelpers";
 import {
   hasPaydayExecutionOnDate,
@@ -263,12 +263,12 @@ export function usePaydayActions({
         .filter(([, amt]) => amt > 0)
         .map(
           ([key, amt]) =>
-            `${globalData?.settings?.walletLabels?.[key] || key}: ${formatPHP(amt)}`
+            `${globalData?.settings?.walletLabels?.[key] || key}: ${formatMoney(amt)}`
         )
         .join("\n");
 
       const confirmed = confirm(
-        `Distribute ${formatPHP(totalDistribution)} into your wallets?\n\n${allocList}`
+        `Distribute ${formatMoney(totalDistribution)} into your wallets?\n\n${allocList}`
       );
 
       if (!confirmed) return;

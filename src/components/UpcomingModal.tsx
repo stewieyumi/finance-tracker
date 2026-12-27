@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import React from "react";
 import { X, Calendar, AlertCircle, ArrowRight, CheckCircle2, Clock } from "lucide-react";
 import { BillViewModel } from "../types/finance";
-import { formatPHP } from "../utils/currency";
+import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -77,7 +77,7 @@ export const UpcomingModal: React.FC<UpcomingModalProps> = ({
           <div className="bg-surface-low border border-subtle rounded-2xl p-3">
             <span className="text-muted text-[11px] font-medium block">Total Unpaid</span>
             <span className="text-base font-bold font-mono text-strong mt-0.5 block">
-              {formatPHP(totalUnpaidCommitments)}
+              {formatMoney(totalUnpaidCommitments)}
             </span>
             <span className="text-[10px] text-faint mt-0.5 block">
               {totalUnpaidCount} payment{totalUnpaidCount === 1 ? "" : "s"} left
@@ -87,7 +87,7 @@ export const UpcomingModal: React.FC<UpcomingModalProps> = ({
           <div className="bg-surface-low border border-subtle rounded-2xl p-3">
             <span className="text-muted text-[11px] font-medium block">Top Priority</span>
             <span className="text-base font-bold font-mono text-blue-400 mt-0.5 block">
-              {formatPHP(priorityUnpaidSum || totalUnpaidCommitments)}
+              {formatMoney(priorityUnpaidSum || totalUnpaidCommitments)}
             </span>
             <span className="text-[10px] text-faint mt-0.5 block">
               Immediate obligation
@@ -112,7 +112,7 @@ export const UpcomingModal: React.FC<UpcomingModalProps> = ({
                   {overdueBills.length} Overdue Commitment{overdueBills.length > 1 ? "s" : ""}
                 </span>
                 <span className="text-[10px] opacity-80">
-                  Totaling {formatPHP(overdueSum)}{onJumpToOverdue ? " • Jump to overdue" : ""}
+                  Totaling {formatMoney(overdueSum)}{onJumpToOverdue ? " • Jump to overdue" : ""}
                 </span>
               </div>
             </div>
@@ -154,7 +154,7 @@ export const UpcomingModal: React.FC<UpcomingModalProps> = ({
                     </span>
                   </div>
                   <span className={`font-mono font-semibold shrink-0 ${bill.daysLeft !== undefined && bill.daysLeft < 0 ? "text-warning" : "text-strong"}`}>
-                    {formatPHP(bill.amount)}
+                    {formatMoney(bill.amount)}
                   </span>
                 </div>
               ))

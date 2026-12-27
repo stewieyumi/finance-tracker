@@ -28,7 +28,7 @@ import type {
   ShootStatus,
   UnifiedFinanceData,
 } from "../types/finance";
-import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import { getFinanceAuth } from "../utils/financeAuth";
 import {
   applyNotesImport,
@@ -971,7 +971,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                               {item.gigStatus}
                             </span>
                           ) : (
-                            <span className="mr-1 font-mono text-xs font-bold text-strong">{formatPHP(item.amount)}</span>
+                            <span className="mr-1 font-mono text-xs font-bold text-strong">{formatMoney(item.amount)}</span>
                           )}
                           <button
                             type="button"
@@ -1035,7 +1035,7 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
                     {removedItems.map(item => (
                       <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface-input px-3 py-2">
                         <span className="truncate text-muted line-through">
-                          {item.name} ({item.kind === "gig" ? item.gigStatus : formatPHP(item.amount)})
+                          {item.name} ({item.kind === "gig" ? item.gigStatus : formatMoney(item.amount)})
                         </span>
                         <button
                           type="button"

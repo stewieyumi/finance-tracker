@@ -1,6 +1,6 @@
 import React from "react";
 import { Users } from "lucide-react";
-import { formatPHP, getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import { computeSplitOwedAmount, type SplitQuickMode } from "../utils/splitExpense";
 
 interface SplitExpenseFieldsProps {
@@ -154,13 +154,13 @@ export const SplitExpenseFields: React.FC<SplitExpenseFieldsProps> = ({
 
           {exceedsTotal ? (
             <p role="alert" className="text-[11px] font-medium text-negative">
-              Amount owed back cannot exceed the total expense ({formatPHP(total)}).
+              Amount owed back cannot exceed the total expense ({formatMoney(total)}).
             </p>
           ) : yourShare !== null ? (
             <p className="privacy-blur text-[11px] leading-relaxed text-muted">
-              Deducts <strong className="font-mono text-primary">{formatPHP(total)}</strong> now · Your share:{" "}
-              <strong className="font-mono text-primary">{formatPHP(yourShare)}</strong> · Creates{" "}
-              <strong className="font-mono text-emerald-500">{formatPHP(owed)}</strong> Inflow.
+              Deducts <strong className="font-mono text-primary">{formatMoney(total)}</strong> now · Your share:{" "}
+              <strong className="font-mono text-primary">{formatMoney(yourShare)}</strong> · Creates{" "}
+              <strong className="font-mono text-emerald-500">{formatMoney(owed)}</strong> Inflow.
             </p>
           ) : (
             <p className="text-[11px] text-muted">
