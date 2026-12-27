@@ -432,7 +432,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 mb-3 shadow-[0_0_24px_rgba(59,130,246,0.15)]">
                 <Sparkles size={28} />
               </div>
-              <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-strong tracking-tight">
+              <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-strong tracking-tight outline-none">
                 {userName ? `Welcome, ${userName}!` : "Welcome to Finance Tracker"}
               </h1>
               <p className="text-xs text-muted max-w-sm mx-auto leading-relaxed">
@@ -500,7 +500,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {step === 2 && (
           <div className="space-y-5 animate-fade-in">
             <div>
-              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2 outline-none">
                 <Banknote size={16} className="text-purple-400" /> How does money come in?
               </h2>
               <p className="text-xs text-muted mt-1">
@@ -709,7 +709,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {step === 3 && (
           <div className="space-y-5 animate-fade-in">
             <div>
-              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2 outline-none">
                 <Wallet size={16} className="text-amber-400" /> Accounts & Wallets
               </h2>
               <p className="text-xs text-muted mt-1">
@@ -934,7 +934,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {step === 4 && (
           <div className="space-y-5 animate-fade-in">
             <div>
-              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2 outline-none">
                 <Calendar size={16} className="text-blue-400" /> Monthly Commitments
               </h2>
               <p className="text-xs text-muted mt-1">
@@ -1063,7 +1063,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {step === 5 && (
           <div className="space-y-5 animate-fade-in">
             <div>
-              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2 outline-none">
                 <Target size={16} className="text-blue-400" /> Milestone Goal
               </h2>
               <p className="text-xs text-muted mt-1">
@@ -1144,7 +1144,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {step === 6 && (
           <div className="space-y-5 animate-fade-in">
             <div>
-              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2">
+              <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-strong flex items-center gap-2 outline-none">
                 <CheckCircle2 size={16} className="text-emerald-400" /> Appearance & Launch
               </h2>
               <p className="text-xs text-muted mt-1">
