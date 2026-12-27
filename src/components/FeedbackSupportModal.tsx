@@ -45,6 +45,16 @@ interface FeedbackItem {
   diagnostics?: FeedbackDiagnostics;
 }
 
+interface ClientErrorLogItem {
+  id: string;
+  source: string;
+  message: string;
+  stack?: string;
+  route?: string;
+  createdAt: string;
+  diagnostics?: FeedbackDiagnostics;
+}
+
 export interface FeedbackSupportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -118,10 +128,14 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
   const [formError, setFormError] = useState("");
 
   // Owner Inbox state
+  const [inboxView, setInboxView] = useState<"feedback" | "crashes">("feedback");
   const [inboxItems, setInboxItems] = useState<FeedbackItem[]>([]);
   const [inboxLoading, setInboxLoading] = useState(false);
   const [inboxError, setInboxError] = useState("");
   const [inboxFilter, setInboxFilter] = useState<"all" | FeedbackStatus>("all");
+  const [crashLogs, setCrashLogs] = useState<ClientErrorLogItem[]>([]);
+  const [crashesLoading, setCrashesLoading] = useState(false);
+  const [crashesError, setCrashesError] = useState("");
 
   const collectSafeDiagnostics = (): FeedbackDiagnostics => ({
     theme,
@@ -157,6 +171,30 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
       setInboxError("Could not reach the feedback inbox right now.");
     } finally {
       setInboxLoading(false);
+    }
+  }, [isOwner]);
+
+  const loadCrashLogs = useCallback(async () => {
+    if (!isOwner) return;
+    setCrashesLoading(true);
+    setCrashesError("");
+    try {
+      const auth = getFinanceAuth();
+      const res = await fetch("/api/client-error", {
+        method: "GET",
+        cache: "no-store",
+        headers: { ...auth.headers },
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setCrashesError(data?.error || "Could not load crash logs.");
+        return;
+      }
+      setCrashLogs(Array.isArray(data?.errors) ? data.errors : []);
+    } catch {
+      setCrashesError("Could not reach crash logs right now.");
+    } finally {
+      setCrashesLoading(false);
     }
   }, [isOwner]);
 
@@ -265,6 +303,42 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
       setInboxItems(prev => prev.filter(item => item.id !== itemId));
     } catch {
       setInboxError("Could not delete item.");
+    }
+  };
+
+  const handleDeleteCrash = async (errorId: string) => {
+    try {
+      const auth = getFinanceAuth();
+      const res = await fetch("/api/client-error", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", ...auth.headers },
+        body: JSON.stringify({ id: errorId }),
+      });
+      if (!res.ok) {
+        setCrashesError("Could not delete crash log.");
+        return;
+      }
+      setCrashLogs(prev => prev.filter(entry => entry.id !== errorId));
+    } catch {
+      setCrashesError("Could not delete crash log.");
+    }
+  };
+
+  const handleClearAllCrashes = async () => {
+    try {
+      const auth = getFinanceAuth();
+      const res = await fetch("/api/client-error", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", ...auth.headers },
+        body: JSON.stringify({ clearAll: true }),
+      });
+      if (!res.ok) {
+        setCrashesError("Could not clear crash logs.");
+        return;
+      }
+      setCrashLogs([]);
+    } catch {
+      setCrashesError("Could not clear crash logs.");
     }
   };
 
@@ -547,6 +621,131 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
 
           {activeTab === "inbox" && isOwner && (
             <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-fill p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInboxView("feedback");
+                    void loadInbox();
+                  }}
+                  className={`min-h-8 rounded-lg px-2 text-[11px] font-semibold transition ${
+                    inboxView === "feedback"
+                      ? "bg-surface-elevated text-strong shadow-sm"
+                      : "text-muted hover:text-primary"
+                  }`}
+                >
+                  User Feedback
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInboxView("crashes");
+                    void loadCrashLogs();
+                  }}
+                  className={`min-h-8 rounded-lg px-2 text-[11px] font-semibold transition ${
+                    inboxView === "crashes"
+                      ? "bg-surface-elevated text-strong shadow-sm"
+                      : "text-muted hover:text-primary"
+                  }`}
+                >
+                  Crash Logs
+                </button>
+              </div>
+
+              {inboxView === "crashes" ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-muted">
+                      Privacy-safe client crashes (max 100, zero financial data)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {crashLogs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleClearAllCrashes()}
+                          className="min-h-8 rounded-lg bg-rose-500/10 px-2.5 text-[11px] font-semibold text-negative hover:bg-rose-500/20"
+                        >
+                          Clear all
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void loadCrashLogs()}
+                        disabled={crashesLoading}
+                        aria-label="Refresh crash logs"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-fill px-2.5 text-[11px] font-semibold text-primary hover:bg-fill-strong disabled:opacity-50"
+                      >
+                        <RefreshCw size={11} className={crashesLoading ? "animate-spin" : ""} aria-hidden="true" />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {crashesError && (
+                    <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-negative">
+                      {crashesError}
+                    </p>
+                  )}
+
+                  {crashesLoading && crashLogs.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-muted">Loading crash logs...</p>
+                  ) : crashLogs.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-faint italic">No client crashes logged.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {crashLogs.map(entry => (
+                        <article
+                          key={entry.id}
+                          className="rounded-2xl border border-subtle bg-surface-low p-3 space-y-1.5 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="chip-rose rounded-md px-1.5 py-0.5 text-[10px] font-semibold">
+                                  {entry.source}
+                                </span>
+                                {entry.route && (
+                                  <span className="font-mono text-[10px] text-muted">{entry.route}</span>
+                                )}
+                              </div>
+                              <h3 className="mt-1 break-words font-mono text-[11px] font-semibold text-strong">
+                                {entry.message}
+                              </h3>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteCrash(entry.id)}
+                              aria-label={`Delete crash log ${entry.id}`}
+                              className="rounded-lg p-1.5 text-faint transition hover:bg-rose-500/10 hover:text-rose-400"
+                            >
+                              <Trash2 size={13} aria-hidden="true" />
+                            </button>
+                          </div>
+                          {entry.stack && (
+                            <details className="text-[10px] text-muted">
+                              <summary className="cursor-pointer font-semibold text-primary">Stack trace</summary>
+                              <pre className="mt-1 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-sunken p-2 font-mono text-[10px] leading-snug">
+                                {entry.stack}
+                              </pre>
+                            </details>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-1 text-[10px] text-muted">
+                            <span>{new Date(entry.createdAt).toLocaleString()}</span>
+                            {entry.diagnostics && (
+                              <span>
+                                {[entry.diagnostics.theme, entry.diagnostics.displayMode, entry.diagnostics.viewport]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            )}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
                   {(["all", "new", "planned", "done"] as const).map(status => (
@@ -646,6 +845,8 @@ export const FeedbackSupportModal: React.FC<FeedbackSupportModalProps> = ({
                     </article>
                   ))}
                 </div>
+              )}
+                </>
               )}
             </div>
           )}

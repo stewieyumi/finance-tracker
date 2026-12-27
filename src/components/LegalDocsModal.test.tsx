@@ -15,6 +15,8 @@ describe("LegalDocsModal & LandingPage legal links", () => {
     expect(screen.getByRole("dialog", { name: "Privacy Policy" })).toBeInTheDocument();
     expect(screen.getByText(/What is sent to AI/i)).toBeInTheDocument();
     expect(screen.getByText(/Google Gemini/i)).toBeInTheDocument();
+    expect(screen.getByText(/Feedback & automatic error reports/i)).toBeInTheDocument();
+    expect(screen.getByText(/matching feedback submissions/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Terms of Service" }));
     expect(screen.getByRole("dialog", { name: "Terms of Service" })).toBeInTheDocument();

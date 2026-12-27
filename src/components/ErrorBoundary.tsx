@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import { reportClientError } from "../utils/errorReporting";
 
 interface Props {
   children?: ReactNode;
@@ -24,6 +25,11 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("ErrorBoundary caught:", error, errorInfo);
+    reportClientError({
+      source: "error-boundary",
+      error,
+      componentStack: errorInfo.componentStack ?? undefined,
+    });
   }
 
   render() {

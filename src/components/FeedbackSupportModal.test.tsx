@@ -85,5 +85,24 @@ describe("FeedbackSupportModal", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Inbox/i }));
     expect(await screen.findByText("Leading zero input")).toBeInTheDocument();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          errors: [
+            {
+              id: "err_1",
+              source: "error-boundary",
+              message: "TypeError: Cannot read properties of undefined",
+              route: "/wallets",
+              createdAt: "2026-12-27T12:00:00.000Z",
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Crash Logs" }));
+    expect(await screen.findByText("TypeError: Cannot read properties of undefined")).toBeInTheDocument();
   });
 });

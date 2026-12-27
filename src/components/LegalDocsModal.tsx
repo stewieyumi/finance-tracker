@@ -122,10 +122,23 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-semibold text-strong">4. Your control &amp; deletion</h3>
+                <h3 className="text-sm font-semibold text-strong">4. Feedback &amp; automatic error reports</h3>
+                <p>
+                  When you submit a message through <strong>Account → Feedback &amp; Help</strong>, Finance Tracker
+                  stores your text, optional non-sensitive device details (screen size, theme, currency code, and
+                  app/browser mode), and—if you are signed in—your name and email (capped at the 200 most recent
+                  submissions) so the developer can investigate and respond. If an unexpected client crash occurs,
+                  Finance Tracker may also send a minimal technical error report (error message, code stack location,
+                  and non-sensitive display info—never balances, wallets, transactions, or tokens; capped at 100 recent
+                  reports).
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h3 className="text-sm font-semibold text-strong">5. Your control &amp; deletion</h3>
                 <p>
                   You can export a full JSON or plain-text Notes backup anytime, sign out to end your session, or
-                  permanently delete your account and all cloud records from{" "}
+                  permanently delete your account, cloud records, and matching feedback submissions from{" "}
                   <strong>Settings → Account → Delete Account</strong>.
                 </p>
               </section>

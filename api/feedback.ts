@@ -1,19 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { readFinanceSession, usesFinanceSession } from "../server/financeSession.js";
+import {
+  FEEDBACK_LIST_KEY,
+  MAX_FEEDBACK_ITEMS,
+  deleteListItemById,
+  hashFeedbackSub,
+  isOwnerEmail,
+  sanitizeDiagnostics,
+  type SafeDiagnostics,
+} from "../server/feedbackStore.js";
 import type { VercelApiRequest, VercelApiResponse } from "./notion.js";
+
+export const config = { api: { bodyParser: { sizeLimit: "16kb" } } };
 
 export type FeedbackKind = "suggestion" | "bug" | "question";
 export type FeedbackStatus = "new" | "planned" | "done";
-
-export interface FeedbackDiagnostics {
-  theme?: string;
-  currency?: string;
-  mode?: "signed-in" | "local";
-  displayMode?: "pwa" | "browser";
-  viewport?: string;
-  platform?: string;
-}
+export type FeedbackDiagnostics = SafeDiagnostics;
 
 export interface FeedbackItem {
   id: string;
@@ -25,14 +28,13 @@ export interface FeedbackItem {
   createdAt: string;
   submittedBy?: {
     mode: "signed-in" | "local";
+    subHash?: string;
     name?: string;
     email?: string;
   };
   diagnostics?: FeedbackDiagnostics;
 }
 
-const FEEDBACK_LIST_KEY = "ft_feedback_v1";
-const MAX_STORED_ITEMS = 200;
 const RATE_LIMIT_WINDOW_SECONDS = 60 * 60;
 const RATE_LIMIT_MAX_PER_HOUR = 5;
 
@@ -55,42 +57,10 @@ function getRedis(): Redis | null {
   return cachedRedis ??= new Redis({ url: KV_REST_API_URL, token: KV_REST_API_TOKEN });
 }
 
-function getOwnerEmail(): string {
-  return (
-    process.env.FEEDBACK_ADMIN_EMAIL ||
-    process.env.ALLOWED_GOOGLE_EMAIL ||
-    ""
-  )
-    .trim()
-    .toLowerCase();
-}
-
-function isOwnerEmail(email?: string): boolean {
-  const expected = getOwnerEmail();
-  return Boolean(expected && email && email.trim().toLowerCase() === expected);
-}
-
-function sanitizeShort(value: unknown, maxLen: number): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim().slice(0, maxLen);
-  return trimmed || undefined;
-}
-
-function sanitizeDiagnostics(raw: unknown): FeedbackDiagnostics | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const input = raw as Record<string, unknown>;
-  const out: FeedbackDiagnostics = {};
-  const theme = sanitizeShort(input.theme, 20);
-  if (theme) out.theme = theme;
-  const currency = sanitizeShort(input.currency, 12);
-  if (currency) out.currency = currency;
-  if (input.mode === "signed-in" || input.mode === "local") out.mode = input.mode;
-  if (input.displayMode === "pwa" || input.displayMode === "browser") out.displayMode = input.displayMode;
-  const viewport = sanitizeShort(input.viewport, 24);
-  if (viewport) out.viewport = viewport;
-  const platform = sanitizeShort(input.platform, 48);
-  if (platform) out.platform = platform;
-  return Object.keys(out).length > 0 ? out : undefined;
+function toPublicFeedbackItem(item: FeedbackItem): FeedbackItem {
+  if (!item.submittedBy?.subHash) return item;
+  const { subHash: _subHash, ...publicSubmitter } = item.submittedBy;
+  return { ...item, submittedBy: publicSubmitter };
 }
 
 function parseStoredItem(raw: unknown): FeedbackItem | null {
@@ -216,6 +186,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       submittedBy: profile
         ? {
             mode: "signed-in",
+            subHash: hashFeedbackSub(profile.sub),
             ...(profile.name ? { name: profile.name.slice(0, 80) } : {}),
             ...(profile.email ? { email: profile.email.slice(0, 120) } : {}),
           }
@@ -227,7 +198,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
 
     try {
       await store.lpush(FEEDBACK_LIST_KEY, JSON.stringify(item));
-      await store.ltrim(FEEDBACK_LIST_KEY, 0, MAX_STORED_ITEMS - 1);
+      await store.ltrim(FEEDBACK_LIST_KEY, 0, MAX_FEEDBACK_ITEMS - 1);
     } catch {
       return res.status(503).json({ error: "Could not save feedback right now. Please try again." });
     }
@@ -251,16 +222,33 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       return res.status(403).json({ error: "Owner access required." });
     }
 
+    if (req.method === "DELETE") {
+      const body = req.body ?? {};
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      if (!id) {
+        return res.status(400).json({ error: "Feedback item ID is required." });
+      }
+      try {
+        const deleted = await deleteListItemById(store, FEEDBACK_LIST_KEY, id, MAX_FEEDBACK_ITEMS);
+        if (!deleted) {
+          return res.status(404).json({ error: "Feedback item not found." });
+        }
+      } catch {
+        return res.status(503).json({ error: "Could not delete feedback item." });
+      }
+      return res.status(200).json({ ok: true, id });
+    }
+
     let rawList: unknown[] = [];
     try {
-      rawList = await store.lrange(FEEDBACK_LIST_KEY, 0, MAX_STORED_ITEMS - 1);
+      rawList = await store.lrange(FEEDBACK_LIST_KEY, 0, MAX_FEEDBACK_ITEMS - 1);
     } catch {
       return res.status(503).json({ error: "Could not load feedback inbox." });
     }
     const items = rawList.map(parseStoredItem).filter((item): item is FeedbackItem => item !== null);
 
     if (req.method === "GET") {
-      return res.status(200).json({ items });
+      return res.status(200).json({ items: items.map(toPublicFeedbackItem) });
     }
 
     const body = req.body ?? {};
@@ -274,31 +262,17 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       return res.status(404).json({ error: "Feedback item not found." });
     }
 
-    if (req.method === "PATCH") {
-      const nextStatus = body.status as FeedbackStatus;
-      if (!VALID_STATUSES.has(nextStatus)) {
-        return res.status(400).json({ error: "Invalid feedback status." });
-      }
-      const updated: FeedbackItem = { ...items[index], status: nextStatus };
-      try {
-        await store.lset(FEEDBACK_LIST_KEY, index, JSON.stringify(updated));
-      } catch {
-        return res.status(503).json({ error: "Could not update feedback status." });
-      }
-      return res.status(200).json({ ok: true, item: updated });
+    const nextStatus = body.status as FeedbackStatus;
+    if (!VALID_STATUSES.has(nextStatus)) {
+      return res.status(400).json({ error: "Invalid feedback status." });
     }
-
-    // DELETE
+    const updated: FeedbackItem = { ...items[index], status: nextStatus };
     try {
-      const remaining = items.filter(item => item.id !== id);
-      await store.del(FEEDBACK_LIST_KEY);
-      if (remaining.length > 0) {
-        await store.rpush(FEEDBACK_LIST_KEY, ...remaining.map(item => JSON.stringify(item)));
-      }
+      await store.lset(FEEDBACK_LIST_KEY, index, JSON.stringify(updated));
     } catch {
-      return res.status(503).json({ error: "Could not delete feedback item." });
+      return res.status(503).json({ error: "Could not update feedback status." });
     }
-    return res.status(200).json({ ok: true, id });
+    return res.status(200).json({ ok: true, item: toPublicFeedbackItem(updated) });
   }
 
   return res.status(405).json({ error: "Method not allowed." });
