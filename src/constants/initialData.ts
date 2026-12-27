@@ -1,7 +1,10 @@
 import { UnifiedFinanceData } from "../types/finance";
 import { DEFAULT_TARGET_FUND } from "./config";
 
+export const CURRENT_SCHEMA_VERSION = 1;
+
 export const INITIAL_UNIFIED_DATA: UnifiedFinanceData = {
+  schemaVersion: CURRENT_SCHEMA_VERSION,
   settings: {
     targetFund: DEFAULT_TARGET_FUND,
     perPayoutSalary: 0,

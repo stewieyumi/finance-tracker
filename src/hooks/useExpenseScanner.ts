@@ -3,6 +3,7 @@ import { UnifiedFinanceData } from "../types/finance";
 import { notifyAuthTokenRejected } from "./useCloudSync";
 import { getFinanceAuth } from "../utils/financeAuth";
 import { getDefaultExpenseWalletId } from "../utils/financeHelpers";
+import { getLocalDateKey } from "../utils/dateHelpers";
 
 function recordScannerStatus(status: number | "invalid-response" | "network-error" | "timeout", atCapacity = false) {
   try {
@@ -38,10 +39,7 @@ interface UseExpenseScannerReturn {
   stopScanning: () => void;
 }
 
-const getLocalToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const getLocalToday = () => getLocalDateKey();
 
 async function prepareReceipt(file: File, signal: AbortSignal) {
   const objectUrl = URL.createObjectURL(file);

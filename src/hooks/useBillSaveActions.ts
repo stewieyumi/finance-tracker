@@ -61,7 +61,7 @@ export function useBillSaveActions({
             [selectedMonth]: {
               ...monthLog,
               billOverrides: {
-                ...(monthLog.billOverrides || {}),
+                ...monthLog.billOverrides,
                 [editingId]: inputAmount
               }
             }

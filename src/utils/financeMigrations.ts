@@ -1,5 +1,13 @@
 import { UnifiedFinanceData } from "../types/finance";
+import { CURRENT_SCHEMA_VERSION } from "../constants/initialData";
 import { getWalletForBill, resolveActiveWalletDefault } from "./financeHelpers";
+
+export function ensureSchemaVersion(data: UnifiedFinanceData): UnifiedFinanceData {
+  if (typeof data.schemaVersion === "number" && Number.isInteger(data.schemaVersion) && data.schemaVersion >= CURRENT_SCHEMA_VERSION) {
+    return data;
+  }
+  return { ...data, schemaVersion: CURRENT_SCHEMA_VERSION };
+}
 
 const BASE_WALLET_IDS = ["maribank", "maya", "gcash", "gotyme", "bpi", "cash"];
 
@@ -42,6 +50,7 @@ export function migrateBaseWallets(
 
   return {
     ...data,
+    schemaVersion: data.schemaVersion ?? CURRENT_SCHEMA_VERSION,
     settings: {
       ...data.settings,
       customWallets: newCustomWallets,

@@ -1,7 +1,4 @@
-import {
-  Bill,
-  UnifiedFinanceData
-} from "../types/finance";
+import { UnifiedFinanceData } from "../types/finance";
 
 interface UseBillEditActionsParams {
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;

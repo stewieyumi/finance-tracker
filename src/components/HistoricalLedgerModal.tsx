@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { X, Plus, Trash2, Edit2, ArrowRight, ArrowRightLeft } from 'lucide-react';
 import { UnifiedFinanceData, ManualTransaction } from '../types/finance';
 import { compareTransactionsNewestFirst, formatTransactionDateTime, transactionDay } from "../utils/transactionDates";
+import { getLocalDateKey } from "../utils/dateHelpers";
 import { generateId } from '../utils/idHelpers';
 import { Modal } from './ui/Modal';
 import { entryDialogStyles } from './ui/dialogStyles';
@@ -56,9 +57,6 @@ export interface LedgerDeleteInput {
   expectedTx?: ManualTransaction | null;
   now?: number;
 }
-
-const getLocalDateKey = (date: Date = new Date()): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const toValidCents = (value: string | number): number | null => {
   if (typeof value === 'string') {

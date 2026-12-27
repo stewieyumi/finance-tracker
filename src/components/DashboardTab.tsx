@@ -40,7 +40,7 @@ import {
   BillViewModel,
   PaydayExecution, FinanceTransitionCommitter, ReceivedIncomeDraft, SavingsGoal
 } from "../types/finance";
-import { calculateMonthlyDepositNeeded, calculateSafeToSpend } from "../utils/financialAnalytics";
+import { calculateSafeToSpend } from "../utils/financialAnalytics";
 import { goalSourceLabel, selectDashboardFeaturedGoal } from "../utils/goalProgress";
 import { reconcileWalletBalances, validateActiveWalletAssignment } from "../utils/financeHelpers";
 import { buildMonthlyRecap, dismissRecapMonth, readDismissedRecapMonth } from "../utils/monthlyRecap";

@@ -366,7 +366,7 @@ describe("Notion API Proxy (api/notion.ts) - Gate 1 Data-Source Flow", () => {
     let dbMetadataCalled = false;
     let dsSchemaCalled = false;
 
-    vi.mocked(fetch).mockImplementation(async (url: any, init?: any) => {
+    vi.mocked(fetch).mockImplementation(async (url: any, _init?: any) => {
       const urlStr = String(url);
       if (urlStr.includes("oauth2.googleapis.com")) {
         return {

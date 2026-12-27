@@ -23,7 +23,7 @@ import {
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
 import { expenseMoneyIsLocked } from "../utils/expenseChanges";
-import { isValidDateKey, getMonthKey, parseMonthKey } from "../utils/dateHelpers";
+import { getLocalDateKey, isValidDateKey, getMonthKey, parseMonthKey } from "../utils/dateHelpers";
 import { useExpenseActions } from "../hooks/useExpenseActions";
 import { ReceiptReview } from "./ReceiptReview";
 import type { ReceiptTransferDraft } from "./ReceiptReview";
@@ -54,10 +54,7 @@ interface ExpensesTabProps {
   onExportNotes?: () => void;
 }
 
-const getLocalToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const getLocalToday = () => getLocalDateKey();
 
 export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   globalData,
@@ -143,7 +140,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
         if (result.connected && typeof result.expiresAt === "number") {
           const latest = readStoredShortcutMeta(currentAuth.key);
           const nextMeta: StoredShortcutMeta = {
-            ...(latest ?? {}),
+            ...latest,
             owner: currentAuth.key,
             expiresAt: result.expiresAt,
             walletSelection: result.walletSelection,
@@ -355,7 +352,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     const ownerKey = shortcutOwner || "default";
     const latest = readStoredShortcutMeta(ownerKey);
     const nextMeta: StoredShortcutMeta = {
-      ...(latest ?? {}),
+      ...latest,
       owner: ownerKey,
       bannerDismissedAt: Date.now(),
       bannerDismissedStatus: shortcutBanner.mode,

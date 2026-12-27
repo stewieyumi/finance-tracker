@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
 import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2 } from 'lucide-react';
-import { UnifiedFinanceData, CustomWallet, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
+import { UnifiedFinanceData, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
 import { formatPHP, getCurrencySymbol } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 import { enabledSavingsWalletIds, readWalletSavings, walletSavingsTotals } from "../utils/walletSavings";
@@ -100,7 +100,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
       return {
         ...prev,
         settings: {
-          ...(prev.settings || {}),
+          ...prev.settings,
           customWallets: updatedWallets,
           ...(nextSavingsWalletIds !== undefined ? { savingsWalletIds: nextSavingsWalletIds } : {}),
         },

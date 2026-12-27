@@ -21,7 +21,7 @@ class MockBroadcastChannel {
   }
 }
 function deliverBroadcastMessage(data: any, channelName = 'ft_sync_channel') {
-  for (const ch of [...mockBroadcastChannels]) {
+  for (const ch of mockBroadcastChannels.slice()) {
     if (ch.name === channelName) {
       ch.onmessage?.({ data });
     }
@@ -49,7 +49,7 @@ if (typeof window !== 'undefined') {
       writable: true,
       configurable: true
     });
-  } catch (e) {}
+  } catch { /* ignore */ }
 }
 
 describe('useCloudSync', () => {

@@ -12,7 +12,7 @@ import {
   ShootStatus,
   UnifiedFinanceData,
 } from "../types/finance";
-import { getMonthKey, isValidDateKey, isValidTwiceMonthlySchedule, parseMonthKey } from "../utils/dateHelpers";
+import { getLocalDateKey, getMonthKey, isValidDateKey, isValidTwiceMonthlySchedule, parseMonthKey } from "../utils/dateHelpers";
 import { formatPHP, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
@@ -43,10 +43,7 @@ const EXPENSE_CATEGORIES: ExpenseCategory[] = [
 const DEFAULT_INFLOW_CATEGORIES = ["Shoot", "Edit", "Salary", "Allowance", "Other"];
 const DEFAULT_GIG_CATEGORIES = ["Solo Shoot", "Assistant", "Video Edit", "Event", "Commercial", "Other"];
 
-const getLocalToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const getLocalToday = () => getLocalDateKey();
 
 export interface QuickActionModalsProps {
   activeModal: DirectQuickActionModal | null;

@@ -1,7 +1,6 @@
 import {
   EditFormData,
   Shoot,
-  ShootCategory,
   ShootStatus,
   UnifiedFinanceData
 } from "../types/finance";
@@ -13,15 +12,6 @@ interface UseShootSaveActionsParams {
   setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
   showToast: (message: string) => void;
 }
-
-const SHOOT_CATEGORIES: ShootCategory[] = [
-  "Solo Shoot",
-  "Assistant",
-  "Video Edit",
-  "Event",
-  "Commercial",
-  "Other"
-];
 
 const SHOOT_STATUSES: ShootStatus[] = [
   "Pencil",

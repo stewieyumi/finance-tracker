@@ -138,7 +138,7 @@ export function applySettingsForm(
   const netSalary = calculateNetSalary(gross, deductions);
 
   return {
-    ...(settings || {}),
+    ...settings,
     savingsWalletIds: [...new Set([...(form.savingsWalletIds ?? []), ...Object.entries(settings?.walletSavings ?? {}).filter(([, amount]) => amount > 0).map(([id]) => id)])],
     targetFund: Number(form.targetFund),
     paydayDays: form.paydayDays,

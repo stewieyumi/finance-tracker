@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QuickExpenseShortcutSetup } from "./QuickExpenseShortcutSetup";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 const { auth } = vi.hoisted(() => ({ auth: vi.fn() }));

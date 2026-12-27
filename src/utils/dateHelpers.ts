@@ -69,6 +69,11 @@ export function getMonthKey(date: Date): string {
   return `${MONTH_LIST[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+export function getLocalDateKey(input: Date | number = new Date()): string {
+  const d = typeof input === "number" ? new Date(input) : input;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function getAdjacentMonth(monthKey: string, offset: number): string {
   const d = parseMonthKey(monthKey);
   d.setMonth(d.getMonth() + offset);

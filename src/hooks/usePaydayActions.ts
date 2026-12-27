@@ -260,7 +260,7 @@ export function usePaydayActions({
       );
 
       const allocList = Object.entries(paydayAllocations)
-        .filter(([_, amt]) => amt > 0)
+        .filter(([, amt]) => amt > 0)
         .map(
           ([key, amt]) =>
             `${globalData?.settings?.walletLabels?.[key] || key}: ${formatPHP(amt)}`
