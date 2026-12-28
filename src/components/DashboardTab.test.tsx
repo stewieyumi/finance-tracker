@@ -221,13 +221,10 @@ describe("DashboardTab", () => {
     expect(defaultProps.onJumpToOverdue).toHaveBeenCalled();
   });
 
-  it("offers Budget Plan for irregular incomes while preserving inflow navigation", () => {
+  it("offers Budget Plan for irregular incomes without an extra Income at your pace card", () => {
     render(<DashboardTab {...defaultProps} globalData={{ ...defaultProps.globalData, settings: { ...defaultProps.globalData.settings, perPayoutSalary: 0 } }} />);
     expect(screen.getByRole("button", { name: /^Budget Plan/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Track an inflow" }));
-    expect(defaultProps.onNavigateToOps).toHaveBeenCalledWith("inflows");
-    fireEvent.click(screen.getByRole("button", { name: "Set up regular pay" }));
-    expect(defaultProps.onOpenSettings).toHaveBeenCalledWith("baselines");
+    expect(screen.queryByRole("heading", { name: "Income at your pace" })).not.toBeInTheDocument();
   });
 
   it("opens Budget Plan on its planning tab and restores focus when closed", async () => {

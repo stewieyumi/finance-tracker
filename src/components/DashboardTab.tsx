@@ -835,14 +835,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <span className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fill text-positive"><Banknote size={18} /></span><span><span className="block text-xs font-bold uppercase tracking-wider text-positive">Budget Plan</span><span className="mt-1 block text-xs text-muted">Wallet cash · daily spending · savings · allocations</span></span></span>
         <span className="privacy-blur font-mono text-sm font-bold text-primary">{formatMoney(budgetCash(globalData).available)}</span>
       </button>
-      {(globalData.settings?.perPayoutSalary ?? 0) <= 0 && (<div className="dashboard-material rounded-2xl p-4 sm:p-5">
-        <h2 data-guide-target="planning" className="text-sm font-semibold text-primary">Income at your pace</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Track client payments, sales, or other money in Inflows. You do not need a monthly salary.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {onNavigateToOps && <button type="button" onClick={() => onNavigateToOps("inflows")} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">Track an inflow</button>}
-          <button type="button" onClick={() => onOpenSettings("baselines")} className="min-h-11 rounded-xl px-3 text-xs font-medium text-muted hover:bg-fill">Set up regular pay</button>
-        </div>
-      </div>)}
 
       {/* 5. RECENT ACTIVITY */}
       <ErrorBoundary>
