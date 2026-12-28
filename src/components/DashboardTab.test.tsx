@@ -414,4 +414,39 @@ describe("DashboardTab", () => {
     expect(within(goalsSection).getByText("42.5%")).toBeInTheDocument();
   });
 
+  it("renders Previous Month Recap as Slide 5 in the carousel when prior-month activity exists", () => {
+    const data = structuredClone(INITIAL_UNIFIED_DATA);
+    data.wallets = { main: 5000 };
+    data.library.expenses = [
+      { id: "e-jul", merchant: "Groceries", amount: 1000, category: "Food & Dining", wallet: "main", date: "2026-07-12" },
+      { id: "e-aug", merchant: "Dinner", amount: 1500, category: "Food & Dining", wallet: "main", date: "2026-08-10" },
+    ];
+    data.logs = {
+      "August 2026": {
+        billsPaid: ["b1"],
+      },
+    };
+    const onOpenLedger = vi.fn();
+    render(
+      <DashboardTab
+        {...defaultProps}
+        selectedMonth="September 2026"
+        globalData={data}
+        onOpenLedger={onOpenLedger}
+      />
+    );
+
+    const slide5Dot = screen.getByLabelText("Go to slide 5");
+    expect(slide5Dot).toBeInTheDocument();
+    expect(screen.getByText("August 2026 Recap")).toBeInTheDocument();
+    expect(screen.getByText("+50% vs July")).toBeInTheDocument();
+    expect(screen.getByText("Food & Dining")).toBeInTheDocument();
+    expect(screen.getByText("1 bill settled")).toBeInTheDocument();
+
+    fireEvent.click(slide5Dot);
+    expect(slide5Dot).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("button", { name: "August 2026 Recap, Review History" }));
+    expect(onOpenLedger).toHaveBeenCalledTimes(1);
+  });
+
 });
