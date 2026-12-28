@@ -48,12 +48,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(install).toBeVisible();
     await page.keyboard.press('Escape');
     expect(await storedData(page)).toEqual(snapshot);
-    await expect(page.getByRole('heading', { name: 'Income at your pace' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Budget Plan/ })).toBeVisible();
     await app.waitForSaved();
     await page.reload();
     await expect(page.getByRole('button', { name: 'Get Started', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Track an inflow', exact: true }).click();
+    await navigate(page, 'Bills & Income');
+    await page.getByRole('button', { name: 'Inflows', exact: true }).click();
     await page.getByRole('button', { name: /Add New Inflow/ }).click();
     const inflow = page.getByRole('dialog', { name: 'Add New Inflow' });
     await inflow.getByRole('textbox', { name: 'Inflow Name' }).fill('First freelance project');

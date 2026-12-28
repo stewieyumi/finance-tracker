@@ -168,6 +168,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const showMonthlyRecap = Boolean(monthlyRecap);
   const slideCount = showMonthlyRecap ? 5 : 4;
   const safeActiveSlide = Math.min(activeSlide, slideCount - 1);
+  const recapSlideIndex = showMonthlyRecap ? 2 : -1;
+  const debtSlideIndex = showMonthlyRecap ? 3 : 2;
+  const yearlySlideIndex = showMonthlyRecap ? 4 : 3;
   const goal = featuredGoal.progress;
   const milestoneBalance = goal.amount;
 
@@ -437,147 +440,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 </div>
               </div>
 
-              {/* SLIDE 3: ACTIVE DEBT */}
-              <div
-                ref={(el) => {
-                  slideRefs.current[2] = el;
-                }}
-                className={carouselSlideClass}
-              >
-                <div
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Active Debt, View Debt Runway"
-                  onClick={() => {
-                    if (safeActiveSlide !== 2) {
-                      scrollToSlide(2);
-                    } else if (onOpenAnalytics) {
-                      onOpenAnalytics("debt");
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      if (safeActiveSlide !== 2) {
-                        scrollToSlide(2);
-                      } else if (onOpenAnalytics) {
-                        onOpenAnalytics("debt");
-                      }
-                    }
-                  }}
-                  className={getCarouselCardClass(
-                    safeActiveSlide === 2,
-                    onOpenAnalytics ? "cursor-pointer hover:border-purple-500/30 group" : ""
-                  )}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <CreditCard size={15} className="text-violet-accent" />
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-violet-accent">
-                        Active Debt
-                      </h2>
-                    </div>
-                    <span className="text-[10px] text-faint font-mono">
-                      {debt.isComplete ? `${debtLoans.length} ${debtLoans.length === 1 ? "Active Loan" : "Active Loans"}` : "Review loan history"}
-                    </span>
-                  </div>
-
-                  <div className="my-auto">
-                    <div className="text-2xl sm:text-3xl font-bold font-mono text-strong tracking-tight">
-                      {!debt.isComplete ? "Review needed" : debtLoans.length > 0
-                        ? formatMoney(totalDebtPrincipal)
-                        : formatMoney(0)}
-                    </div>
-                    <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
-                      {!debt.isComplete ? "Some records need review before calculating debt" : debtLoans.length > 0
-                        ? debt.upcomingLoans.length > 0
-                          ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatMoney(debt.upcomingScheduled) : "review needed"})`
-                          : "Remaining scheduled payments, including archived debt"
-                        : debt.upcomingLoans.length > 0 ? `${debt.upcomingLoans.length} upcoming plans tracked separately` : "No active installment debt obligations"}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
-                    <span className="text-faint font-mono">
-                      {debt.monthlyScheduled === null ? "Monthly schedule needs review" : `${formatMoney(debt.monthlyScheduled)} scheduled this month`}
-                    </span>
-                    {onOpenAnalytics && (
-                      <span className="font-medium text-violet-accent flex items-center gap-1 group-hover:text-violet-accent transition">
-                        View Debt Runway <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* SLIDE 4: YEARLY OVERVIEW */}
-              <div
-                ref={(el) => {
-                  slideRefs.current[3] = el;
-                }}
-                className={carouselSlideClass}
-              >
-                <div
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Yearly Overview, Open Annual Summary"
-                  onClick={() => {
-                    if (safeActiveSlide !== 3) {
-                      scrollToSlide(3);
-                    } else if (onOpenYearlyModal) {
-                      onOpenYearlyModal();
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      if (safeActiveSlide !== 3) {
-                        scrollToSlide(3);
-                      } else if (onOpenYearlyModal) {
-                        onOpenYearlyModal();
-                      }
-                    }
-                  }}
-                  className={getCarouselCardClass(
-                    safeActiveSlide === 3,
-                    onOpenYearlyModal ? "cursor-pointer hover:border-emerald-500/30 group" : ""
-                  )}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <Calendar size={15} className="text-positive" />
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-positive">
-                        Yearly Overview
-                      </h2>
-                    </div>
-                    <span className="text-[10px] text-faint font-mono">{selectedYear}</span>
-                  </div>
-
-                  <div className="my-auto">
-                    <div className="text-2xl sm:text-3xl font-bold font-mono text-positive tracking-tight">
-                      {selectedYear} Summary
-                    </div>
-                    <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
-                      Annual commitment schedule, projected income, and net year cashflow
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
-                    <span className="text-faint font-mono">12-Month Horizon</span>
-                    {onOpenYearlyModal && (
-                      <span className="font-medium text-positive flex items-center gap-1 group-hover:text-positive transition">
-                        Open Annual Summary <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* SLIDE 5: PREVIOUS MONTH RECAP (only when prior-month activity exists) */}
+              {/* SLIDE 3 (when prior-month activity exists): PREVIOUS MONTH RECAP */}
               {showMonthlyRecap && monthlyRecap && (
                 <div
                   ref={(el) => {
-                    slideRefs.current[4] = el;
+                    slideRefs.current[recapSlideIndex] = el;
                   }}
                   className={carouselSlideClass}
                 >
@@ -586,8 +453,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     tabIndex={0}
                     aria-label={`${monthlyRecap.month} Recap, Review History`}
                     onClick={() => {
-                      if (safeActiveSlide !== 4) {
-                        scrollToSlide(4);
+                      if (safeActiveSlide !== recapSlideIndex) {
+                        scrollToSlide(recapSlideIndex);
                       } else if (onOpenLedger) {
                         onOpenLedger();
                       }
@@ -595,15 +462,15 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        if (safeActiveSlide !== 4) {
-                          scrollToSlide(4);
+                        if (safeActiveSlide !== recapSlideIndex) {
+                          scrollToSlide(recapSlideIndex);
                         } else if (onOpenLedger) {
                           onOpenLedger();
                         }
                       }
                     }}
                     className={getCarouselCardClass(
-                      safeActiveSlide === 4,
+                      safeActiveSlide === recapSlideIndex,
                       onOpenLedger ? "cursor-pointer hover:border-blue-500/30 group" : ""
                     )}
                   >
@@ -671,6 +538,142 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* ACTIVE DEBT */}
+              <div
+                ref={(el) => {
+                  slideRefs.current[debtSlideIndex] = el;
+                }}
+                className={carouselSlideClass}
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Active Debt, View Debt Runway"
+                  onClick={() => {
+                    if (safeActiveSlide !== debtSlideIndex) {
+                      scrollToSlide(debtSlideIndex);
+                    } else if (onOpenAnalytics) {
+                      onOpenAnalytics("debt");
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      if (safeActiveSlide !== debtSlideIndex) {
+                        scrollToSlide(debtSlideIndex);
+                      } else if (onOpenAnalytics) {
+                        onOpenAnalytics("debt");
+                      }
+                    }
+                  }}
+                  className={getCarouselCardClass(
+                    safeActiveSlide === debtSlideIndex,
+                    onOpenAnalytics ? "cursor-pointer hover:border-purple-500/30 group" : ""
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <CreditCard size={15} className="text-violet-accent" />
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-violet-accent">
+                        Active Debt
+                      </h2>
+                    </div>
+                    <span className="text-[10px] text-faint font-mono">
+                      {debt.isComplete ? `${debtLoans.length} ${debtLoans.length === 1 ? "Active Loan" : "Active Loans"}` : "Review loan history"}
+                    </span>
+                  </div>
+
+                  <div className="my-auto">
+                    <div className="text-2xl sm:text-3xl font-bold font-mono text-strong tracking-tight">
+                      {!debt.isComplete ? "Review needed" : debtLoans.length > 0
+                        ? formatMoney(totalDebtPrincipal)
+                        : formatMoney(0)}
+                    </div>
+                    <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
+                      {!debt.isComplete ? "Some records need review before calculating debt" : debtLoans.length > 0
+                        ? debt.upcomingLoans.length > 0
+                          ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatMoney(debt.upcomingScheduled) : "review needed"})`
+                          : "Remaining scheduled payments, including archived debt"
+                        : debt.upcomingLoans.length > 0 ? `${debt.upcomingLoans.length} upcoming plans tracked separately` : "No active installment debt obligations"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
+                    <span className="text-faint font-mono">
+                      {debt.monthlyScheduled === null ? "Monthly schedule needs review" : `${formatMoney(debt.monthlyScheduled)} scheduled this month`}
+                    </span>
+                    {onOpenAnalytics && (
+                      <span className="font-medium text-violet-accent flex items-center gap-1 group-hover:text-violet-accent transition">
+                        View Debt Runway <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* YEARLY OVERVIEW */}
+              <div
+                ref={(el) => {
+                  slideRefs.current[yearlySlideIndex] = el;
+                }}
+                className={carouselSlideClass}
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Yearly Overview, Open Annual Summary"
+                  onClick={() => {
+                    if (safeActiveSlide !== yearlySlideIndex) {
+                      scrollToSlide(yearlySlideIndex);
+                    } else if (onOpenYearlyModal) {
+                      onOpenYearlyModal();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      if (safeActiveSlide !== yearlySlideIndex) {
+                        scrollToSlide(yearlySlideIndex);
+                      } else if (onOpenYearlyModal) {
+                        onOpenYearlyModal();
+                      }
+                    }
+                  }}
+                  className={getCarouselCardClass(
+                    safeActiveSlide === yearlySlideIndex,
+                    onOpenYearlyModal ? "cursor-pointer hover:border-emerald-500/30 group" : ""
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <Calendar size={15} className="text-positive" />
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-positive">
+                        Yearly Overview
+                      </h2>
+                    </div>
+                    <span className="text-[10px] text-faint font-mono">{selectedYear}</span>
+                  </div>
+
+                  <div className="my-auto">
+                    <div className="text-2xl sm:text-3xl font-bold font-mono text-positive tracking-tight">
+                      {selectedYear} Summary
+                    </div>
+                    <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
+                      Annual commitment schedule, projected income, and net year cashflow
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
+                    <span className="text-faint font-mono">12-Month Horizon</span>
+                    {onOpenYearlyModal && (
+                      <span className="font-medium text-positive flex items-center gap-1 group-hover:text-positive transition">
+                        Open Annual Summary <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -835,14 +838,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <span className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fill text-positive"><Banknote size={18} /></span><span><span className="block text-xs font-bold uppercase tracking-wider text-positive">Budget Plan</span><span className="mt-1 block text-xs text-muted">Wallet cash · daily spending · savings · allocations</span></span></span>
         <span className="privacy-blur font-mono text-sm font-bold text-primary">{formatMoney(budgetCash(globalData).available)}</span>
       </button>
-      {(globalData.settings?.perPayoutSalary ?? 0) <= 0 && (<div className="dashboard-material rounded-2xl p-4 sm:p-5">
-        <h2 data-guide-target="planning" className="text-sm font-semibold text-primary">Income at your pace</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Track client payments, sales, or other money in Inflows. You do not need a monthly salary.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {onNavigateToOps && <button type="button" onClick={() => onNavigateToOps("inflows")} className="min-h-11 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong">Track an inflow</button>}
-          <button type="button" onClick={() => onOpenSettings("baselines")} className="min-h-11 rounded-xl px-3 text-xs font-medium text-muted hover:bg-fill">Set up regular pay</button>
-        </div>
-      </div>)}
 
       {/* 5. RECENT ACTIVITY */}
       <ErrorBoundary>

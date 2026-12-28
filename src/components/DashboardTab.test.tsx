@@ -221,13 +221,10 @@ describe("DashboardTab", () => {
     expect(defaultProps.onJumpToOverdue).toHaveBeenCalled();
   });
 
-  it("offers Budget Plan for irregular incomes while preserving inflow navigation", () => {
+  it("offers Budget Plan for irregular incomes without an extra Income at your pace card", () => {
     render(<DashboardTab {...defaultProps} globalData={{ ...defaultProps.globalData, settings: { ...defaultProps.globalData.settings, perPayoutSalary: 0 } }} />);
     expect(screen.getByRole("button", { name: /^Budget Plan/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Track an inflow" }));
-    expect(defaultProps.onNavigateToOps).toHaveBeenCalledWith("inflows");
-    fireEvent.click(screen.getByRole("button", { name: "Set up regular pay" }));
-    expect(defaultProps.onOpenSettings).toHaveBeenCalledWith("baselines");
+    expect(screen.queryByRole("heading", { name: "Income at your pace" })).not.toBeInTheDocument();
   });
 
   it("opens Budget Plan on its planning tab and restores focus when closed", async () => {
@@ -414,7 +411,7 @@ describe("DashboardTab", () => {
     expect(within(goalsSection).getByText("42.5%")).toBeInTheDocument();
   });
 
-  it("renders Previous Month Recap as Slide 5 in the carousel when prior-month activity exists", () => {
+  it("renders Previous Month Recap as Slide 3 in the carousel when prior-month activity exists", () => {
     const data = structuredClone(INITIAL_UNIFIED_DATA);
     data.wallets = { main: 5000 };
     data.library.expenses = [
@@ -427,7 +424,7 @@ describe("DashboardTab", () => {
       },
     };
     const onOpenLedger = vi.fn();
-    render(
+    const { container } = render(
       <DashboardTab
         {...defaultProps}
         selectedMonth="September 2026"
@@ -436,15 +433,22 @@ describe("DashboardTab", () => {
       />
     );
 
-    const slide5Dot = screen.getByLabelText("Go to slide 5");
-    expect(slide5Dot).toBeInTheDocument();
-    expect(screen.getByText("August 2026 Recap")).toBeInTheDocument();
+    const slides = Array.from(container.querySelectorAll(".snap-center > div"));
+    expect(slides).toHaveLength(5);
+    expect(slides[0].textContent).toContain("Financial Overview");
+    expect(slides[1].textContent).toContain("Safe to Spend");
+    expect(slides[2].textContent).toContain("August 2026 Recap");
+    expect(slides[3].textContent).toContain("Active Debt");
+    expect(slides[4].textContent).toContain("Yearly Overview");
+
+    const slide3Dot = screen.getByLabelText("Go to slide 3");
+    expect(screen.getByLabelText("Go to slide 5")).toBeInTheDocument();
     expect(screen.getByText("+50% vs July")).toBeInTheDocument();
     expect(screen.getByText("Food & Dining")).toBeInTheDocument();
     expect(screen.getByText("1 bill settled")).toBeInTheDocument();
 
-    fireEvent.click(slide5Dot);
-    expect(slide5Dot).toHaveAttribute("aria-current", "true");
+    fireEvent.click(slide3Dot);
+    expect(slide3Dot).toHaveAttribute("aria-current", "true");
     fireEvent.click(screen.getByRole("button", { name: "August 2026 Recap, Review History" }));
     expect(onOpenLedger).toHaveBeenCalledTimes(1);
   });
