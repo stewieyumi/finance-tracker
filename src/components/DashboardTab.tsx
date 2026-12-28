@@ -25,8 +25,7 @@ import {
   FileText,
   Plus,
   Pin,
-  Sparkles,
-  X
+  Sparkles
 } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { MilestoneProgressBar } from "./MilestoneProgressBar";
@@ -43,7 +42,7 @@ import {
 import { calculateSafeToSpend } from "../utils/financialAnalytics";
 import { goalSourceLabel, selectDashboardFeaturedGoal } from "../utils/goalProgress";
 import { reconcileWalletBalances, validateActiveWalletAssignment } from "../utils/financeHelpers";
-import { buildMonthlyRecap, dismissRecapMonth, readDismissedRecapMonth } from "../utils/monthlyRecap";
+import { buildMonthlyRecap } from "../utils/monthlyRecap";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
 
@@ -151,7 +150,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [showPaydayModal, setShowPaydayModal] = useState(false);
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
-  const [dismissedRecap, setDismissedRecap] = useState<string | null>(() => readDismissedRecapMonth());
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -167,7 +165,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     () => buildMonthlyRecap(globalData, selectedMonth),
     [globalData, selectedMonth]
   );
-  const showMonthlyRecap = Boolean(monthlyRecap && dismissedRecap !== monthlyRecap.month);
+  const showMonthlyRecap = Boolean(monthlyRecap);
+  const slideCount = showMonthlyRecap ? 5 : 4;
+  const safeActiveSlide = Math.min(activeSlide, slideCount - 1);
   const goal = featuredGoal.progress;
   const milestoneBalance = goal.amount;
 
@@ -191,7 +191,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     let closestIndex = 0;
     let minDistance = Infinity;
 
-    slideRefs.current.forEach((slide, idx) => {
+    slideRefs.current.slice(0, slideCount).forEach((slide, idx) => {
       if (!slide) return;
       const slideRect = slide.getBoundingClientRect();
       const slideCenter = slideRect.left + slideRect.width / 2;
@@ -202,7 +202,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       }
     });
 
-    if (closestIndex !== activeSlide) {
+    if (closestIndex !== safeActiveSlide) {
       setActiveSlide(closestIndex);
     }
   };
@@ -210,7 +210,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const scrollToSlide = (index: number) => {
     const container = carouselRef.current;
     if (!container) return;
-    const clampedIndex = Math.max(0, Math.min(index, 3));
+    const clampedIndex = Math.max(0, Math.min(index, slideCount - 1));
     const slide = slideRefs.current[clampedIndex];
 
     if (!slide) return;
@@ -318,19 +318,19 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 className={carouselSlideClass}
               >
                 <div
-                  role={activeSlide !== 0 ? "button" : undefined}
-                  tabIndex={activeSlide !== 0 ? 0 : undefined}
+                  role={safeActiveSlide !== 0 ? "button" : undefined}
+                  tabIndex={safeActiveSlide !== 0 ? 0 : undefined}
                   data-guide-target="overview" aria-label="Financial Overview"
                   onClick={() => {
-                    if (activeSlide !== 0) scrollToSlide(0);
+                    if (safeActiveSlide !== 0) scrollToSlide(0);
                   }}
                   onKeyDown={(e) => {
-                    if ((e.key === "Enter" || e.key === " ") && activeSlide !== 0) {
+                    if ((e.key === "Enter" || e.key === " ") && safeActiveSlide !== 0) {
                       e.preventDefault();
                       scrollToSlide(0);
                     }
                   }}
-                  className={getCarouselCardClass(activeSlide === 0)}
+                  className={getCarouselCardClass(safeActiveSlide === 0)}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:mb-2">
                     <div className="flex items-center gap-2">
@@ -382,7 +382,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   tabIndex={0}
                   aria-label="Safe to Spend, View Runway and Details"
                   onClick={() => {
-                    if (activeSlide !== 1) {
+                    if (safeActiveSlide !== 1) {
                       scrollToSlide(1);
                     } else if (onOpenAnalytics) {
                       onOpenAnalytics();
@@ -391,7 +391,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      if (activeSlide !== 1) {
+                      if (safeActiveSlide !== 1) {
                         scrollToSlide(1);
                       } else if (onOpenAnalytics) {
                         onOpenAnalytics();
@@ -399,7 +399,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     }
                   }}
                   className={getCarouselCardClass(
-                    activeSlide === 1,
+                    safeActiveSlide === 1,
                     onOpenAnalytics ? "cursor-pointer hover:border-emerald-500/30 group" : ""
                   )}
                 >
@@ -449,7 +449,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   tabIndex={0}
                   aria-label="Active Debt, View Debt Runway"
                   onClick={() => {
-                    if (activeSlide !== 2) {
+                    if (safeActiveSlide !== 2) {
                       scrollToSlide(2);
                     } else if (onOpenAnalytics) {
                       onOpenAnalytics("debt");
@@ -458,7 +458,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      if (activeSlide !== 2) {
+                      if (safeActiveSlide !== 2) {
                         scrollToSlide(2);
                       } else if (onOpenAnalytics) {
                         onOpenAnalytics("debt");
@@ -466,7 +466,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     }
                   }}
                   className={getCarouselCardClass(
-                    activeSlide === 2,
+                    safeActiveSlide === 2,
                     onOpenAnalytics ? "cursor-pointer hover:border-purple-500/30 group" : ""
                   )}
                 >
@@ -522,7 +522,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   tabIndex={0}
                   aria-label="Yearly Overview, Open Annual Summary"
                   onClick={() => {
-                    if (activeSlide !== 3) {
+                    if (safeActiveSlide !== 3) {
                       scrollToSlide(3);
                     } else if (onOpenYearlyModal) {
                       onOpenYearlyModal();
@@ -531,7 +531,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      if (activeSlide !== 3) {
+                      if (safeActiveSlide !== 3) {
                         scrollToSlide(3);
                       } else if (onOpenYearlyModal) {
                         onOpenYearlyModal();
@@ -539,7 +539,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     }
                   }}
                   className={getCarouselCardClass(
-                    activeSlide === 3,
+                    safeActiveSlide === 3,
                     onOpenYearlyModal ? "cursor-pointer hover:border-emerald-500/30 group" : ""
                   )}
                 >
@@ -572,20 +572,119 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* SLIDE 5: PREVIOUS MONTH RECAP (only when prior-month activity exists) */}
+              {showMonthlyRecap && monthlyRecap && (
+                <div
+                  ref={(el) => {
+                    slideRefs.current[4] = el;
+                  }}
+                  className={carouselSlideClass}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${monthlyRecap.month} Recap, Review History`}
+                    onClick={() => {
+                      if (safeActiveSlide !== 4) {
+                        scrollToSlide(4);
+                      } else if (onOpenLedger) {
+                        onOpenLedger();
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (safeActiveSlide !== 4) {
+                          scrollToSlide(4);
+                        } else if (onOpenLedger) {
+                          onOpenLedger();
+                        }
+                      }
+                    }}
+                    className={getCarouselCardClass(
+                      safeActiveSlide === 4,
+                      onOpenLedger ? "cursor-pointer hover:border-blue-500/30 group" : ""
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Sparkles size={14} className="text-blue-400 shrink-0" aria-hidden="true" />
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-primary truncate">
+                          {monthlyRecap.month} Recap
+                        </h2>
+                      </div>
+                      {monthlyRecap.spendingDeltaPercent !== null ? (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                            monthlyRecap.spendingDeltaPercent <= 0 ? "chip-emerald" : "chip-amber"
+                          }`}
+                        >
+                          {monthlyRecap.spendingDeltaPercent > 0 ? "+" : ""}
+                          {monthlyRecap.spendingDeltaPercent}% vs {monthlyRecap.priorMonth.split(" ")[0]}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-faint font-mono shrink-0">Previous Month</span>
+                      )}
+                    </div>
+
+                    <div className="grid divide-y divide-subtle sm:my-auto sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:text-center">
+                      <div className="flex min-w-0 items-center justify-between gap-3 py-2 sm:block sm:px-3">
+                        <div className="text-xs font-medium text-muted">Total Spent</div>
+                        <div className="privacy-blur text-sm sm:text-base font-semibold font-mono tracking-tight text-right sm:mt-1 sm:text-center text-strong">
+                          {formatMoney(monthlyRecap.totalSpent)}
+                        </div>
+                      </div>
+
+                      <div className="flex min-w-0 items-center justify-between gap-3 py-2 sm:block sm:px-3">
+                        <div className="text-xs font-medium text-muted">Income Received</div>
+                        <div className="privacy-blur text-sm sm:text-base font-semibold font-mono tracking-tight text-right sm:mt-1 sm:text-center text-positive">
+                          {formatMoney(monthlyRecap.incomeReceived)}
+                        </div>
+                      </div>
+
+                      <div className="flex min-w-0 items-center justify-between gap-3 py-2 sm:block sm:px-3">
+                        <div className="text-xs font-medium text-muted shrink-0">Top Category</div>
+                        <div className="min-w-0 text-right sm:mt-1 sm:text-center">
+                          <div className="text-sm sm:text-base font-semibold tracking-tight text-primary truncate">
+                            {monthlyRecap.topCategory ? monthlyRecap.topCategory.name : "None"}
+                          </div>
+                          {monthlyRecap.topCategory && (
+                            <div className="privacy-blur text-[10px] font-mono text-muted">
+                              {formatMoney(monthlyRecap.topCategory.amount)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
+                      <span className="text-faint font-mono">
+                        {monthlyRecap.billsSettled} {monthlyRecap.billsSettled === 1 ? "bill" : "bills"} settled
+                      </span>
+                      {onOpenLedger && (
+                        <span className="font-medium text-blue-400 flex items-center gap-1">
+                          Review history <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex items-center justify-center gap-1.5 pt-0.5 pb-1">
-          {[0, 1, 2, 3].map((idx) => (
+          {Array.from({ length: slideCount }, (_, idx) => (
             <button
               key={idx}
               type="button"
               aria-label={`Go to slide ${idx + 1}`}
-              aria-current={activeSlide === idx ? "true" : undefined}
+              aria-current={safeActiveSlide === idx ? "true" : undefined}
               onClick={() => scrollToSlide(idx)}
               className={`h-1.5 rounded-full transition-all duration-300 ${
-                activeSlide === idx
+                safeActiveSlide === idx
                   ? "w-5 bg-blue-500"
                   : "w-1.5 bg-inverse/20 hover:bg-inverse/40"
               }`}
@@ -744,89 +843,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <button type="button" onClick={() => onOpenSettings("baselines")} className="min-h-11 rounded-xl px-3 text-xs font-medium text-muted hover:bg-fill">Set up regular pay</button>
         </div>
       </div>)}
-
-      {/* 4.5 MONTHLY RECAP CARD (previous month snapshot, dismissible) */}
-      {showMonthlyRecap && monthlyRecap && (
-        <section
-          aria-label={`${monthlyRecap.month} recap`}
-          className="dashboard-material rounded-2xl p-4 sm:p-5 space-y-3"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Sparkles size={13} className="text-blue-400 shrink-0" aria-hidden="true" />
-                <h2 className="text-xs font-bold uppercase tracking-wider text-primary">
-                  {monthlyRecap.month} Recap
-                </h2>
-                {monthlyRecap.spendingDeltaPercent !== null && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      monthlyRecap.spendingDeltaPercent <= 0 ? "chip-emerald" : "chip-amber"
-                    }`}
-                  >
-                    {monthlyRecap.spendingDeltaPercent > 0 ? "+" : ""}
-                    {monthlyRecap.spendingDeltaPercent}% vs {monthlyRecap.priorMonth.split(" ")[0]}
-                  </span>
-                )}
-              </div>
-              <p className="mt-0.5 text-[11px] text-muted">
-                Quick look back at your previous month’s spending, income, and bills.
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label={`Dismiss ${monthlyRecap.month} recap`}
-              onClick={() => {
-                dismissRecapMonth(monthlyRecap.month);
-                setDismissedRecap(monthlyRecap.month);
-              }}
-              className="grid size-8 shrink-0 place-items-center rounded-lg text-faint transition hover:bg-fill hover:text-primary"
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Total Spent</span>
-              <span className="privacy-blur mt-1 block break-all font-mono text-sm font-bold text-strong">
-                {formatMoney(monthlyRecap.totalSpent)}
-              </span>
-            </div>
-            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Income Received</span>
-              <span className="privacy-blur mt-1 block break-all font-mono text-sm font-bold text-positive">
-                {formatMoney(monthlyRecap.incomeReceived)}
-              </span>
-            </div>
-            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Top Category</span>
-              <span className="mt-1 block truncate font-semibold text-primary">
-                {monthlyRecap.topCategory ? monthlyRecap.topCategory.name : "None"}
-              </span>
-              {monthlyRecap.topCategory && (
-                <span className="privacy-blur block font-mono text-[11px] text-muted">
-                  {formatMoney(monthlyRecap.topCategory.amount)}
-                </span>
-              )}
-            </div>
-            <div className="rounded-xl border border-subtle bg-surface p-3 min-w-0">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Bills Settled</span>
-              <span className="mt-1 block font-mono text-sm font-bold text-primary">
-                {monthlyRecap.billsSettled} paid
-              </span>
-              {onOpenLedger && (
-                <button
-                  type="button"
-                  onClick={onOpenLedger}
-                  className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-400 hover:underline"
-                >
-                  Review history <ArrowRight size={10} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* 5. RECENT ACTIVITY */}
       <ErrorBoundary>
