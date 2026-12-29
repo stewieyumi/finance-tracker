@@ -173,7 +173,9 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
 }) => {
   const formId = useId();
   const [step, setStep] = useState<"paste" | "configure" | "overview">("paste");
-  const [mode, setMode] = useState<NotesImportMode>(initialMode);
+  const [modeOverride, setModeOverride] = useState<{ base: NotesImportMode; value: NotesImportMode } | null>(null);
+  const mode = modeOverride?.base === initialMode ? modeOverride.value : initialMode;
+  const setMode = (value: NotesImportMode) => setModeOverride({ base: initialMode, value });
   const [noteText, setNoteText] = useState("");
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -185,14 +187,11 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
   const parseAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setMode(initialMode);
-    } else {
+    if (!isOpen) {
       parseAbortRef.current?.abort();
       parseAbortRef.current = null;
-      setIsParsing(false);
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -205,7 +204,10 @@ export const NotesImportModal: React.FC<NotesImportModalProps> = ({
 
   useEffect(() => () => { parseAbortRef.current?.abort(); }, []);
 
-  const existingWallets = globalData.settings?.customWallets ?? [];
+  const existingWallets = useMemo(
+    () => globalData.settings?.customWallets ?? [],
+    [globalData.settings?.customWallets]
+  );
   const defaultWalletId =
     existingWallets.find(w => w.id === globalData.settings?.defaultWallet)?.id ??
     existingWallets[0]?.id ??

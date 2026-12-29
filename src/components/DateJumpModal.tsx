@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { X, Calendar } from "lucide-react";
 import { MONTH_LIST, YEAR_LIST } from "../constants/config";
 import { Modal } from "./ui/Modal";
@@ -12,29 +12,42 @@ interface DateJumpModalProps {
 }
 
 export const DateJumpModal: React.FC<DateJumpModalProps> = ({ isOpen, onClose, onJump, selectedMonth }) => {
-  const [jumpMonth, setJumpMonth] = useState("August");
-  const [jumpYear, setJumpYear] = useState("2026");
+  const parts = selectedMonth ? selectedMonth.split(" ") : [];
+  const defaultMonth = parts.length === 2 ? parts[0] : "August";
+  const defaultYear = parts.length === 2 ? parts[1] : "2026";
+  const [draft, setDraft] = useState<{ base: string; month: string; year: string } | null>(null);
 
-  useEffect(() => {
-    if (isOpen && selectedMonth) {
-      const parts = selectedMonth.split(" ");
-      if (parts.length === 2) {
-        setJumpMonth(parts[0]);
-        setJumpYear(parts[1]);
-      }
-    }
-  }, [isOpen, selectedMonth]);
+  const jumpMonth = draft?.base === selectedMonth ? draft.month : defaultMonth;
+  const jumpYear = draft?.base === selectedMonth ? draft.year : defaultYear;
+  const setJumpMonth = (month: string) =>
+    setDraft(prev => ({
+      base: selectedMonth,
+      month,
+      year: prev?.base === selectedMonth ? prev.year : defaultYear,
+    }));
+  const setJumpYear = (year: string) =>
+    setDraft(prev => ({
+      base: selectedMonth,
+      month: prev?.base === selectedMonth ? prev.month : defaultMonth,
+      year,
+    }));
 
   if (!isOpen) return null;
 
+  const handleClose = () => {
+    setDraft(null);
+    onClose();
+  };
+
   const handleConfirm = () => {
+    setDraft(null);
     onJump(`${jumpMonth} ${jumpYear}`);
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       variant="floating"
       ariaLabel="Jump to Specific Date"
       closeOnBackdropClick={false}

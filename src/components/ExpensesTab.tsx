@@ -69,8 +69,10 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   onImportNotes,
   onImportCsv,
   onExportNotes,
-  selectedMonth = getMonthKey(new Date())
+  selectedMonth: selectedMonthProp
 }) => {
+  const [defaultMonth] = useState(() => getMonthKey(new Date()));
+  const selectedMonth = selectedMonthProp ?? defaultMonth;
   const expenseLayoutRef = useRef<HTMLDivElement>(null);
   const expenseListRef = useRef<HTMLDivElement>(null);
   const expenseListHeight = useTransactionListHeight(expenseLayoutRef, expenseListRef, "page");

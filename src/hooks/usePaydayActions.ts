@@ -209,23 +209,26 @@ export function usePaydayActions({
   showToast,
   paydaySplitInProgressRef,
 }: UsePaydayActionsProps) {
-  const executeTransition = <T extends { ok: boolean; data: UnifiedFinanceData }>(
-    transition: (prev: UnifiedFinanceData) => T
-  ): T => {
-    if (commitPaydayTransition) {
-      return commitPaydayTransition(transition);
-    }
-    if (setGlobalData) {
-      let result: T | undefined;
-      setGlobalData(prev => {
-        result = transition(prev);
-        return result.ok ? result.data : prev;
-      });
-      if (result) return result;
-      return transition(globalData);
-    }
-    return { ok: false, error: "No state updater or transition committer provided.", data: globalData } as unknown as T;
-  };
+  const executeTransition = useCallback(
+    <T extends { ok: boolean; data: UnifiedFinanceData }>(
+      transition: (prev: UnifiedFinanceData) => T
+    ): T => {
+      if (commitPaydayTransition) {
+        return commitPaydayTransition(transition);
+      }
+      if (setGlobalData) {
+        let result: T | undefined;
+        setGlobalData(prev => {
+          result = transition(prev);
+          return result.ok ? result.data : prev;
+        });
+        if (result) return result;
+        return transition(globalData);
+      }
+      return { ok: false, error: "No state updater or transition committer provided.", data: globalData } as unknown as T;
+    },
+    [commitPaydayTransition, setGlobalData, globalData]
+  );
 
   const handleExecutePaydaySplit = useCallback(() => {
     if (paydaySplitInProgressRef.current) return;
@@ -288,8 +291,7 @@ export function usePaydayActions({
     }
   }, [
     globalData,
-    setGlobalData,
-    commitPaydayTransition,
+    executeTransition,
     paydayAllocations,
     billPaydayAllocations,
     remainingBuffer,
@@ -319,7 +321,7 @@ export function usePaydayActions({
 
       showToast("Payday distribution reversed.");
     },
-    [globalData, setGlobalData, commitPaydayTransition, showToast]
+    [executeTransition, showToast]
   );
 
   return {

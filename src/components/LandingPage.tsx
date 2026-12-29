@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
 import { ShieldCheck, Cloud, UserMinus, Wallet, Calendar, Target, HardDrive } from 'lucide-react';
 import { LegalDocsModal, type LegalDocTab } from './LegalDocsModal';
@@ -16,18 +16,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   hasExistingGuestData = false,
   signInError,
 }) => {
-  const [lastProfile, setLastProfile] = useState<any>(null);
-  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
-
-  // Load the last logged-in user profile to create the Meta-style Welcome Back screen
-  useEffect(() => {
+  const [lastProfile, setLastProfile] = useState<any>(() => {
     try {
       const saved = window.localStorage?.getItem('ft_last_profile');
-      if (saved) setLastProfile(JSON.parse(saved));
+      return saved ? JSON.parse(saved) : null;
     } catch {
-      // Ignore unavailable or malformed local profile cache.
+      return null;
     }
-  }, []);
+  });
+  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
 
   const handleSwitchAccount = () => {
     localStorage.removeItem('ft_last_profile');

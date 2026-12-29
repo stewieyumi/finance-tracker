@@ -18,16 +18,22 @@ interface Props { subject: string; paused: boolean; automaticPaused?: boolean; o
 
 export function ContextualGuides({ subject, paused, automaticPaused = false, onActiveChange }: Props) {
   const [active, setActive] = useState<ActiveGuide | null>(null);
-  const activeRef = useRef(active); activeRef.current = active;
+  const activeRef = useRef(active);
+  useEffect(() => { activeRef.current = active; }, [active]);
   const completed = useRef(new Set<string>());
   const handoff = useRef<number | null>(null);
+  const [prevPaused, setPrevPaused] = useState(paused);
+  if (paused !== prevPaused) {
+    setPrevPaused(paused);
+    if (paused && active !== null) setActive(null);
+  }
   useEffect(() => () => { if (handoff.current !== null) cancelAnimationFrame(handoff.current); }, [subject]);
   useEffect(() => { onActiveChange(Boolean(active) && !paused); }, [active, paused, onActiveChange]);
   useEffect(() => () => onActiveChange(false), [onActiveChange]);
   useEffect(() => {
     const app = document.getElementById("root");
-    if (!app || paused) { setActive(null); return; }
-    let timer: ReturnType<typeof setTimeout>;
+    if (!app || paused) return;
+    const timerBox: { current: ReturnType<typeof setTimeout> | undefined } = { current: undefined };
     const surface = () => {
       const dialogs = Array.from(app.querySelectorAll('[role="dialog"][aria-modal="true"]')).filter(visible);
       const parent = dialogs.at(-1) ?? app;
@@ -51,7 +57,10 @@ export function ContextualGuides({ subject, paused, automaticPaused = false, onA
       const screen = root.dataset.guideScreen!;
       if (!completed.current.has(screen) && !preferences.completed.includes(screen)) open(root);
     };
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(scan, 350); };
+    const schedule = () => {
+      if (timerBox.current !== undefined) clearTimeout(timerBox.current);
+      timerBox.current = setTimeout(scan, 350);
+    };
     const replay = (event: Event) => {
       const root = surface();
       if (root && root.dataset.guideScreen === (event as CustomEvent).detail) open(root);
@@ -63,7 +72,8 @@ export function ContextualGuides({ subject, paused, automaticPaused = false, onA
     window.addEventListener("storage", schedule);
     schedule();
     return () => {
-      clearTimeout(timer); observer.disconnect();
+      if (timerBox.current !== undefined) clearTimeout(timerBox.current);
+      observer.disconnect();
       window.removeEventListener(GUIDE_OPEN_EVENT, replay);
       window.removeEventListener(GUIDE_PREFERENCE_EVENT, schedule);
       window.removeEventListener("storage", schedule);

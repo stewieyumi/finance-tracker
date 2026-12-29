@@ -164,6 +164,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   onExportNotes,
 }) => {
   const [billJump, setBillJump] = React.useState<{ id: string; sequence: number }>();
+  const [currentMonth] = React.useState(() => getMonthKey(new Date()));
 
   return (
     <div
@@ -192,7 +193,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
         ))}
       </nav>
 
-      {opsTab === "bills" && selectedMonth === getMonthKey(new Date()) && (
+      {opsTab === "bills" && selectedMonth === currentMonth && (
         <UpcomingBillsCard bills={upcomingBills} onSelect={bill => {
           onSelectMonth(bill.month);
           setBillJump(previous => ({ id: bill.id, sequence: (previous?.sequence ?? 0) + 1 }));

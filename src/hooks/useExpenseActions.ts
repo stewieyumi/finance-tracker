@@ -242,40 +242,46 @@ export function useExpenseActions({
   commitExpenseTransition,
   showToast,
 }: UseExpenseActionsProps) {
-  const executeTransition = <T extends { ok: boolean; data: UnifiedFinanceData }>(
-    transition: (prev: UnifiedFinanceData) => T
-  ): T => {
-    if (commitExpenseTransition) {
-      return commitExpenseTransition(transition);
-    }
-    if (setGlobalData) {
-      let result: T | undefined;
-      setGlobalData(prev => {
-        result = transition(prev);
-        return result.ok ? result.data : prev;
-      });
-      if (result) return result;
-      return transition(globalData);
-    }
-    return { ok: false, error: "No state updater or transition committer provided.", data: globalData } as unknown as T;
-  };
+  const executeTransition = useCallback(
+    <T extends { ok: boolean; data: UnifiedFinanceData }>(
+      transition: (prev: UnifiedFinanceData) => T
+    ): T => {
+      if (commitExpenseTransition) {
+        return commitExpenseTransition(transition);
+      }
+      if (setGlobalData) {
+        let result: T | undefined;
+        setGlobalData(prev => {
+          result = transition(prev);
+          return result.ok ? result.data : prev;
+        });
+        if (result) return result;
+        return transition(globalData);
+      }
+      return { ok: false, error: "No state updater or transition committer provided.", data: globalData } as unknown as T;
+    },
+    [commitExpenseTransition, setGlobalData, globalData]
+  );
 
-  const showExpenseChange = (message: string, change?: ExpenseChange, label: "Undo" | "Redo" = "Undo") => {
-    // Legacy setter-only consumers cannot acknowledge a mutation. The app supplies an authoritative committer.
-    if (!change || !commitExpenseTransition) { showToast(message); return; }
-    let available = true;
-    showToast(message, {
-      label, paymentId: change.id,
-      description: `expense at ${(change.after ?? change.before)!.merchant}`,
-      onClick: () => {
-        if (!available) { showToast("This expense action was already applied."); return; }
-        const result = executeTransition(prev => applyExpenseReplay(prev, change, label));
-        if (!result.ok) { showToast(result.error); return; }
-        available = false;
-        showExpenseChange(`Expense change ${label === "Undo" ? "undone" : "reapplied"}.`, change, label === "Undo" ? "Redo" : "Undo");
-      },
-    });
-  };
+  const showExpenseChange = useCallback(
+    function notifyExpenseChange(message: string, change?: ExpenseChange, label: "Undo" | "Redo" = "Undo") {
+      // Legacy setter-only consumers cannot acknowledge a mutation. The app supplies an authoritative committer.
+      if (!change || !commitExpenseTransition) { showToast(message); return; }
+      let available = true;
+      showToast(message, {
+        label, paymentId: change.id,
+        description: `expense at ${(change.after ?? change.before)!.merchant}`,
+        onClick: () => {
+          if (!available) { showToast("This expense action was already applied."); return; }
+          const result = executeTransition(prev => applyExpenseReplay(prev, change, label));
+          if (!result.ok) { showToast(result.error); return; }
+          available = false;
+          notifyExpenseChange(`Expense change ${label === "Undo" ? "undone" : "reapplied"}.`, change, label === "Undo" ? "Redo" : "Undo");
+        },
+      });
+    },
+    [commitExpenseTransition, executeTransition, showToast]
+  );
 
   const handleEditExpense = (expense: Expense, form: ExpenseForm, onSuccess: () => void, onError = showToast, expectedRevision?: string | null) => {
     if (!commitExpenseTransition) { onError("Expense editing is unavailable until the account is ready."); return; }
@@ -333,7 +339,7 @@ export function useExpenseActions({
       onSuccess();
       resetForm();
     },
-    [globalData, setGlobalData, commitExpenseTransition, showToast]
+    [globalData, executeTransition, showExpenseChange, showToast]
   );
 
   const handleDeleteExpense = useCallback(
@@ -373,7 +379,7 @@ export function useExpenseActions({
         outcome.change
       );
     },
-    [globalData, setGlobalData, commitExpenseTransition, showToast]
+    [globalData, executeTransition, showExpenseChange, showToast]
   );
 
   return {

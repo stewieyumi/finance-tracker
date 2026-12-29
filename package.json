@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:api-runtime": "node scripts/check-api-runtime.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.api.json",
-    "verify": "npm run typecheck && npm run lint -- --quiet && npm run test:api-runtime && vitest run && vite build && git diff --check",
+    "verify": "npm run typecheck && npm run lint -- --deny-warnings && npm run test:api-runtime && vitest run && vite build && git diff --check",
     "test:sync-redis": "node scripts/test-sync-redis.mjs",
     "test:browser": "playwright test --config tests/browser/playwright.config.ts"
   },

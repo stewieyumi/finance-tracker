@@ -99,7 +99,11 @@ export function QuickExpenseShortcutSetup({
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => {
+
+  const [prevResetKey, setPrevResetKey] = useState(() => `${owner}|${initialOpen}`);
+  const resetKey = `${owner}|${initialOpen}`;
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
     const nextMeta = readStoredShortcutMeta(owner);
     setToken("");
     setConnection(undefined);
@@ -110,7 +114,7 @@ export function QuickExpenseShortcutSetup({
     setStatus("");
     setBusy(false);
     setWalletId(getDefaultExpenseWalletId("Food & Dining", globalData.settings, globalData.wallets));
-  }, [owner, initialOpen]);
+  }
 
   useEffect(() => {
     if (!open) return;

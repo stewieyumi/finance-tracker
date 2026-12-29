@@ -291,14 +291,15 @@ export function useNotifications(
 ): AppNotification[] {
   const [currentCalendarDate, setCurrentCalendarDate] = useState(() => new Date());
   const shortcutOwner = getFinanceAuth().key;
-  const [shortcutMeta, setShortcutMeta] = useState<StoredShortcutMeta | null>(() =>
-    readStoredShortcutMeta(shortcutOwner)
-  );
+  const [shortcutTick, setShortcutTick] = useState(0);
+  const shortcutMeta = useMemo(() => {
+    void shortcutTick;
+    return readStoredShortcutMeta(shortcutOwner);
+  }, [shortcutOwner, shortcutTick]);
 
   useEffect(() => {
-    setShortcutMeta(readStoredShortcutMeta(shortcutOwner));
     if (typeof window === "undefined") return;
-    const syncShortcut = () => setShortcutMeta(readStoredShortcutMeta(shortcutOwner));
+    const syncShortcut = () => setShortcutTick(n => n + 1);
     const onStorage = (event: StorageEvent) => {
       if (!event.key || event.key === SHORTCUT_META_KEY) syncShortcut();
     };

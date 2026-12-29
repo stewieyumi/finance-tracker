@@ -22,13 +22,12 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
   globalData,
   selectedYear = "2026"
 }) => {
-  const [activeYear, setActiveYear] = useState(selectedYear);
+  const [yearOverride, setYearOverride] = useState<{ base: string; value: string } | null>(null);
+  const activeYear = yearOverride?.base === selectedYear ? yearOverride.value : selectedYear;
+  const setActiveYear = (value: string) => setYearOverride({ base: selectedYear, value });
+  const [fallbackStartMonth] = useState(() => getMonthKey(new Date()));
   const [showYearDropdown, setShowYearDropdown] = useState(false);
   const yearDropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (selectedYear) setActiveYear(selectedYear);
-  }, [selectedYear]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -41,10 +40,9 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
   }, []);
 
   const yearlyStats = useMemo(() => {
-const bills = globalData?.library?.bills || [];
-const receivables = globalData?.library?.receivables || [];
-const logs = globalData?.logs || {};
-const fallbackStartMonth = getMonthKey(new Date());
+    const bills = globalData?.library?.bills || [];
+    const receivables = globalData?.library?.receivables || [];
+    const logs = globalData?.logs || {};
 
     let totalYearCommitments = 0;
     let totalYearPaid = 0;
@@ -102,7 +100,7 @@ const fallbackStartMonth = getMonthKey(new Date());
       incomeReport,
       netYearBalance: totalYearProjectedIncome - totalYearCommitments
     };
-  }, [globalData, activeYear]);
+  }, [globalData, activeYear, fallbackStartMonth]);
 
   if (!isOpen) return null;
 

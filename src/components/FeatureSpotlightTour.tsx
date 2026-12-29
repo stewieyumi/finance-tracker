@@ -27,6 +27,9 @@ export const FeatureSpotlightTour: React.FC<FeatureSpotlightTourProps> = ({
   const [layout, setLayout] = useState<SpotlightLayout>();
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const observerRef = useRef<ResizeObserver | undefined>(undefined);
+  const rafRef = useRef<number>(0);
+  const retryTimerRef = useRef<number>(0);
 
   const features = release.features;
   const feature = features[index];
@@ -41,10 +44,6 @@ export const FeatureSpotlightTour: React.FC<FeatureSpotlightTourProps> = ({
 
   useLayoutEffect(() => {
     if (!feature) return;
-    let rafId = 0;
-    let retryTimer = 0;
-    let attempts = 0;
-    let observer: ResizeObserver | undefined;
 
     const findTarget = () =>
       document.querySelector<HTMLElement>(feature.targetSelector);
@@ -86,36 +85,36 @@ export const FeatureSpotlightTour: React.FC<FeatureSpotlightTourProps> = ({
       return Boolean(target && visible);
     };
 
-    const locate = () => {
+    const locate = (attempt: number) => {
       const target = findTarget();
       if (target) {
         target.scrollIntoView?.({ block: "nearest", behavior: "instant" });
       }
       const found = position();
       if (typeof ResizeObserver !== "undefined") {
-        observer?.disconnect();
-        observer = new ResizeObserver(position);
-        if (panelRef.current) observer.observe(panelRef.current);
-        if (target) observer.observe(target);
+        observerRef.current?.disconnect();
+        const nextObserver = new ResizeObserver(position);
+        observerRef.current = nextObserver;
+        if (panelRef.current) nextObserver.observe(panelRef.current);
+        if (target) nextObserver.observe(target);
       }
-      if (!found && attempts < 10) {
-        attempts++;
-        retryTimer = window.setTimeout(() => {
-          rafId = requestAnimationFrame(locate);
+      if (!found && attempt < 10) {
+        retryTimerRef.current = window.setTimeout(() => {
+          rafRef.current = requestAnimationFrame(() => locate(attempt + 1));
         }, 80);
       }
     };
 
-    rafId = requestAnimationFrame(locate);
+    rafRef.current = requestAnimationFrame(() => locate(0));
     window.addEventListener("resize", position);
     window.addEventListener("scroll", position, true);
     window.visualViewport?.addEventListener("resize", position);
     window.visualViewport?.addEventListener("scroll", position);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(retryTimer);
-      observer?.disconnect();
+      cancelAnimationFrame(rafRef.current);
+      window.clearTimeout(retryTimerRef.current);
+      observerRef.current?.disconnect();
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
       window.visualViewport?.removeEventListener("resize", position);
