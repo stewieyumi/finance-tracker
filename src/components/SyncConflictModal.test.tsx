@@ -53,4 +53,44 @@ describe("SyncConflictModal keyboard and explicit choice", () => {
       confirm.mockRestore();
     }
   });
+
+  it("displays side-by-side cash totals, latest expense, and differing wallet balances", () => {
+    const local = structuredClone(INITIAL_UNIFIED_DATA);
+    local.updatedAt = 1000;
+    local.wallets = { main: 4200, cash: 500 };
+    local.settings = {
+      ...local.settings,
+      customWallets: [
+        { id: "main", label: "GCash", color: "text-blue-400" },
+        { id: "cash", label: "Cash On-Hand", color: "text-secondary" },
+      ],
+    };
+    local.library.expenses = [
+      { id: "e1", merchant: "Jollibee", amount: 240, category: "Food & Dining", wallet: "main", date: "2026-12-28" },
+    ];
+
+    const cloud = structuredClone(local);
+    cloud.updatedAt = 2000;
+    cloud.wallets.main = 4440;
+    cloud.library.expenses = [];
+
+    render(
+      <SyncConflictModal
+        isOpen
+        localSnapshot={local}
+        cloudSnapshot={cloud}
+        cloudRevision={7}
+        onKeepLocal={vi.fn()}
+        onKeepCloud={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("₱4,700.00")).toBeInTheDocument();
+    expect(screen.getByText("₱4,940.00")).toBeInTheDocument();
+    expect(screen.getByText(/Latest: Jollibee \(₱240\.00\)/)).toBeInTheDocument();
+    expect(screen.getByText("Wallet balance differences")).toBeInTheDocument();
+    expect(screen.getByText("GCash")).toBeInTheDocument();
+    expect(screen.getByText(/Local ₱4,200\.00 · Cloud ₱4,440\.00/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save Both/i })).toBeInTheDocument();
+  });
 });

@@ -12,7 +12,7 @@ import React, { useState, useMemo, useRef, useCallback, lazy, Suspense } from "r
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppUpdateBanner } from "./components/AppUpdateBanner";
 import { GoogleLogin, googleLogout } from "@react-oauth/google";
-import { Calendar, Cloud, Download, AlertTriangle, CheckCircle2, BarChart2, Sparkles, RefreshCw, Eye, EyeOff, Bell } from "lucide-react";
+import { Calendar, Cloud, Download, AlertTriangle, CheckCircle2, BarChart2, Sparkles, RefreshCw, Eye, EyeOff, Bell, WifiOff } from "lucide-react";
 import { INITIAL_UNIFIED_DATA } from "./constants/initialData";
 import { QUICK_EXPENSE_HASH } from "./constants/config";
 import { getMonthKey, getAdjacentMonth, getDaysUntil, parseMonthKey } from "./utils/dateHelpers";
@@ -1588,6 +1588,17 @@ const copySummaryToClipboard = async () => {
             <button onClick={() => setShowYearlyModal(true)} aria-label="Yearly" title="Yearly overview" className="flex items-center gap-1 dashboard-material text-positive hover:border-default px-2 py-1.5 rounded-xl text-[11px] transition font-medium sm:gap-1.5 sm:px-3 sm:text-xs"><BarChart2 size={13} aria-hidden="true" /><span className="hidden min-[375px]:inline">Yearly</span></button>
           </div>
         </div>
+
+        {!isOnline && !isGuestActive && (
+          <section
+            role="status"
+            aria-label="Offline notice"
+            className="warning-material text-xs rounded-2xl px-4 py-3 flex items-center gap-2.5 leading-relaxed"
+          >
+            <WifiOff size={14} className="shrink-0" aria-hidden="true" />
+            <span>You’re offline — changes are saved on this device and will sync automatically once your connection returns.</span>
+          </section>
+        )}
 
         {showDatePickerModal && (
           <ErrorBoundary>
