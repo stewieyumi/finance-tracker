@@ -17,6 +17,7 @@ import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
 import { findPossibleDuplicateExpense, readReceiptDraft } from "../utils/receiptDraft";
+import { inferKnownExpenseCategory } from "../utils/notesImport";
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
 import { useExpenseActions } from "../hooks/useExpenseActions";
 import { useExpenseScanner, type ScanResult } from "../hooks/useExpenseScanner";
@@ -106,6 +107,8 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
   const panelRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const hasDraft = useRef(false);
+  const categoryTouchedRef = useRef(false);
+  const walletTouchedRef = useRef(false);
   const defaultWallet = getDefaultExpenseWalletId("Food & Dining", globalData.settings, globalData.wallets);
 
   const [form, setForm] = useState({
@@ -135,6 +138,8 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
     },
     onScanComplete: (result) => {
       hasDraft.current = true;
+      categoryTouchedRef.current = true;
+      walletTouchedRef.current = true;
       if (result.review) {
         setReceiptReview(result);
         return;
@@ -172,12 +177,23 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
     const extracted = readReceiptDraft(receiptText);
     const hadDraft = hasDraft.current;
     stopScanning();
-    setForm(current => ({
-      ...current,
-      merchant: current.merchant || extracted.merchant || "",
-      amount: current.amount || extracted.amount || "",
-      date: hadDraft ? current.date : extracted.date ?? getLocalToday(),
-    }));
+    setForm(current => {
+      const nextMerchant = current.merchant || extracted.merchant || "";
+      const inferred = !categoryTouchedRef.current ? inferKnownExpenseCategory(nextMerchant) : null;
+      const nextCategory = inferred ?? current.category;
+      const nextWallet =
+        inferred && !walletTouchedRef.current
+          ? getDefaultExpenseWalletId(nextCategory, globalData.settings, globalData.wallets)
+          : current.wallet;
+      return {
+        ...current,
+        merchant: nextMerchant,
+        amount: current.amount || extracted.amount || "",
+        date: hadDraft ? current.date : extracted.date ?? getLocalToday(),
+        category: nextCategory,
+        wallet: nextWallet,
+      };
+    });
     hasDraft.current = true;
     setImportNote(
       extracted.merchant || extracted.amount || extracted.date
@@ -361,6 +377,8 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                           aria-label={`Use ${expense.merchant}, ${formatMoney(expense.amount)}, ${walletLabel}`}
                           onClick={() => {
                             hasDraft.current = true;
+                            categoryTouchedRef.current = true;
+                            walletTouchedRef.current = true;
                             setSaveError("");
                             setForm(current => ({
                               ...current,
@@ -413,7 +431,22 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                     id={`${formId}-merchant`}
                     type="text"
                     value={form.merchant}
-                    onChange={e => setForm({ ...form, merchant: e.target.value })}
+                    onChange={e => {
+                      const merchant = e.target.value;
+                      const inferred = !categoryTouchedRef.current ? inferKnownExpenseCategory(merchant) : null;
+                      setForm(prev => ({
+                        ...prev,
+                        merchant,
+                        ...(inferred
+                          ? {
+                              category: inferred,
+                              wallet: walletTouchedRef.current
+                                ? prev.wallet
+                                : getDefaultExpenseWalletId(inferred, globalData.settings, globalData.wallets),
+                            }
+                          : {}),
+                      }));
+                    }}
                     placeholder="e.g. Starbucks, Laundry..."
                     className="box-border min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-3 py-2.5 text-xs text-strong focus:border-blue-500"
                     required
@@ -441,10 +474,13 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                     value={form.category}
                     onChange={e => {
                       const category = e.target.value;
+                      categoryTouchedRef.current = true;
                       setForm(prev => ({
                         ...prev,
                         category,
-                        wallet: getDefaultExpenseWalletId(category, globalData.settings, globalData.wallets),
+                        wallet: walletTouchedRef.current
+                          ? prev.wallet
+                          : getDefaultExpenseWalletId(category, globalData.settings, globalData.wallets),
                       }));
                     }}
                     className="box-border min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-2 py-2.5 text-[11px] text-strong"
@@ -465,7 +501,10 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                     id={`${formId}-wallet`}
                     aria-describedby={`${formId}-wallet-balance`}
                     value={form.wallet}
-                    onChange={e => setForm({ ...form, wallet: e.target.value })}
+                    onChange={e => {
+                      walletTouchedRef.current = true;
+                      setForm({ ...form, wallet: e.target.value });
+                    }}
                     className="box-border min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-2 py-2.5 text-[11px] font-semibold uppercase text-primary"
                   >
                     {customWallets.map(w => (

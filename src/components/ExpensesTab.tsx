@@ -31,6 +31,7 @@ import type { ScanResult } from "../hooks/useExpenseScanner";
 import { useExpenseScanner } from "../hooks/useExpenseScanner";
 import { QUICK_EXPENSE_HASH } from "../constants/config";
 import { findPossibleDuplicateExpense, readReceiptDraft } from "../utils/receiptDraft";
+import { inferKnownExpenseCategory } from "../utils/notesImport";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -92,6 +93,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   const [quickEntryCount, setQuickEntryCount] = useState(0);
   const expensePanelRef = useRef<HTMLDivElement>(null);
   const hasDraft = useRef(false);
+  const categoryTouchedRef = useRef(false);
+  const walletTouchedRef = useRef(false);
   const defaultWallet = getDefaultExpenseWalletId("Food & Dining", globalData.settings, globalData.wallets);
 
   const [form, setForm] = useState({
@@ -184,6 +187,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     onScanStart: () => { setReceiptReview(null); setSaveError(""); setShowForm(true); },
     onScanComplete: (result) => {
       hasDraft.current = true;
+      categoryTouchedRef.current = true;
+      walletTouchedRef.current = true;
       if (result.review) { setReceiptReview(result); return; }
       setForm(prev => ({ ...prev, ...result }));
     },
@@ -207,6 +212,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
 
   const resetDraft = () => {
     hasDraft.current = false;
+    categoryTouchedRef.current = false;
+    walletTouchedRef.current = false;
     setReceiptReview(null);
     setEditingExpense(null);
     setEditingRevision(null);
@@ -253,6 +260,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
       reimbursableDate: "",
     });
     hasDraft.current = true;
+    categoryTouchedRef.current = true;
+    walletTouchedRef.current = true;
     setShowForm(true);
   };
 
@@ -262,12 +271,23 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
     const extracted = readReceiptDraft(receiptText);
     const hadDraft = hasDraft.current;
     stopScanning();
-    setForm(current => ({
-      ...current,
-      merchant: current.merchant || extracted.merchant || "",
-      amount: current.amount || extracted.amount || "",
-      date: hadDraft ? current.date : extracted.date ?? getLocalToday(),
-    }));
+    setForm(current => {
+      const nextMerchant = current.merchant || extracted.merchant || "";
+      const inferred = !categoryTouchedRef.current ? inferKnownExpenseCategory(nextMerchant) : null;
+      const nextCategory = inferred ?? current.category;
+      const nextWallet =
+        inferred && !walletTouchedRef.current && !editingExpense
+          ? getDefaultExpenseWalletId(nextCategory, globalData.settings, globalData.wallets)
+          : current.wallet;
+      return {
+        ...current,
+        merchant: nextMerchant,
+        amount: current.amount || extracted.amount || "",
+        date: hadDraft ? current.date : extracted.date ?? getLocalToday(),
+        category: nextCategory,
+        wallet: nextWallet,
+      };
+    });
     hasDraft.current = true;
     setImportNote(extracted.merchant || extracted.amount || extracted.date
       ? "Check the filled details, including the date and wallet, before saving."
@@ -751,7 +771,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   <div className="mt-2 grid grid-cols-2 gap-2">{frequentExpenses.map(expense => {
                     const walletLabel = allWallets.find(wallet => wallet.id === expense.wallet)?.label || expense.wallet;
                     return <button key={expense.key} type="button" aria-label={`Use ${expense.merchant}, ${formatMoney(expense.amount)}, ${walletLabel}`} onClick={() => {
-                      hasDraft.current = true; setSaveError("");
+                      hasDraft.current = true; categoryTouchedRef.current = true; walletTouchedRef.current = true; setSaveError("");
                       setForm(current => ({ ...current, merchant: expense.merchant, amount: String(expense.amount), category: expense.category, wallet: expense.wallet }));
                       expensePanelRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
                     }} className="privacy-blur min-h-11 min-w-0 rounded-xl border border-subtle bg-surface-elevated p-2 text-left text-xs transition hover:bg-fill-strong">
@@ -770,7 +790,18 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   </div>
                   <div className="col-span-2 min-w-0">
                     <label htmlFor={`${expenseFormId}-merchant`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Merchant / Name</label>
-                    <input id={`${expenseFormId}-merchant`} type="text" value={form.merchant} onChange={e => setForm({...form, merchant: e.target.value})} placeholder="e.g. Starbucks, Laundry..." className="min-h-11 w-full min-w-0 bg-surface-input border border-strong focus:border-blue-500 rounded-xl px-3 py-2.5 text-xs text-strong box-border" required />
+                    <input id={`${expenseFormId}-merchant`} type="text" value={form.merchant} onChange={e => {
+                      const merchant = e.target.value;
+                      const inferred = !editingExpense && !categoryTouchedRef.current ? inferKnownExpenseCategory(merchant) : null;
+                      setForm(prev => ({
+                        ...prev,
+                        merchant,
+                        ...(inferred ? {
+                          category: inferred,
+                          wallet: walletTouchedRef.current ? prev.wallet : getDefaultExpenseWalletId(inferred, globalData.settings, globalData.wallets),
+                        } : {}),
+                      }));
+                    }} placeholder="e.g. Starbucks, Laundry..." className="min-h-11 w-full min-w-0 bg-surface-input border border-strong focus:border-blue-500 rounded-xl px-3 py-2.5 text-xs text-strong box-border" required />
                   </div>
                   <div className="min-w-0">
                     <label htmlFor={`${expenseFormId}-date`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Date</label>
@@ -782,10 +813,11 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                       value={form.category}
                       onChange={e => {
                         const category = e.target.value;
+                        categoryTouchedRef.current = true;
                         setForm(prev => ({
                           ...prev,
                           category,
-                          wallet: editingExpense ? prev.wallet : getDefaultExpenseWalletId(category, globalData.settings, globalData.wallets)
+                          wallet: editingExpense || walletTouchedRef.current ? prev.wallet : getDefaultExpenseWalletId(category, globalData.settings, globalData.wallets)
                         }));
                       }}
                       className="w-full min-w-0 bg-surface-input border border-strong rounded-xl px-2 py-2.5 text-[11px] text-strong min-h-11 box-border"
@@ -796,7 +828,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   </div>
                   <div className="col-span-2 min-w-0">
                     <label htmlFor={`${expenseFormId}-wallet`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Deduct From</label>
-                    <select id={`${expenseFormId}-wallet`} aria-describedby={`${expenseFormId}-wallet-balance`} disabled={moneyLocked} value={form.wallet} onChange={e => setForm({...form, wallet: e.target.value})} className="w-full min-w-0 bg-surface-input border border-strong rounded-xl px-2 py-2.5 text-[11px] text-primary font-semibold uppercase min-h-11 box-border">
+                    <select id={`${expenseFormId}-wallet`} aria-describedby={`${expenseFormId}-wallet-balance`} disabled={moneyLocked} value={form.wallet} onChange={e => { walletTouchedRef.current = true; setForm({...form, wallet: e.target.value}); }} className="w-full min-w-0 bg-surface-input border border-strong rounded-xl px-2 py-2.5 text-[11px] text-primary font-semibold uppercase min-h-11 box-border">
                       {editingExpense && !allWallets.some(wallet => wallet.id === editingExpense.wallet) && <option value={editingExpense.wallet} disabled>{originalWalletLabel}</option>}
                       {allWallets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
                     </select>

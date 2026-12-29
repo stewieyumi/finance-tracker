@@ -439,24 +439,38 @@ function extractAmount(text: string): ExtractedAmount | null {
   return { amount: chosen.amount, sign: chosen.sign, rest };
 }
 
+const FOOD_MERCHANT_RE =
+  /(?:^|[\s,./()-])(coffee|cafe|starbucks|lunch|dinner|breakfast|brunch|food|meal|snack|jollibee|mcdo|mcdonalds|kfc|chowking|mang inasal|greenwich|red ribbon|goldilocks|shakey|shakeys|army navy|kenny rogers|bonchon|tokyo tokyo|panda express|dunkin|krispy kreme|tim hortons|zus|pickup coffee|bo's coffee|bos coffee|cbtl|coffee bean|coco|macao|chatime|gong cha|grabfood|foodpanda|milktea|milk tea|grocer|groceries|supermarket|market|puregold|savemore|hypermarket|waltermart|walter mart|s&r|snr|landers|7-eleven|7eleven|7\/11|uncle john|uncle johns|ministop|lawson|alfamart|bakery|bakeshop|pan de manila|pandemanila|julie's|julies|restaurant|resto|samgyup|ramen|pizza|burger|chicken|rice|water|drinks|merienda|eating|dining|karinderya|carinderia|tapsilog|silog|sisig|lechon|halo-halo)(?:$|[\s,./()-])/;
+
+const TRANSPORT_MERCHANT_RE =
+  /(?:^|[\s,./()-])(grab|grabcar|angkas|joyride|moveit|move it|indrive|maxim|lalamove|transportify|lrt|mrt|p2p|beep|jeep|jeepney|bus|taxi|uber|gas|fuel|petrol|petron|shell|caltex|seaoil|unioil|cleanfuel|phoenix|parking|toll|rfid|autosweep|easytrip|nlex|slex|sctex|skyway|calax|tplex|cavitex|cclex|commute|fare|transpo|transport|tricycle|trike|habal|pedicab|uv|flight|airfare|cebupac|cebu pacific|philippine airlines|airasia|ferry|supercat|oceanjet|2go)(?:$|[\s,./()-])/;
+
+const UTILITIES_MERCHANT_RE =
+  /(?:^|[\s,./()-])(meralco|maynilad|manila water|mcwd|veco|visayan electric|davao light|batelec|benco|primewater|electric|electricity|water bill|internet|wifi|pldt|converge|globe|smart|tnt|tm|gomo|dito|gfiber|gfibr|skycable|sky fiber|skyfiber|cignal|starlink|load|prepaid|postpaid|data|phone bill|mobile plan|lpg|gasul|solane|ecpay|bayad|utilities)(?:$|[\s,./()-])/;
+
+const HOME_MERCHANT_RE =
+  /(?:^|[\s,./()-])(laundry|laundromat|wash and dry|detergent|soap|cleaning|tissue|toiletries|shampoo|watsons|mercury drug|southstar|rose pharmacy|tgp|generics pharmacy|water refill|refilling station|home|hardware|ace hardware|handyman|wilcon|cw home|true value|mr\.? diy|daiso|miniso|japan home|ikea|mandaue foam|uratex|repair|rent|condo|assoc|hoa|furniture|kitchen|bedding|barbershop|salon|haircut)(?:$|[\s,./()-])/;
+
+const SHOPPING_MERCHANT_RE =
+  /(?:^|[\s,./()-])(shopee|spaylater|lazada|lazpaylater|tiktok shop|tiktokshop|zalora|shein|temu|uniqlo|h&m|zara|bench|penshoppe|oxygen|nike|adidas|decathlon|clothes|shirt|pants|shoes|mall|sm store|sm department|robinsons department|landmark|rustans|amazon|gadget|tech|power mac|beyond the box|digital walker|datablitz|gameone|pc express|gilmore|national book store|fully booked|muji|sephora|sunnies|owndays|gift|shopping|makeup|skincare|bag|watch|book|accessories|j&t|lbc|flash express)(?:$|[\s,./()-])/;
+
+/**
+ * Infers an ExpenseCategory when the merchant or description matches a known keyword.
+ * Returns null if no specific category matches (preserving caller defaults).
+ */
+export function inferKnownExpenseCategory(text: string): ExpenseCategory | null {
+  const lower = text.toLowerCase().trim();
+  if (!lower) return null;
+  if (FOOD_MERCHANT_RE.test(lower)) return "Food & Dining";
+  if (TRANSPORT_MERCHANT_RE.test(lower)) return "Transport";
+  if (UTILITIES_MERCHANT_RE.test(lower)) return "Utilities";
+  if (HOME_MERCHANT_RE.test(lower)) return "Laundry & Home";
+  if (SHOPPING_MERCHANT_RE.test(lower)) return "Shopping";
+  return null;
+}
+
 export function guessExpenseCategory(text: string): ExpenseCategory {
-  const lower = text.toLowerCase();
-  if (/\b(coffee|cafe|starbucks|lunch|dinner|breakfast|brunch|food|meal|snack|jollibee|mcdo|mcdonalds|kfc|grabfood|foodpanda|milktea|milk tea|grocer|groceries|supermarket|market|bakery|restaurant|resto|samgyup|ramen|pizza|burger|chicken|rice|water|drinks|merienda|eating|dining)\b/.test(lower)) {
-    return "Food & Dining";
-  }
-  if (/\b(grab|angkas|joyride|moveit|lrt|mrt|jeep|jeepney|bus|taxi|uber|gas|fuel|petrol|parking|toll|autosweep|easytrip|commute|fare|transpo|transport|tricycle|uv|flight|airfare)\b/.test(lower)) {
-    return "Transport";
-  }
-  if (/\b(meralco|maynilad|electric|electricity|water bill|internet|wifi|pldt|converge|globe|smart|dito|load|prepaid|postpaid|data|phone bill|mobile plan|utilities)\b/.test(lower)) {
-    return "Utilities";
-  }
-  if (/\b(laundry|detergent|soap|cleaning|tissue|toiletries|shampoo|home|hardware|repair|rent|condo|assoc|furniture|kitchen|bedding)\b/.test(lower)) {
-    return "Laundry & Home";
-  }
-  if (/\b(shopee|lazada|tiktok shop|uniqlo|clothes|shirt|pants|shoes|mall|amazon|gadget|tech|gift|shopping|makeup|skincare|bag|watch|book|accessories)\b/.test(lower)) {
-    return "Shopping";
-  }
-  return "Other";
+  return inferKnownExpenseCategory(text) ?? "Other";
 }
 
 function detectBillType(text: string): BillType {

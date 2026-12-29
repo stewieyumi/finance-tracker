@@ -581,3 +581,25 @@ it("allows logging an expense marked Already reflected in my balance without ded
     deductedAmount: 0,
   });
 });
+
+it("auto-selects category for known PH merchants while respecting manual category overrides", () => {
+  const data = createTestData();
+  render(<ExpensesTab globalData={data} setGlobalData={vi.fn()} showToast={vi.fn()} />);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Manual/ }));
+  const merchantInput = screen.getByLabelText("Merchant / Name");
+  const categorySelect = screen.getByLabelText("Category") as HTMLSelectElement;
+
+  expect(categorySelect.value).toBe("Food & Dining");
+
+  fireEvent.change(merchantInput, { target: { value: "Angkas to Makati" } });
+  expect(categorySelect.value).toBe("Transport");
+
+  fireEvent.change(merchantInput, { target: { value: "Meralco" } });
+  expect(categorySelect.value).toBe("Utilities");
+
+  // Once user explicitly picks a category, typing a different merchant keeps their choice
+  fireEvent.change(categorySelect, { target: { value: "Shopping" } });
+  fireEvent.change(merchantInput, { target: { value: "Jollibee" } });
+  expect(categorySelect.value).toBe("Shopping");
+});
