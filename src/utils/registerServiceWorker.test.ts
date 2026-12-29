@@ -219,4 +219,26 @@ describe("public/sw.js caching and bypass rules", () => {
     expect(cacheMap.has("ft-shell-v1")).toBe(true);
     expect(cacheMap.has("other-app-cache")).toBe(true);
   });
+
+  it("focuses an existing app window on notificationclick", async () => {
+    const { listeners, selfMock } = createSwHarness();
+    const focus = vi.fn().mockResolvedValue(undefined);
+    const navigate = vi.fn().mockResolvedValue(undefined);
+    (selfMock.clients as any).matchAll = vi.fn().mockResolvedValue([
+      { url: "https://app.example.com/", focus, navigate },
+    ]);
+    const close = vi.fn();
+
+    const onClick = listeners.get("notificationclick")!;
+    let waitPromise!: Promise<any>;
+    onClick({
+      notification: { close, data: { url: "/#bills" } },
+      waitUntil: (p: Promise<any>) => { waitPromise = p; },
+    });
+    await waitPromise;
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith("/#bills");
+  });
 });

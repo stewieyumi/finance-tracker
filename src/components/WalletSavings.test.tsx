@@ -139,4 +139,23 @@ describe('wallet Savings controls', () => {
       category: 'Food & Dining',
     });
   });
+
+  it('fills quick-reason chips and shows the itemize hint for spending adjustments', () => {
+    const commit = vi.fn(() => ({ ok: true as const }));
+    render(<WalletGrid wallets={{ main: 1000 }} customWallets={[{ id: 'main', label: 'MariBank' }]} onCommit={commit} onIncrement={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^MariBank.*Total balance/ }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Balance' }), { target: { value: '820' } });
+
+    expect(screen.getByText(/Already reflected in my balance/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Transpo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Balance' }));
+
+    expect(commit).toHaveBeenCalledWith('main', 820, {
+      logAdjustment: true,
+      expectedBalance: 1000,
+      category: 'Transport',
+      title: 'Fare / Transpo',
+    });
+  });
 });

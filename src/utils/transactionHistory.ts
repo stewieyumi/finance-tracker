@@ -149,7 +149,8 @@ export function buildTransactionHistory(
       ...(transactionTimestamp(mt.createdAt) !== undefined ? { loggedAt: new Date(mt.createdAt).toISOString() } : {}),
       type: mt.type === "income" ? "inflow" : "expense",
       wallet: mt.wallet,
-      category: mt.category || mt.type
+      category: mt.category || mt.type,
+      ...(mt.note ? { note: mt.note } : {})
     });
 
     if (mt.type === "transfer" && mt.destinationWallet) {

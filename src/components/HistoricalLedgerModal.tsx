@@ -599,13 +599,30 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                 <Plus size={15} /> Add Manual Transaction
               </button>
               <div className="space-y-2">
+                {transactions.some(tx => tx.id.startsWith("mt_adj_")) && (
+                  <p className="rounded-xl border border-subtle bg-surface-low px-3 py-2 text-[11px] leading-relaxed text-muted">
+                    Tip: To break down a balance adjustment into specific expenses later, edit or delete it here—or log an expense with “Already reflected in my balance.”
+                  </p>
+                )}
                 {transactions.length === 0 && <div className="text-center text-xs text-faint py-6 italic">No manual transactions recorded.</div>}
                 {transactions.map(tx => (
                   <div key={tx.id} className="bg-surface border border-inverse/[0.04] p-3.5 rounded-xl">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="text-xs font-bold text-primary">{tx.title}</div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-primary">{tx.title}</span>
+                          {tx.id.startsWith("mt_adj_") && (
+                            <span className="rounded-md border border-subtle bg-fill px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                              Adjustment
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-faint mt-0.5">{formatTransactionDateTime(tx.date, tx.createdAt)} • {tx.type.toUpperCase()}{tx.postingMode === 'history-only' ? ' • HISTORY ONLY' : ''}</div>
+                        {tx.note && (
+                          <div className="privacy-blur mt-1 text-[11px] leading-snug text-muted break-words">
+                            {tx.note}
+                          </div>
+                        )}
                       </div>
                       <div className={`text-xs font-mono font-bold ${tx.type === 'income' ? 'text-emerald-400' : tx.type === 'expense' ? 'text-strong' : 'text-blue-400'}`}>
                         {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}{formatCompactMoney(tx.amount)}

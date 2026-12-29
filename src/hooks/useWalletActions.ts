@@ -79,6 +79,8 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
           const expenseCategory = typeof options.category === "string" && options.category.trim()
             ? options.category.trim().slice(0, 60)
             : "Other";
+          const auditNote = `Balance edited from ${prevParsed.balance.toFixed(2)} to ${parsed.balance.toFixed(2)}`;
+          const extraNote = typeof options.note === "string" ? options.note.trim().slice(0, 160) : "";
           const historyEntry: ManualTransaction = {
             id: generateId(isIncrease ? "mt_adj_inc" : "mt_adj_exp"),
             title,
@@ -87,7 +89,7 @@ export function useWalletActions({ setGlobalData, commitTransition }: UseWalletA
             wallet: key,
             category: isIncrease ? "Income" : expenseCategory,
             date,
-            note: `Balance edited from ${prevParsed.balance.toFixed(2)} to ${parsed.balance.toFixed(2)}`,
+            note: extraNote ? `${extraNote} · ${auditNote}` : auditNote,
             createdAt: now,
             postingMode: "wallet",
           };
