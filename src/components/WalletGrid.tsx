@@ -22,6 +22,14 @@ const ADJUSTMENT_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   "Other",
 ];
 
+const SPENDING_ADJUSTMENT_CHIPS: { label: string; note: string; category: ExpenseCategory }[] = [
+  { label: "Snacks / Food", note: "Snacks / Food", category: "Food & Dining" },
+  { label: "Transpo", note: "Fare / Transpo", category: "Transport" },
+  { label: "Small cash", note: "Small cash spend", category: "Other" },
+];
+
+const ADDED_ADJUSTMENT_CHIPS: string[] = ["Cash found", "Interest", "Refund"];
+
 export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSavingsIds = [], savings, onSaveSavings, firstBalanceButtonRef, wallets, milestoneWallet, savingsWallet, customWallets, onCommit, onIncrement, onViewWalletHistory }) => {
   const [editingWallet, setEditingWallet] = useState<(CustomWallet & { balance: number | null }) | null>(null);
   const [editMode, setEditMode] = useState<"balance" | "add" | "savings">("balance");
@@ -377,17 +385,50 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                     </label>
                   )}
                   {logAdjustment && (
-                    <label className="block space-y-1">
-                      <span className="text-[11px] font-semibold text-muted">Note (optional)</span>
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={adjustmentNote}
-                        onChange={e => setAdjustmentNote(e.target.value)}
-                        placeholder={balanceDeltaCents < 0 ? "e.g. Forgotten snacks or small purchases" : "e.g. Cash found or interest"}
-                        className="w-full rounded-xl border border-subtle bg-surface-input px-3 py-2 text-xs text-primary outline-none focus:border-blue-500/50"
-                      />
-                    </label>
+                    <div className="space-y-2">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-muted">Note (optional)</span>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={adjustmentNote}
+                          onChange={e => setAdjustmentNote(e.target.value)}
+                          placeholder={balanceDeltaCents < 0 ? "e.g. Forgotten snacks or GCash ref #4821" : "e.g. Cash found, refund, or interest"}
+                          className="w-full rounded-xl border border-subtle bg-surface-input px-3 py-2 text-xs text-primary outline-none focus:border-blue-500/50"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-1.5" aria-label="Quick adjustment reasons">
+                        {balanceDeltaCents < 0
+                          ? SPENDING_ADJUSTMENT_CHIPS.map(chip => (
+                              <button
+                                key={chip.label}
+                                type="button"
+                                onClick={() => {
+                                  setAdjustmentNote(chip.note);
+                                  setAdjustmentCategory(chip.category);
+                                }}
+                                className="rounded-lg border border-subtle bg-fill px-2 py-1 text-[11px] font-medium text-secondary transition hover:bg-fill-strong hover:text-primary"
+                              >
+                                {chip.label}
+                              </button>
+                            ))
+                          : ADDED_ADJUSTMENT_CHIPS.map(label => (
+                              <button
+                                key={label}
+                                type="button"
+                                onClick={() => setAdjustmentNote(label)}
+                                className="rounded-lg border border-subtle bg-fill px-2 py-1 text-[11px] font-medium text-secondary transition hover:bg-fill-strong hover:text-primary"
+                              >
+                                {label}
+                              </button>
+                            ))}
+                      </div>
+                      {balanceDeltaCents < 0 && (
+                        <p className="text-[11px] leading-snug text-faint">
+                          Remember the exact items later? Add them in Expenses with “Already reflected in my balance” so your wallet isn’t deducted twice.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

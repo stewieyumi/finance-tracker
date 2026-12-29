@@ -11,7 +11,7 @@ import { recordPaymentAction, type PaymentHistory, type PaymentHistoryAction } f
 import React, { useState, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppUpdateBanner } from "./components/AppUpdateBanner";
-import { GoogleLogin, googleLogout } from "@react-oauth/google";
+import { GoogleLogin } from "@react-oauth/google";
 import { Calendar, Cloud, Download, AlertTriangle, CheckCircle2, BarChart2, Sparkles, RefreshCw, Eye, EyeOff, Bell, WifiOff } from "lucide-react";
 import { INITIAL_UNIFIED_DATA } from "./constants/initialData";
 import { QUICK_EXPENSE_HASH } from "./constants/config";
@@ -21,24 +21,24 @@ import { UnifiedFinanceData, EditFormData, PaydayExecution, FinanceTransitionCom
 import { getEffectiveBillAmount } from "./utils/financeHelpers";
 import { migrateBaseWallets, migrateLegacyBills } from "./utils/financeMigrations";
 
-import { useCloudSync, notifyAuthTokenChanged } from "./hooks/useCloudSync";
-import { clearAccountLocalData } from "./utils/accountData";
-import { deleteAppAccount, endAppSession, getFinanceSubject, getLegacyToken, readAppSession, startAppSession, LEGACY_TOKEN_KEY, SESSION_STORAGE_KEY } from "./utils/financeAuth";
+import { useCloudSync } from "./hooks/useCloudSync";
+import { useAuthLifecycle } from "./hooks/useAuthLifecycle";
+import { useBackupImport } from "./hooks/useBackupImport";
+import { getFinanceSubject, readAppSession } from "./utils/financeAuth";
 import {
   clearGuestData,
-  GUEST_MODE_KEY,
   GUEST_OWNER_ID,
   hasSavedGuestData,
-  hasSubstantiveGuestData,
   isGuestModeActive,
   loadGuestData,
   saveGuestData,
-  setGuestModeActive,
 } from "./utils/guestMode";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { usePullToRefresh } from "./hooks/usePullToRefresh";
 import { useFinanceCalculations } from "./hooks/useFinanceCalculations";
 import { useNotifications } from "./hooks/useNotifications";
+import { useDueBillReminders } from "./hooks/useDueBillReminders";
+import { DUE_BILLS_HASH } from "./utils/dueBillReminders";
 import { useWalletActions } from "./hooks/useWalletActions";
 import { useBillActions } from "./hooks/useBillActions";
 import { useReceivableActions } from "./hooks/useReceivableActions";
@@ -66,7 +66,7 @@ import { LandingPage } from "./components/LandingPage";
 import { FeatureSpotlightTour } from "./components/FeatureSpotlightTour";
 import { hasUnseenReleaseUpdate, LATEST_RELEASE, markReleaseSeen } from "./constants/releaseUpdates";
 import { isReturningUser, shouldShowOnboarding } from "./utils/onboardingHelpers";
-import { isValidFinanceBackup, isValidFinanceData } from "./utils/validationHelpers";
+import { isValidFinanceData } from "./utils/validationHelpers";
 import { evaluateBackupStatus, recordBackupCompleted, snoozeBackupReminder } from "./utils/backupReminder";
 
 const OperationsTab = deferredScreen(() => import("./components/OperationsTab")
@@ -236,19 +236,6 @@ export default function App() {
   const [distributionDraft, setDistributionDraft] = useState<{ owner: string; receipt: ReceivedIncomeDraft } | null>(null);
   const [contextGuideOpen, setContextGuideOpen] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState<boolean>(false);
-  const [isGuestMode, setIsGuestMode] = useState<boolean>(() => !getFinanceSubject() && isGuestModeActive());
-  const isGuestModeRef = useRef<boolean>(isGuestMode);
-  React.useLayoutEffect(() => {
-    isGuestModeRef.current = isGuestMode;
-  }, [isGuestMode]);
-  const [pendingGuestMigration, setPendingGuestMigration] = useState<{
-    targetSub: string;
-    snapshot: UnifiedFinanceData;
-  } | null>(null);
-  const getActiveOwnerSub = useCallback(
-    () => getFinanceSubject() ?? (isGuestModeRef.current ? GUEST_OWNER_ID : null),
-    []
-  );
   const [dataOwnerSub, setDataOwnerSub] = useState<string | null>(() =>
     getFinanceSubject() ?? (isGuestModeActive() ? GUEST_OWNER_ID : null)
   );
@@ -261,6 +248,32 @@ export default function App() {
   React.useLayoutEffect(() => {
     latestDataRef.current = globalData;
   }, [globalData]);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const closeSettingsModal = useCallback(() => setShowSettingsModal(false), []);
+  const showToastRef = useRef<(msg: string) => void>(() => {});
+  const {
+    googleUser,
+    signInError,
+    isGuestMode,
+    isGuestModeRef,
+    pendingGuestMigration,
+    setPendingGuestMigration,
+    getActiveOwnerSub,
+    handleEnterGuestMode,
+    handleExitGuestMode,
+    handleClearGuestData,
+    handleGoogleSuccess,
+    handleDeleteAccount,
+    handleGoogleLogout,
+  } = useAuthLifecycle({
+    dataOwnerSub,
+    setDataOwnerSub,
+    setGlobalData,
+    latestDataRef,
+    safeLoadAll,
+    closeSettingsModal,
+    showToastRef,
+  });
   const handleSetGlobalData = useCallback(
     (action: React.SetStateAction<UnifiedFinanceData>) => {
       setDataOwnerSub(getActiveOwnerSub());
@@ -297,7 +310,7 @@ export default function App() {
       }
       commitDataChangeRef.current(action);
     },
-    [commitGuestSnapshot]
+    [commitGuestSnapshot, isGuestModeRef]
   );
 
   const commitDataTransitionRef = useRef<
@@ -333,7 +346,7 @@ export default function App() {
         data: globalData,
       } as unknown as T;
     },
-    [commitGuestSnapshot, globalData]
+    [commitGuestSnapshot, globalData, isGuestModeRef]
   );
   const syncedCommitReceivableTransition: ReceivableTransitionCommitter = syncedCommitTransition;
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getMonthKey(new Date()));
@@ -348,7 +361,6 @@ const {
   const [showDatePickerModal, setShowDatePickerModal] = useState(false);
   const [showYearlyModal, setShowYearlyModal] = useState(false);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState<false | "overview" | "debt">(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showGoalsHubModal, setShowGoalsHubModal] = useState(false);
   const [showNotesImportModal, setShowNotesImportModal] = useState(false);
   const [showCsvImportModal, setShowCsvImportModal] = useState(false);
@@ -356,7 +368,6 @@ const {
   const [notesImportMode, setNotesImportMode] = useState<NotesImportMode>("bills");
   const [showNotesExportModal, setShowNotesExportModal] = useState(false);
   const [notesExportSection, setNotesExportSection] = useState<NotesExportSection>("all");
-  const [backupRevision, setBackupRevision] = useState(0);
   const [showReleaseSpotlight, setShowReleaseSpotlight] = useState(false);
   const [unseenRelease, setUnseenRelease] = useState(() => hasUnseenReleaseUpdate(dataOwnerSub));
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
@@ -366,19 +377,28 @@ const {
   const [showCategoryBudgetsModal, setShowCategoryBudgetsModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalEditorTarget>(null);
+  const [opsTab, setOpsTab] = useState<"bills" | "inflows" | "gigs">("bills");
   const [activeTab, setActiveTab] = useState<TabType>(() =>
-    window.location.hash === QUICK_EXPENSE_HASH ? "expenses" : "home"
+    window.location.hash === QUICK_EXPENSE_HASH
+      ? "expenses"
+      : window.location.hash === DUE_BILLS_HASH
+        ? "operations"
+        : "home"
   );
   React.useEffect(() => {
-    const openQuickExpense = () => {
-      if (window.location.hash !== QUICK_EXPENSE_HASH) return;
-      setSelectedMonth(getMonthKey(new Date()));
-      setActiveTab("expenses");
+    const syncHashRoute = () => {
+      if (window.location.hash === QUICK_EXPENSE_HASH) {
+        setSelectedMonth(getMonthKey(new Date()));
+        setActiveTab("expenses");
+      } else if (window.location.hash === DUE_BILLS_HASH) {
+        setSelectedMonth(getMonthKey(new Date()));
+        setActiveTab("operations");
+        setOpsTab("bills");
+      }
     };
-    window.addEventListener("hashchange", openQuickExpense);
-    return () => window.removeEventListener("hashchange", openQuickExpense);
+    window.addEventListener("hashchange", syncHashRoute);
+    return () => window.removeEventListener("hashchange", syncHashRoute);
   }, []);
-  const [opsTab, setOpsTab] = useState<"bills" | "inflows" | "gigs">("bills");
   const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "baselines" | "sync" | "wallets">("general");
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startupToastTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -487,198 +507,6 @@ const {
     []
   );
 
-  const [googleUser, setGoogleUser] = useState<any>(() => {
-    const session = readAppSession();
-    if (session) return session.profile;
-    try {
-      const saved = localStorage.getItem("ft_google_user");
-      return saved && getLegacyToken() ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-  const authRequestPending = useRef(false);
-  const [signInError, setSignInError] = useState("");
-
-  const handleEnterGuestMode = () => {
-    setGuestModeActive(true);
-    isGuestModeRef.current = true;
-    setIsGuestMode(true);
-    setSignInError("");
-    const guestData = loadGuestData();
-    latestDataRef.current = guestData;
-    setDataOwnerSub(GUEST_OWNER_ID);
-    setGlobalData(guestData);
-  };
-
-  const handleExitGuestMode = () => {
-    setGuestModeActive(false);
-    isGuestModeRef.current = false;
-    setIsGuestMode(false);
-    setShowSettingsModal(false);
-    setDataOwnerSub(null);
-    latestDataRef.current = INITIAL_UNIFIED_DATA;
-    setGlobalData(INITIAL_UNIFIED_DATA);
-  };
-
-  const handleClearGuestData = () => {
-    if (!confirm("Clear all local guest data on this device? Export a JSON backup first if you want a copy.")) return;
-    clearGuestData();
-    isGuestModeRef.current = false;
-    setIsGuestMode(false);
-    setShowSettingsModal(false);
-    setDataOwnerSub(null);
-    latestDataRef.current = INITIAL_UNIFIED_DATA;
-    setGlobalData(INITIAL_UNIFIED_DATA);
-    showToast("Local guest data cleared.");
-  };
-
-  const handleGoogleSuccess = async (response: { credential?: string }, reconnecting = false) => {
-    if (authRequestPending.current) return;
-    const currentSub = getFinanceSubject();
-    const upgradingFromGuest = !currentSub && isGuestModeRef.current;
-    const guestSnapshot = upgradingFromGuest ? loadGuestData() : null;
-    if (!response.credential) {
-      const message = "Google did not return a sign-in credential. Please try again.";
-      if (currentSub || upgradingFromGuest) showToast(message);
-      else setSignInError(message);
-      return;
-    }
-    if (reconnecting && !currentSub) return;
-    authRequestPending.current = true;
-    setSignInError("");
-    try {
-      const previousEpoch = readAppSession()?.accountEpoch ?? "";
-      const session = await startAppSession(response.credential, currentSub ?? undefined);
-      const { profile } = session;
-      if (upgradingFromGuest) {
-        setGuestModeActive(false);
-        isGuestModeRef.current = false;
-        setIsGuestMode(false);
-        if (hasSubstantiveGuestData(guestSnapshot)) {
-          setPendingGuestMigration({ targetSub: profile.sub, snapshot: guestSnapshot! });
-        }
-      }
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-      localStorage.removeItem(LEGACY_TOKEN_KEY);
-      localStorage.removeItem("ft_google_user");
-      localStorage.setItem("ft_last_profile", JSON.stringify(profile));
-      if (dataOwnerSub !== profile.sub || previousEpoch !== (session.accountEpoch ?? "")) {
-        setDataOwnerSub(profile.sub);
-        setGlobalData(safeLoadAll(profile.sub));
-      }
-      setGoogleUser(profile);
-      notifyAuthTokenChanged?.();
-      if (!currentSub) showToast(`Welcome, ${profile.name || "User"}!`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Sign-in failed. Please try again.";
-      if (getFinanceSubject() || isGuestModeRef.current) showToast(message);
-      else setSignInError(message);
-    } finally {
-      authRequestPending.current = false;
-    }
-  };
-
-  const handleDeleteAccount = async () => {
-    if (authRequestPending.current) throw new Error("Another account action is running. Please wait.");
-    const session = readAppSession();
-    if (!session) throw new Error("Reconnect your Finance Tracker account before deleting it.");
-    authRequestPending.current = true;
-    try {
-      await deleteAppAccount(session);
-      let localCleanupFailed = false;
-      try { clearAccountLocalData(session.profile.sub); } catch { localCleanupFailed = true; }
-      if (readAppSession()?.binding !== session.binding) return; // Preserve another account opened while the request was running.
-      googleLogout();
-      for (const key of [LEGACY_TOKEN_KEY, "ft_google_user", "ft_last_profile", SESSION_STORAGE_KEY]) {
-        try { localStorage.removeItem(key); } catch { localCleanupFailed = true; }
-      }
-      setShowSettingsModal(false); setGoogleUser(null); setDataOwnerSub(null); setGlobalData(INITIAL_UNIFIED_DATA);
-      notifyAuthTokenChanged?.();
-      setSignInError(localCleanupFailed ? "Cloud account deleted. This browser could not clear all cached copies; clear this site’s browser data to remove them." : "");
-      showToast(localCleanupFailed ? "Cloud account deleted. Browser cleanup needs attention." : "Finance Tracker account deleted.");
-    } finally { authRequestPending.current = false; }
-  };
-
-  const handleGoogleLogout = async () => {
-    if (authRequestPending.current) return;
-    authRequestPending.current = true;
-    try {
-      const session = readAppSession();
-      if (session) {
-        await endAppSession(session);
-        if (readAppSession()?.binding !== session.binding) return;
-      }
-      googleLogout();
-      localStorage.removeItem(LEGACY_TOKEN_KEY);
-      localStorage.removeItem("ft_google_user");
-      localStorage.removeItem(SESSION_STORAGE_KEY);
-      setGoogleUser(null);
-      setDataOwnerSub(null);
-      setGlobalData(INITIAL_UNIFIED_DATA);
-      notifyAuthTokenChanged?.();
-      showToast("Signed out");
-    } catch {
-      showToast("Could not sign out. Check your connection and try again.");
-    } finally {
-      authRequestPending.current = false;
-    }
-  };
-
-  React.useEffect(() => {
-    const handleStorageAuthChange = (e: StorageEvent) => {
-      if (e.key === GUEST_MODE_KEY && !getFinanceSubject()) {
-        const nextGuest = isGuestModeActive();
-        if (!nextGuest && isGuestModeRef.current) {
-          isGuestModeRef.current = false;
-          setIsGuestMode(false);
-          setShowSettingsModal(false);
-          setDataOwnerSub(null);
-          latestDataRef.current = INITIAL_UNIFIED_DATA;
-          setGlobalData(INITIAL_UNIFIED_DATA);
-        }
-        return;
-      }
-      if (e.key === LEGACY_TOKEN_KEY || e.key === SESSION_STORAGE_KEY || e.key === "ft_google_user" || e.key === null) {
-        const nextSub = getFinanceSubject();
-        if (!nextSub) {
-          setGoogleUser(null);
-          if (!isGuestModeRef.current) {
-            setDataOwnerSub(null);
-            setGlobalData(INITIAL_UNIFIED_DATA);
-          }
-        } else {
-          if (isGuestModeRef.current) {
-            setGuestModeActive(false);
-            isGuestModeRef.current = false;
-            setIsGuestMode(false);
-          }
-          if (dataOwnerSub !== nextSub) {
-            setDataOwnerSub(nextSub);
-            setGlobalData(safeLoadAll(nextSub));
-          }
-          const session = readAppSession();
-          const savedUser = localStorage.getItem("ft_google_user");
-          if (session) {
-            setGoogleUser(session.profile);
-          } else if (savedUser) {
-            try {
-              setGoogleUser(JSON.parse(savedUser));
-            } catch {
-              setGoogleUser({ sub: nextSub });
-            }
-          }
-        }
-      }
-    };
-    window.addEventListener("storage", handleStorageAuthChange);
-    return () => window.removeEventListener("storage", handleStorageAuthChange);
-  }, [dataOwnerSub]);
-
-
-
-
-  const importInputRef = useRef<HTMLInputElement>(null);
   const paydaySplitInProgressRef = useRef(false);
 
   const handleJumpToOverdue = () => {
@@ -704,6 +532,9 @@ const {
       setToastAction(null);
     }, action ? 4500 : 2500);
   }, [dataOwnerSub, getActiveOwnerSub]);
+  React.useLayoutEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
 
 const removeReversedPayments = (ids: string[]) => {
   setPaymentHistory(history => history.owner === dataOwnerSub ? {
@@ -855,6 +686,12 @@ const { saveShootEdit } = useShootSaveActions({
     effectiveInitialSyncCompleted &&
     !hasValidatedActiveConflict;
 
+  const dueBillReminders = useDueBillReminders({
+    ownerSub: dataOwnerSub,
+    enabledForAccount: isAccountHydrated,
+    notifications,
+  });
+
   const pendingGuestReturning = Boolean(
     pendingGuestMigration &&
     !isGuestActive &&
@@ -872,9 +709,11 @@ const { saveShootEdit } = useShootSaveActions({
   }
   React.useEffect(() => {
     if (!pendingGuestReturning) return;
-    queueMicrotask(() => setPendingGuestMigration(null));
-    showToast("Signed in! Your local guest data was kept separate on this device so nothing was overwritten.");
-  }, [pendingGuestReturning, showToast]);
+    queueMicrotask(() => {
+      setPendingGuestMigration(null);
+      showToast("Signed in! Your local guest data was kept separate on this device so nothing was overwritten.");
+    });
+  }, [pendingGuestReturning, setPendingGuestMigration, showToast]);
 
   const [prevPaymentOwnerSub, setPrevPaymentOwnerSub] = useState<string | null>(activeOwnerSub);
   if (prevPaymentOwnerSub !== activeOwnerSub) {
@@ -1155,133 +994,26 @@ const copySummaryToClipboard = async () => {
   }
 };
 
-  const exportBackup = () => {
-    const blob = new Blob([JSON.stringify(globalData, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `finance-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    recordBackupCompleted(dataOwnerSub);
-    setBackupRevision(n => n + 1);
-    showToast("Exported backup file");
-  };
+  const resetPaymentHistory = useCallback(() => {
+    setPaymentHistory({ owner: null, undo: [], redo: [] });
+  }, []);
 
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const importSub = getActiveOwnerSub();
-    if (!importSub || importSub !== dataOwnerSub) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        if (getActiveOwnerSub() !== importSub) {
-          alert("The signed-in account changed. Select the backup again.");
-          return;
-        }
-        const parsed: unknown = JSON.parse(evt.target?.result as string);
-        if (!isValidFinanceBackup(parsed)) {
-          alert("This file doesn't look like a valid backup.");
-          return;
-        }
-
-        const preview = [
-          `Wallets: ${Object.keys(parsed.wallets).length}`,
-          `Commitments: ${parsed.library.bills.length}`,
-          `Inflows: ${parsed.library.receivables.length}`,
-          `Gigs: ${parsed.library.shoots.length}`,
-          `Months with records: ${Object.keys(parsed.logs).length}`,
-        ].join("\n");
-        if (confirm(`Import this backup? It will replace current data.\n\n${preview}`)) {
-          const importedData = migrateLegacyBills(migrateBaseWallets({
-            ...parsed,
-            updatedAt: (typeof parsed.updatedAt === "number" && Number.isFinite(parsed.updatedAt) && parsed.updatedAt >= 0)
-              ? parsed.updatedAt
-              : Date.now()
-          }));
-
-          let importError: string | undefined;
-          let applied = false;
-          // The sync commit evaluates this against its latest snapshot.
-          syncedSetGlobalData(current => {
-            if (getActiveOwnerSub() !== importSub) {
-              importError = "The signed-in account changed. Select the backup again.";
-              return current;
-            }
-
-            try {
-              const key = `ft_import_preimage_${importSub}`;
-              const recovery = JSON.stringify({
-                version: 2, sub: importSub, savedAt: Date.now(), snapshot: current, imported: importedData
-              });
-              localStorage.setItem(key, recovery);
-              if (localStorage.getItem(key) !== recovery) {
-                throw new Error("Import recovery snapshot could not be verified.");
-              }
-            } catch {
-              importError = "Import cancelled because the current data could not be backed up.";
-              return current;
-            }
-
-            applied = true;
-            return importedData;
-          });
-          if (importError) alert(importError);
-          if (applied) {
-            setPaymentHistory({ owner: null, undo: [], redo: [] });
-            showToast("Imported backup successfully");
-          }
-        }
-      } catch {
-        alert("Could not read that file.");
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
-  };
-
-  const restorePreImportBackup = () => {
-    const sub = getActiveOwnerSub();
-    if (!sub || sub !== dataOwnerSub) return;
-    if (hasActiveConflict) {
-      alert("Resolve the active sync conflict before restoring an import backup.");
-      return;
-    }
-
-    try {
-      const raw = localStorage.getItem(`ft_import_preimage_${sub}`);
-      const recovery = raw ? JSON.parse(raw) : null;
-      if (recovery?.version !== 2 || recovery.sub !== sub ||
-        !isValidFinanceBackup(recovery.snapshot) || !isValidFinanceBackup(recovery.imported)) {
-        alert("No verified pre-import backup is available for this account.");
-        return;
-      }
-      if (!confirm("Restore the data saved before the last import? Restore will stop if the current data has changed.")) return;
-
-      const snapshot = recovery.snapshot;
-      const imported = recovery.imported;
-      const comparable = (data: UnifiedFinanceData) => JSON.stringify({ ...data, updatedAt: undefined });
-      let restored = false;
-      syncedSetGlobalData(current => {
-        if (getActiveOwnerSub() !== sub ||
-          localStorage.getItem(`ft_import_preimage_${sub}`) !== raw ||
-          comparable(current) !== comparable(imported)) return current;
-        restored = true;
-        return snapshot;
-      });
-      if (restored) {
-        setPaymentHistory({ owner: null, undo: [], redo: [] });
-        showToast("Pre-import data restored locally.");
-      } else {
-        alert("Restore cancelled because the account, backup, or current data changed.");
-      }
-    } catch {
-      alert("Could not read the pre-import backup.");
-    }
-  };
+  const {
+    importInputRef,
+    backupRevision,
+    setBackupRevision,
+    exportBackup,
+    handleImportFile,
+    restorePreImportBackup,
+  } = useBackupImport({
+    globalData,
+    dataOwnerSub,
+    getActiveOwnerSub,
+    hasActiveConflict: Boolean(hasActiveConflict),
+    syncedSetGlobalData,
+    resetPaymentHistory,
+    showToast,
+  });
 
   // --- WHITE-LABEL AUTH GATE ---
   // If they don't have a valid Google session and haven't opted into Local Guest Mode, show the Landing Page.
@@ -1653,7 +1385,7 @@ const copySummaryToClipboard = async () => {
         {showSettingsModal && (
           <ErrorBoundary>
             <Suspense fallback={deferredModalFallback}>
-              <SettingsModal isGuestMode={isGuestActive} onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={isGuestActive ? undefined : () => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onImportCsv={() => { setShowSettingsModal(false); setShowCsvImportModal(true); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={handleManualSync} onForcePull={handlePullData} />
+              <SettingsModal isGuestMode={isGuestActive} dueBillReminders={dueBillReminders} onDeleteAccount={readAppSession() ? handleDeleteAccount : undefined} accountEmail={googleUser?.email} onOpenCalendarExport={() => { setActiveTab("operations"); setOpsTab("gigs"); }} onOpenCalendar={isGuestActive ? undefined : () => setShowAppleCalendar(true)} onRestoreImportBackup={restorePreImportBackup} onExport={exportBackup} onImportClick={() => importInputRef.current?.click()} onImportNotes={() => { setShowSettingsModal(false); openNotesImport("auto"); }} onImportCsv={() => { setShowSettingsModal(false); setShowCsvImportModal(true); }} onExportNotes={() => { setShowSettingsModal(false); openNotesExport("all"); }} lastBackupLabel={backupStatus.summaryLabel} isOpen={showSettingsModal} initialTab={settingsInitialTab} initialQuickExpense={highlightQuickExpense} onClose={() => { setShowSettingsModal(false); setHighlightQuickExpense(false); }} globalData={globalData} setGlobalData={syncedSetGlobalData} totalLiquid={totalLiquid} debugLog={debugLog} onForcePush={handleManualSync} onForcePull={handlePullData} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -1830,6 +1562,7 @@ const copySummaryToClipboard = async () => {
             onExplore: openReleaseSpotlight,
             onDismiss: dismissLatestRelease,
           }}
+          dueBillReminders={dueBillReminders}
         />
 
         {activeTab === "home" && (!isModalOpen || showInstallGuide) && ((!appInstall.added && !appInstall.dismissed) || showInstallGuide) && !isEditing && !hasValidatedActiveConflict && (

@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { Modal } from "./ui/Modal";
 import { AppNotification } from "../types/finance";
 import type { ReleaseUpdate } from "../constants/releaseUpdates";
+import type { DueBillRemindersController } from "../hooks/useDueBillReminders";
 import {
   Bell,
   X,
@@ -29,6 +30,7 @@ interface NotificationModalProps {
     onExplore: () => void;
     onDismiss: () => void;
   };
+  dueBillReminders?: DueBillRemindersController;
 }
 
 export const NotificationModal: React.FC<NotificationModalProps> = ({
@@ -39,7 +41,9 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
   onClearAll,
   onNavigate,
   latestRelease,
+  dueBillReminders,
 }) => {
+  const [reminderNotice, setReminderNotice] = useState("");
   if (!isOpen) return null;
 
   const getNotificationIcon = (type: AppNotification["type"]) => {
@@ -160,6 +164,45 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+          {dueBillReminders && dueBillReminders.permission !== "unsupported" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-subtle bg-surface px-3.5 py-2.5 text-xs">
+              <div className="min-w-0 flex-1">
+                <span className="font-semibold text-primary">
+                  {dueBillReminders.isActive ? "Due-bill device alerts are on" : "Due-bill device alerts"}
+                </span>
+                <p className="text-[11px] text-muted">
+                  {dueBillReminders.permission === "denied"
+                    ? "Blocked in browser settings."
+                    : dueBillReminders.isActive
+                      ? "Notifies once daily for overdue or due-soon bills."
+                      : "Get browser/PWA reminders when bills are due soon."}
+                </p>
+                {reminderNotice && (
+                  <p role="status" className="mt-0.5 text-[11px] font-medium text-blue-400">
+                    {reminderNotice}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-pressed={dueBillReminders.isActive}
+                onClick={async () => {
+                  const res = await dueBillReminders.toggleReminders();
+                  if (res === "enabled") setReminderNotice("Device alerts enabled.");
+                  else if (res === "disabled") setReminderNotice("Device alerts turned off.");
+                  else if (res === "denied") setReminderNotice("Allow notifications in browser settings.");
+                }}
+                className={`min-h-9 shrink-0 rounded-xl px-3 text-xs font-semibold transition ${
+                  dueBillReminders.isActive
+                    ? "bg-fill text-primary hover:bg-fill-strong"
+                    : "bg-blue-600 text-white hover:bg-blue-500"
+                }`}
+              >
+                {dueBillReminders.isActive ? "Turn Off" : "Enable"}
+              </button>
+            </div>
+          )}
+
           {latestRelease && latestRelease.unseen && (
             <div className="rounded-2xl border border-blue-500/35 bg-blue-500/10 p-3.5 space-y-2.5">
               <div className="flex items-start justify-between gap-2">

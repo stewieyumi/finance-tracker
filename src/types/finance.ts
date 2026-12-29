@@ -370,6 +370,7 @@ export interface TransactionHistoryItem {
   type: "expense" | "bill" | "inflow";
   wallet?: string;
   category?: string;
+  note?: string;
 }
 
 export type NotificationType =
@@ -431,6 +432,8 @@ export interface WalletIncrementOptions {
   date?: string;
   /** Optional spending category when logging a balance decrease adjustment (defaults to "Other"). */
   category?: string;
+  /** Optional extra receipt/detail note appended alongside the balance audit trail. */
+  note?: string;
   /** When committing a balance edit, optionally log the difference in Transaction History. */
   logAdjustment?: boolean;
   /** Previous valid balance seen when opening the editor; guards against stale adjustment deltas. */

@@ -181,9 +181,10 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
       if (query) {
         const titleMatch = tx.title?.toLowerCase().includes(query);
         const categoryMatch = tx.category?.toLowerCase().includes(query);
+        const noteMatch = tx.note?.toLowerCase().includes(query);
         const walletLabel = walletLabels?.[tx.wallet || ""] || tx.wallet || "";
         const walletMatch = walletLabel.toLowerCase().includes(query);
-        if (!titleMatch && !categoryMatch && !walletMatch) return false;
+        if (!titleMatch && !categoryMatch && !walletMatch && !noteMatch) return false;
       }
       return true;
     });
@@ -756,6 +757,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">
                           <span className="flex min-w-0 items-center gap-1.5 truncate">
                             <span className="truncate">{tx.category || tx.type}</span>
+                            {tx.id.startsWith("mt_adj_") && (
+                              <span className="shrink-0 rounded-md border border-subtle bg-fill px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                                Adjustment
+                              </span>
+                            )}
                             {walletName && (
                               <>
                                 <span aria-hidden="true" className="text-faint">·</span>
@@ -769,6 +775,11 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                             {formatHistoryDate(tx, formatDateTime)}
                           </span>
                         </div>
+                        {tx.note && (
+                          <p className="privacy-blur truncate text-[11px] text-faint" title={tx.note}>
+                            {tx.note}
+                          </p>
+                        )}
                       </div>
                     </div>
                   );

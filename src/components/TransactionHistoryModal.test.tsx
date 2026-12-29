@@ -472,3 +472,34 @@ it("filters transactions by wallet and supports initialWalletId pre-filtering", 
   expect(within(list).getByText("Internet Bill")).toBeInTheDocument();
   expect(within(list).getByText("Client Payment")).toBeInTheDocument();
 });
+
+it("displays balance adjustment badge and note, and allows searching by note", () => {
+  const adjustmentTx: TransactionHistoryItem = {
+    id: "mt_adj_exp_1",
+    title: "Snacks / Food",
+    amount: -180,
+    date: "2026-09-12",
+    type: "expense",
+    wallet: "gcash",
+    category: "Food & Dining",
+    note: "Balance edited from 1000.00 to 820.00",
+  };
+
+  render(
+    <TransactionHistoryModal
+      isOpen
+      onClose={vi.fn()}
+      transactions={[adjustmentTx, ...mockTransactions]}
+      walletLabels={{ gcash: "GCash", main: "Main", bpi: "BPI" }}
+    />,
+  );
+
+  const list = screen.getByRole("region", { name: "History transactions" });
+  expect(within(list).getByText("Adjustment")).toBeInTheDocument();
+  expect(within(list).getByText("Balance edited from 1000.00 to 820.00")).toBeInTheDocument();
+
+  const search = screen.getByPlaceholderText("Search description, category, wallet...");
+  fireEvent.change(search, { target: { value: "820.00" } });
+  expect(within(list).getByText("Snacks / Food")).toBeInTheDocument();
+  expect(within(list).queryByText("Internet Bill")).not.toBeInTheDocument();
+});
