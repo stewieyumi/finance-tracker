@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { X, FileText, Copy, Check, Share2, Download } from "lucide-react";
 import type { UnifiedFinanceData } from "../types/finance";
 import {
@@ -40,17 +40,18 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
   onBackupRecorded,
 }) => {
   const formId = useId();
-  const [section, setSection] = useState<NotesExportSection>(initialSection);
+  const [sectionOverride, setSectionOverride] = useState<{ base: NotesExportSection; value: NotesExportSection } | null>(null);
   const [copied, setCopied] = useState(false);
   const [statusNote, setStatusNote] = useState("");
+  const section = sectionOverride?.base === initialSection ? sectionOverride.value : initialSection;
+  const setSection = (value: NotesExportSection) => setSectionOverride({ base: initialSection, value });
 
-  useEffect(() => {
-    if (isOpen) {
-      setSection(initialSection);
-      setCopied(false);
-      setStatusNote("");
-    }
-  }, [isOpen, initialSection]);
+  const handleClose = () => {
+    setSectionOverride(null);
+    setCopied(false);
+    setStatusNote("");
+    onClose();
+  };
 
   const exported = useMemo(
     () => formatFinanceNotesExport(globalData, section),
@@ -110,7 +111,7 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       variant="floating"
       ariaLabel="Export to Notes"
     >

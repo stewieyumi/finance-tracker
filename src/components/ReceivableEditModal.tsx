@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { Edit2, Plus, Save, Trash2, X, ChevronDown } from "lucide-react";
 import {
   EditFormData,
@@ -17,6 +17,7 @@ import {
   calculateDeductionAmount,
   calculateNetSalary,
 } from "../utils/financeHelpers";
+import { generateId } from "../utils/idHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
@@ -46,6 +47,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
   selectedMonth,
 }) => {
   const amountRef = useRef<HTMLInputElement>(null);
+  const [fallbackMonth] = useState(() => getMonthKey(new Date()));
   const currentGross =
     editForm.grossAmount !== undefined
       ? editForm.grossAmount
@@ -84,9 +86,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
 
   const handleAddDeduction = () => {
     const newDeduction: Deduction = {
-      id: crypto.randomUUID
-        ? crypto.randomUUID()
-        : `deduction-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      id: generateId("deduction"),
       name: "",
       type: "fixed",
       value: 0,
@@ -391,7 +391,7 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                   />
                   <span className="min-w-0 text-xs">
                     <span className="block font-semibold text-primary">
-                      Final pay — stop after {editForm.endMonth || selectedMonth || getMonthKey(new Date())}
+                      Final pay — stop after {editForm.endMonth || selectedMonth || fallbackMonth}
                     </span>
                     <span className="mt-0.5 block text-[11px] leading-snug text-muted">
                       Keeps past and final-month records in your Plan and graphs, and stops repeating in future months once collected.

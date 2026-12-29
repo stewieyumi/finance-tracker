@@ -2,6 +2,7 @@ import { readGoalProgress } from "../utils/goalProgress";
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { readInflowIncome } from "../utils/inflowIncome";
 import { useMemo } from "react";
+import { useBudgetDate } from "./useBudgetDate";
 import { noDateInflowState, isInflowMonth } from "../utils/noDateInflows";
 import { reconcileDebt } from "../utils/debtReconciliation";
 import {
@@ -30,8 +31,10 @@ import {
   isValidDateKey
 } from "../utils/dateHelpers";
 export function useFinanceCalculations(globalData: UnifiedFinanceData, selectedMonth: string) {
-const currentMonthDate = parseMonthKey(selectedMonth);
-const fallbackStartMonth = getMonthKey(new Date());
+const todayDateKey = useBudgetDate();
+const today = useMemo(() => parseDateKey(todayDateKey), [todayDateKey]);
+const currentMonthDate = useMemo(() => parseMonthKey(selectedMonth), [selectedMonth]);
+const fallbackStartMonth = useMemo(() => getMonthKey(today), [today]);
 const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
 
 const activeBills = useMemo<BillViewModel[]>(() => {
@@ -100,7 +103,7 @@ const effectiveAmount = getEffectiveBillAmount(
       if (dayA !== dayB) return dayA - dayB;
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
-  }, [globalData, selectedMonth, currentMonthDate, debt]);
+  }, [globalData, selectedMonth, currentMonthDate, debt, fallbackStartMonth]);
 
 const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
       if (!globalData?.library?.receivables) return [];
@@ -269,7 +272,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
       if (fw(a.frequency) !== fw(b.frequency)) return fw(a.frequency) - fw(b.frequency);
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
-  }, [globalData, selectedMonth, currentMonthDate]);
+  }, [globalData, selectedMonth, currentMonthDate, fallbackStartMonth]);
 
   const activeShoots = useMemo(() => {
     if (!globalData?.library?.shoots) return [];
@@ -294,7 +297,7 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
   const totalLiquid = reconciledBalances.totalLiquid;
   const targetMilestoneFund = globalData?.settings?.targetFund ?? globalData?.targetFund ?? DEFAULT_TARGET_FUND;
   const fundProgressPercent = useMemo(() => readGoalProgress(globalData, targetMilestoneFund).percent,
-    [globalData.wallets, globalData.settings, targetMilestoneFund]);
+    [globalData, targetMilestoneFund]);
   const totalPendingReceivables = useMemo(() => activeReceivables.filter(r => !r.collected && !r.amountUnspecified).reduce((a, c) => a + Math.max(0, (parseFloat(String(c.amount)) || 0) - (parseFloat(String(c.amountReceived)) || 0)), 0), [activeReceivables]);
   const incomeReport = useMemo(() => readInflowIncome(globalData, selectedMonth), [globalData, selectedMonth]);
   const monthIncomeCollected = incomeReport.actual;
@@ -315,7 +318,6 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
   const savingsWallet = globalData?.settings?.savingsWallet || defaultActiveWallet;
   const transitWallet = globalData?.settings?.transitWallet || defaultActiveWallet;
   
-  const today = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
   const walletSplitTotals: Record<string, number> = {};
   (globalData?.settings?.customWallets || []).forEach(w => {
     walletSplitTotals[w.id] = 0;

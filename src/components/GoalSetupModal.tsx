@@ -1,5 +1,5 @@
 import { GuideButton } from "./ContextGuideControls";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { X, Target, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { GoalProgressSource, GoalSubItem, SavingsGoal, UnifiedFinanceData } from "../types/finance";
 import {
@@ -43,7 +43,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       ? editingGoal.id
       : "primary";
 
-  const buildInitialState = () => {
+  const buildInitialState = useCallback(() => {
     if (isNewAdditional) {
       const defaultWallet = resolveActiveWalletDefault(globalData?.settings, globalData?.wallets);
       return {
@@ -95,7 +95,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
       subItems: (globalData.settings?.goalSubItems ?? []).map(item => ({ ...item })),
       showEditSettings: !(settingsForm.goalName.trim() && settingsForm.targetFund > 0),
     };
-  };
+  }, [isNewAdditional, editingGoal, globalData]);
 
   const initial = buildInitialState();
   const [source, setSource] = useState<GoalProgressSource>(initial.source);
@@ -131,7 +131,7 @@ export const GoalSetupModal: React.FC<GoalSetupModalProps> = ({
     }
     prevIsOpenRef.current = isOpen;
     prevTargetKeyRef.current = targetKey;
-  }, [isOpen, targetKey, globalData?.settings, globalData?.wallets]);
+  }, [isOpen, targetKey, buildInitialState]);
 
   const handleCancel = () => {
     if (globalData?.settings) {

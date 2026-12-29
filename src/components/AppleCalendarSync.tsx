@@ -27,7 +27,9 @@ export default function AppleCalendarSync({ data, setData, autoOpen = false, onC
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const latestData = useRef(data);
-  latestData.current = data;
+  useEffect(() => {
+    latestData.current = data;
+  }, [data]);
   const inFlight = useRef(false);
 
   async function request(body: object, expectedOwner: string) {

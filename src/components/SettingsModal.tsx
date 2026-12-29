@@ -120,13 +120,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
   const activeSection = SETTINGS_SECTIONS[activeTab];
   const SectionIcon = activeSection.icon;
 
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialQuickExpense ? "general" : initialTab);
-      setSectionSearch("");
-      setQuickExpenseCopyStatus("");
-    }
-  }, [isOpen, initialTab, initialQuickExpense]);
   const [form, setForm] = useState(() =>
     createSettingsForm(globalData.settings, globalData.wallets, {
       inflowCategories: PRESETS.videographer.inflowCats,
@@ -134,9 +127,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
     })
   );
 
+  const [prevSyncState, setPrevSyncState] = useState(() => ({
+    isOpen,
+    initialTab,
+    initialQuickExpense,
+    settings: globalData.settings,
+  }));
 
-  useEffect(() => {
-    if (isOpen && globalData.settings) {
+  if (
+    prevSyncState.isOpen !== isOpen ||
+    prevSyncState.initialTab !== initialTab ||
+    prevSyncState.initialQuickExpense !== initialQuickExpense ||
+    prevSyncState.settings !== globalData.settings
+  ) {
+    const tabTriggerChanged =
+      prevSyncState.isOpen !== isOpen ||
+      prevSyncState.initialTab !== initialTab ||
+      prevSyncState.initialQuickExpense !== initialQuickExpense;
+    const formTriggerChanged =
+      prevSyncState.isOpen !== isOpen || prevSyncState.settings !== globalData.settings;
+    setPrevSyncState({ isOpen, initialTab, initialQuickExpense, settings: globalData.settings });
+    if (isOpen && tabTriggerChanged) {
+      setActiveTab(initialQuickExpense ? "general" : initialTab);
+      setSectionSearch("");
+      setQuickExpenseCopyStatus("");
+    }
+    if (isOpen && formTriggerChanged && globalData.settings) {
       setForm(
         createSettingsForm(globalData.settings, globalData.wallets, {
           inflowCategories: PRESETS.videographer.inflowCats,
@@ -144,7 +160,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
         })
       );
     }
-  }, [isOpen, globalData.settings]);
+  }
 
   const baselineThemeRef = useRef<ThemeMode>(
     (globalData.settings?.theme as ThemeMode) || "dark"

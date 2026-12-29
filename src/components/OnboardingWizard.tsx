@@ -47,6 +47,8 @@ interface OnboardingWizardProps {
   userName?: string;
 }
 
+const currentTimestamp = () => Date.now();
+
 const DEFAULT_WALLETS: CustomWallet[] = [
   { id: "main", label: "Main Account", color: "text-blue-400" },
   { id: "savings", label: "Savings", color: "text-emerald-400" },
@@ -402,7 +404,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         : {}),
       targetFund,
       wallets: nextWallets,
-      updatedAt: Date.now(),
+      updatedAt: currentTimestamp(),
     };
 
     onComplete(completedData);

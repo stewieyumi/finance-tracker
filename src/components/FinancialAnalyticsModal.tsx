@@ -1,6 +1,6 @@
 import { walletSavingsTotals } from "../utils/walletSavings";
 import { GuideButton } from "./ContextGuideControls";
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { X, Sparkles, ShieldCheck, CreditCard, TrendingUp, Target, Plus, Pin, PieChart } from "lucide-react";
 import { parseMonthKey } from "../utils/dateHelpers";
 import { SavingsGoal, UnifiedFinanceData } from "../types/finance";
@@ -53,21 +53,17 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab);
   const [debtScope, setDebtScope] = useState<"month" | "year" | "overall">("overall");
   const selectedYearNum = parseMonthKey(selectedMonth).getFullYear();
-  const [selectedDebtYear, setSelectedDebtYear] = useState<number>(selectedYearNum);
+  const [debtYearOverride, setDebtYearOverride] = useState<{ base: number; value: number } | null>(null);
+  const selectedDebtYear = debtYearOverride?.base === selectedYearNum ? debtYearOverride.value : selectedYearNum;
+  const setSelectedDebtYear = (value: number) => setDebtYearOverride({ base: selectedYearNum, value });
   const savedGoalMonths = normalizeGoalMonths(globalData.settings?.goalMonths);
-  const [goalMonths, setGoalMonths] = useState(savedGoalMonths);
-
-  useEffect(() => {
-    setSelectedDebtYear(selectedYearNum);
-  }, [selectedYearNum]);
-
-  useEffect(() => {
-    setGoalMonths(savedGoalMonths);
-  }, [savedGoalMonths]);
+  const [goalMonthsOverride, setGoalMonthsOverride] = useState<{ base: number; value: number } | null>(null);
+  const goalMonths = goalMonthsOverride?.base === savedGoalMonths ? goalMonthsOverride.value : savedGoalMonths;
+  const setGoalMonths = (value: number) => setGoalMonthsOverride({ base: savedGoalMonths, value });
+  const [now] = useState(() => new Date());
 
   const savingsTotals = walletSavingsTotals(globalData);
   const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
-  const now = new Date();
   const currentMonthDate = parseMonthKey(selectedMonth);
   const isCurrentActiveMonth = now.getFullYear() === currentMonthDate.getFullYear() && now.getMonth() === currentMonthDate.getMonth();
   const totalDaysInMonth = new Date(currentMonthDate.getFullYear(), currentMonthDate.getMonth() + 1, 0).getDate();
@@ -80,10 +76,7 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   const monthlyDepositNeeded = calculateMonthlyDepositNeeded(targetFund, goalBalance, goalMonths);
 
   const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
-  const debtPeriods = useMemo(
-    () => readDebtPeriodBreakdown(globalData, selectedMonth, selectedDebtYear, undefined, debt),
-    [globalData, selectedMonth, selectedDebtYear, debt]
-  );
+  const debtPeriods = readDebtPeriodBreakdown(globalData, selectedMonth, selectedDebtYear, undefined, debt);
   const debtLoans = debt.activeLoans;
   // Keep the breakdown's balance order; only the runway list uses installments left.
   const runwayLoans = [...debtLoans].sort((a, b) => {

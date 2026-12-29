@@ -6,7 +6,14 @@ import { GUIDE_OPEN_EVENT, GUIDE_PREFERENCE_EVENT, readGuidePreferences, saveGui
 
 export function GuideButton({ screen, name, inPageHeader = false }: { screen: string; name: string; inPageHeader?: boolean }) {
   const [header, setHeader] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => { if (inPageHeader) setHeader(document.getElementById("page-guide-slot")); }, [inPageHeader]);
+  useLayoutEffect(() => {
+    if (!inPageHeader) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setHeader(document.getElementById("page-guide-slot"));
+    });
+    return () => { cancelled = true; };
+  }, [inPageHeader]);
   const button = <button data-guide-replay={screen} type="button" aria-label={`${name} guide`} title={`${name} guide`}
     onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_OPEN_EVENT, { detail: screen }))}
     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-fill hover:text-primary"><CircleHelp size={16} aria-hidden="true" /></button>;

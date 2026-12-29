@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { UnifiedFinanceData } from "../types/finance";
 import { isValidFinanceData } from "../utils/validationHelpers";
 import { SyncConflictState, LastResolvedConflict } from "../types/finance";
@@ -8,6 +8,7 @@ import { getFinanceAuth, getFinanceSubject, getLegacyToken, readAppSession, LEGA
 export { getGoogleSubFromToken } from "../utils/financeAuth";
 export const DATA_STORAGE_KEY = "ft_master_data_v1";
 const BROADCAST_CHANNEL_NAME = "ft_sync_channel";
+const currentTimestampMs = () => Date.now();
 
 export const getGoogleSub = getFinanceSubject;
 
@@ -282,15 +283,20 @@ export function useCloudSync(
   const [syncNeedsSignIn, setSyncNeedsSignIn] = useState(false);
   const rejectedTokenRef = useRef("");
   const resumeSyncRef = useRef<() => void>(() => {});
+  const pullLatestDataRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
+  const showToastRef = useRef(showToast);
+  const setGlobalDataRef = useRef(setGlobalData);
+  const pauseSyncForRejectedTokenRef = useRef<(token: string) => void>(() => {});
+  const restorePendingSyncRef = useRef<(sub: string | null) => UnifiedFinanceData | null>(() => null);
+  const lastVersionCheckAtRef = useRef(0);
 
   const [conflictState, setConflictState] = useState<SyncConflictState | null>(() =>
-    loadScopedConflictState(activeSubRef.current, { cleanupInvalid: true })
+    loadScopedConflictState(activeSub, { cleanupInvalid: true })
   );
   const [conflictOwnerSub, setConflictOwnerSub] = useState<string | null>(() =>
-    conflictState && activeSubRef.current ? activeSubRef.current : null
+    conflictState && activeSub ? activeSub : null
   );
   const conflictOwnerSubRef = useRef<string | null>(conflictOwnerSub);
-  conflictOwnerSubRef.current = conflictOwnerSub;
 
   const isFirstMount = useRef(true);
 
@@ -322,17 +328,22 @@ export function useCloudSync(
     } catch { return null; }
   })());
   const conflictStateRef = useRef(conflictState);
-  conflictStateRef.current = conflictState;
 
-  if (globalData !== prevGlobalDataPropRef.current) {
-    prevGlobalDataPropRef.current = globalData;
-    if (
-      globalData === lastHydratedDataRef.current ||
-      getUpdatedAt(globalData) >= getUpdatedAt(latestDataRef.current)
-    ) {
-      latestDataRef.current = globalData;
+  useLayoutEffect(() => {
+    conflictOwnerSubRef.current = conflictOwnerSub;
+    conflictStateRef.current = conflictState;
+    showToastRef.current = showToast;
+    setGlobalDataRef.current = setGlobalData;
+    if (globalData !== prevGlobalDataPropRef.current) {
+      prevGlobalDataPropRef.current = globalData;
+      if (
+        globalData === lastHydratedDataRef.current ||
+        getUpdatedAt(globalData) >= getUpdatedAt(latestDataRef.current)
+      ) {
+        latestDataRef.current = globalData;
+      }
     }
-  }
+  });
 
   const cancelPushRetry = useCallback(() => {
     if (pushRetryTimeoutRef.current) {
@@ -453,7 +464,7 @@ export function useCloudSync(
   useEffect(() => {
     if (isFirstMount.current) return;
     if (activeSub) {
-      void pullLatestData(true);
+      void pullLatestDataRef.current(true);
     }
   }, [activeSub]);
 
@@ -1049,7 +1060,9 @@ export function useCloudSync(
     }
   };
 
-  pushToCloudRef.current = pushToCloud;
+  useLayoutEffect(() => {
+    pushToCloudRef.current = pushToCloud;
+  });
 
   /**
    * Commit a real data mutation:
@@ -1082,10 +1095,10 @@ export function useCloudSync(
       // The mutation is already committed locally. Push this exact snapshot
       // instead of waiting for a globalData debounce effect.
       setGlobalData(nextData);
-      void pushToCloud(nextData);
+      void pushToCloudRef.current(nextData);
       return nextData;
     },
-    [cancelPushRetry, persistPendingSync, pushToCloud, setGlobalData]
+    [cancelPushRetry, persistPendingSync, setGlobalData]
   );
 
   const commitDataChange = useCallback(
@@ -1173,7 +1186,7 @@ export function useCloudSync(
         setIsSyncing(true);
       }
 
-      const res = await fetch(`/api/sync?t=${Date.now()}`, {
+      const res = await fetch(`/api/sync?t=${currentTimestampMs()}`, {
         method: "GET",
         headers,
         cache: "no-store"
@@ -1334,13 +1347,18 @@ export function useCloudSync(
     }
   };
 
-  resumeSyncRef.current = () => {
-    if (pendingRef.current) {
-      void pushToCloudRef.current(latestDataRef.current);
-    } else {
-      void pullLatestData(false);
-    }
-  };
+  useLayoutEffect(() => {
+    pullLatestDataRef.current = pullLatestData;
+    pauseSyncForRejectedTokenRef.current = pauseSyncForRejectedToken;
+    restorePendingSyncRef.current = restorePendingSync;
+    resumeSyncRef.current = () => {
+      if (pendingRef.current) {
+        void pushToCloudRef.current(latestDataRef.current);
+      } else {
+        void pullLatestDataRef.current(false);
+      }
+    };
+  });
 
   const forceManualSync = async () => {
     if (conflictStateRef.current) return;
@@ -1383,29 +1401,28 @@ export function useCloudSync(
         currentSub === activeSubRef.current &&
         dirtyOwnerSubRef.current === currentSub
       ) {
-        void pushToCloud(latestDataRef.current);
+        void pushToCloudRef.current(latestDataRef.current);
       } else {
         isDirtyRef.current = false;
         dirtyOwnerSubRef.current = null;
-        void pullLatestData(true);
+        void pullLatestDataRef.current(true);
       }
     };
 
     const handleOffline = () => {
       setIsOnline(false);
-      showToast("⚠️ Offline - changes saved locally");
+      showToastRef.current("⚠️ Offline - changes saved locally");
     };
 
-    let lastVersionCheckAt = 0;
     const checkCloudVersion = async (force = false) => {
       if (document.visibilityState !== "visible" || !navigator.onLine || isDirtyRef.current || conflictStateRef.current) {
         return;
       }
       const now = Date.now();
-      if (!force && now - lastVersionCheckAt < FOCUS_CHECK_THROTTLE_MS) {
+      if (!force && now - lastVersionCheckAtRef.current < FOCUS_CHECK_THROTTLE_MS) {
         return;
       }
-      lastVersionCheckAt = now;
+      lastVersionCheckAtRef.current = now;
       try {
         const { key: token, sub: requestSub, headers } = getFinanceAuth();
         if (!token || !requestSub || token === rejectedTokenRef.current) return;
@@ -1425,7 +1442,7 @@ export function useCloudSync(
         if (!pollIsCurrent()) return;
 
         if (res.status === 401) {
-          pauseSyncForRejectedToken(token);
+          pauseSyncForRejectedTokenRef.current(token);
           return;
         }
 
@@ -1436,7 +1453,7 @@ export function useCloudSync(
             data?.revision, baseRevisionRef.current, data?.updatedAt,
             getUpdatedAt(latestDataRef.current)
           )) {
-            void pullLatestData(true);
+            void pullLatestDataRef.current(true);
           }
         }
       } catch {
@@ -1446,7 +1463,7 @@ export function useCloudSync(
 
     const handleResumeCheck = () => {
       if (baseRevisionRef.current === null) {
-        void pullLatestData(true);
+        void pullLatestDataRef.current(true);
         return;
       }
       void checkCloudVersion(false);
@@ -1460,15 +1477,15 @@ export function useCloudSync(
     window.addEventListener("offline", handleOffline);
     window.addEventListener("focus", handleFocus);
 
-    const recovered = restorePendingSync(activeSubRef.current);
+    const recovered = restorePendingSyncRef.current(activeSubRef.current);
     if (recovered) {
       latestDataRef.current = recovered;
       lastHydratedDataRef.current = recovered;
-      setGlobalData(recovered);
+      setGlobalDataRef.current(recovered);
       setHasInitialSyncCompleted(true);
       if (!conflictStateRef.current) void pushToCloudRef.current(recovered);
     } else {
-      void pullLatestData(true);
+      void pullLatestDataRef.current(true);
     }
 
     const handleVisibilityChange = () => {

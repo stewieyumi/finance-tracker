@@ -15,7 +15,8 @@ import { GoogleLogin, googleLogout } from "@react-oauth/google";
 import { Calendar, Cloud, Download, AlertTriangle, CheckCircle2, BarChart2, Sparkles, RefreshCw, Eye, EyeOff, Bell, WifiOff } from "lucide-react";
 import { INITIAL_UNIFIED_DATA } from "./constants/initialData";
 import { QUICK_EXPENSE_HASH } from "./constants/config";
-import { getMonthKey, getAdjacentMonth, getDaysUntil, parseMonthKey } from "./utils/dateHelpers";
+import { getMonthKey, getAdjacentMonth, getDaysUntil, parseDateKey, parseMonthKey } from "./utils/dateHelpers";
+import { useBudgetDate } from "./hooks/useBudgetDate";
 import { UnifiedFinanceData, EditFormData, PaydayExecution, FinanceTransitionCommitter } from "./types/finance";
 import { getEffectiveBillAmount } from "./utils/financeHelpers";
 import { migrateBaseWallets, migrateLegacyBills } from "./utils/financeMigrations";
@@ -237,7 +238,9 @@ export default function App() {
   const [showShortcutsHelp, setShowShortcutsHelp] = useState<boolean>(false);
   const [isGuestMode, setIsGuestMode] = useState<boolean>(() => !getFinanceSubject() && isGuestModeActive());
   const isGuestModeRef = useRef<boolean>(isGuestMode);
-  isGuestModeRef.current = isGuestMode;
+  React.useLayoutEffect(() => {
+    isGuestModeRef.current = isGuestMode;
+  }, [isGuestMode]);
   const [pendingGuestMigration, setPendingGuestMigration] = useState<{
     targetSub: string;
     snapshot: UnifiedFinanceData;
@@ -255,7 +258,9 @@ export default function App() {
     return isGuestModeActive() ? loadGuestData() : INITIAL_UNIFIED_DATA;
   });
   const latestDataRef = useRef<UnifiedFinanceData>(globalData);
-  latestDataRef.current = globalData;
+  React.useLayoutEffect(() => {
+    latestDataRef.current = globalData;
+  }, [globalData]);
   const handleSetGlobalData = useCallback(
     (action: React.SetStateAction<UnifiedFinanceData>) => {
       setDataOwnerSub(getActiveOwnerSub());
@@ -356,23 +361,6 @@ const {
   const [unseenRelease, setUnseenRelease] = useState(() => hasUnseenReleaseUpdate(dataOwnerSub));
   const [tourOwnerSub, setTourOwnerSub] = useState<string | null>(null);
   const [highlightQuickExpense, setHighlightQuickExpense] = useState(false);
-  React.useEffect(() => {
-    setTourOwnerSub(null);
-    setHighlightQuickExpense(false);
-    setIncomeReminderToast(null);
-    setDistributionDraft(null);
-    setShowNotesImportModal(false);
-    setShowCsvImportModal(false);
-    setNotesImportFromOnboarding(false);
-    setShowNotesExportModal(false);
-    setShowGoalsHubModal(false);
-    setShowCategoryBudgetsModal(false);
-    setShowFeedbackModal(false);
-    setShowTransactionHistoryModal(false);
-    setHistoryInitialWallet(null);
-    setShowReleaseSpotlight(false);
-    setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
-  }, [dataOwnerSub]);
   const [showAppleCalendar, setShowAppleCalendar] = useState(false);
   const [showGoalSetupModal, setShowGoalSetupModal] = useState(false);
   const [showCategoryBudgetsModal, setShowCategoryBudgetsModal] = useState(false);
@@ -703,7 +691,7 @@ const {
     setTimeout(() => setHighlightOverdue(false), 2500);
   };
 
-  const showToast = (msg: string, action?: PaymentHistoryAction) => {
+  const showToast = useCallback((msg: string, action?: PaymentHistoryAction) => {
     if (action && dataOwnerSub && dataOwnerSub === getActiveOwnerSub()) {
       setPaymentHistory(previous => recordPaymentAction(previous, dataOwnerSub, action));
     }
@@ -715,7 +703,7 @@ const {
       setToastMessage(null);
       setToastAction(null);
     }, action ? 4500 : 2500);
-  };
+  }, [dataOwnerSub, getActiveOwnerSub]);
 
 const removeReversedPayments = (ids: string[]) => {
   setPaymentHistory(history => history.owner === dataOwnerSub ? {
@@ -815,8 +803,30 @@ const { saveShootEdit } = useShootSaveActions({
     activeSub: syncActiveSub
   } = useCloudSync(globalData, handleSetGlobalData, showToast);
 
-  commitDataChangeRef.current = commitDataChange;
-  commitDataTransitionRef.current = commitDataTransition;
+  React.useLayoutEffect(() => {
+    commitDataChangeRef.current = commitDataChange;
+    commitDataTransitionRef.current = commitDataTransition;
+  }, [commitDataChange, commitDataTransition]);
+
+  const [prevDataOwnerSub, setPrevDataOwnerSub] = useState<string | null>(dataOwnerSub);
+  if (prevDataOwnerSub !== dataOwnerSub) {
+    setPrevDataOwnerSub(dataOwnerSub);
+    setTourOwnerSub(null);
+    setHighlightQuickExpense(false);
+    setIncomeReminderToast(null);
+    setDistributionDraft(null);
+    setShowNotesImportModal(false);
+    setShowCsvImportModal(false);
+    setNotesImportFromOnboarding(false);
+    setShowNotesExportModal(false);
+    setShowGoalsHubModal(false);
+    setShowCategoryBudgetsModal(false);
+    setShowFeedbackModal(false);
+    setShowTransactionHistoryModal(false);
+    setHistoryInitialWallet(null);
+    setShowReleaseSpotlight(false);
+    setUnseenRelease(hasUnseenReleaseUpdate(dataOwnerSub));
+  }
 
   const activeTokenSub = getFinanceSubject();
   const isGuestActive = !activeTokenSub && isGuestMode;
@@ -845,23 +855,34 @@ const { saveShootEdit } = useShootSaveActions({
     effectiveInitialSyncCompleted &&
     !hasValidatedActiveConflict;
 
+  const pendingGuestReturning = Boolean(
+    pendingGuestMigration &&
+    !isGuestActive &&
+    isAccountHydrated &&
+    pendingGuestMigration.targetSub === activeTokenSub &&
+    isReturningUser(globalData)
+  );
+  if (
+    pendingGuestMigration &&
+    !isGuestActive &&
+    isAccountHydrated &&
+    pendingGuestMigration.targetSub !== activeTokenSub
+  ) {
+    setPendingGuestMigration(null);
+  }
   React.useEffect(() => {
-    if (!pendingGuestMigration || isGuestActive || !isAccountHydrated) return;
-    if (pendingGuestMigration.targetSub !== activeTokenSub) {
-      setPendingGuestMigration(null);
-      return;
-    }
-    if (isReturningUser(globalData)) {
-      setPendingGuestMigration(null);
-      showToast("Signed in! Your local guest data was kept separate on this device so nothing was overwritten.");
-    }
-  }, [pendingGuestMigration, isGuestActive, isAccountHydrated, activeTokenSub, globalData]);
+    if (!pendingGuestReturning) return;
+    queueMicrotask(() => setPendingGuestMigration(null));
+    showToast("Signed in! Your local guest data was kept separate on this device so nothing was overwritten.");
+  }, [pendingGuestReturning, showToast]);
 
-  React.useEffect(() => {
+  const [prevPaymentOwnerSub, setPrevPaymentOwnerSub] = useState<string | null>(activeOwnerSub);
+  if (prevPaymentOwnerSub !== activeOwnerSub) {
+    setPrevPaymentOwnerSub(activeOwnerSub);
     setPaymentHistory(history => history.owner === activeOwnerSub || history.owner === null
       ? history
       : { owner: null, undo: [], redo: [] });
-  }, [activeOwnerSub]);
+  }
 
   const canUsePaymentHistory = isDataOwnedByActiveSub && !hasValidatedActiveConflict &&
     paymentHistory.owner === activeOwnerSub;
@@ -881,7 +902,7 @@ const { saveShootEdit } = useShootSaveActions({
       syncedSetGlobalData(migrateBaseWallets);
       startupToastTimersRef.current.push(setTimeout(() => showToast("✨ Migrated base wallets to fully customizable accounts"), 1000));
     }
-  }, [isAccountHydrated, globalData.settings?.hasMigratedBaseWallets]);
+  }, [isAccountHydrated, globalData.settings?.hasMigratedBaseWallets, syncedSetGlobalData, showToast]);
 
   // ⚡ SILENT AUTO-MIGRATION FOR OLD BILLS
   React.useEffect(() => {
@@ -891,7 +912,7 @@ const { saveShootEdit } = useShootSaveActions({
       syncedSetGlobalData(migrateLegacyBills);
       startupToastTimersRef.current.push(setTimeout(() => showToast("✨ Auto-migrated legacy bills to new wallet system"), 1000));
     }
-  }, [isAccountHydrated, globalData.library?.bills]);
+  }, [isAccountHydrated, globalData.library?.bills, syncedSetGlobalData, showToast]);
 
   const {
     activeBills,
@@ -916,13 +937,14 @@ const { saveShootEdit } = useShootSaveActions({
     recentTransactions
   } = useFinanceCalculations(globalData, selectedMonth);
 
+  const globalSettings = globalData?.settings;
   const walletDisplayLabels = useMemo(() => {
-    const map: Record<string, string> = { ...globalData?.settings?.walletLabels };
-    [...(globalData?.settings?.archivedWallets ?? []), ...(globalData?.settings?.customWallets ?? [])].forEach(w => {
+    const map: Record<string, string> = { ...globalSettings?.walletLabels };
+    [...(globalSettings?.archivedWallets ?? []), ...(globalSettings?.customWallets ?? [])].forEach(w => {
       map[w.id] = w.label;
     });
     return map;
-  }, [globalData?.settings?.walletLabels, globalData?.settings?.customWallets, globalData?.settings?.archivedWallets]);
+  }, [globalSettings]);
 
   const dashboardGlobalData = useMemo(() => {
     if (!globalData?.settings) return globalData;
@@ -973,7 +995,11 @@ const { saveShootEdit } = useShootSaveActions({
 
   const isEditing = editingId !== null;
   React.useEffect(() => {
-    if (!dataOwnerSub || !isDataOwnedByActiveSub) { announcedIncomeReminders.current = { owner: null, ids: new Set() }; setIncomeReminderToast(null); return; }
+    if (!dataOwnerSub || !isDataOwnedByActiveSub) {
+      announcedIncomeReminders.current = { owner: null, ids: new Set() };
+      queueMicrotask(() => setIncomeReminderToast(null));
+      return;
+    }
     if (hasValidatedActiveConflict) return;
     const received = notifications.filter(item => item.type === "received_income");
     if (announcedIncomeReminders.current.owner !== dataOwnerSub) {
@@ -984,7 +1010,8 @@ const { saveShootEdit } = useShootSaveActions({
     const fresh = received.filter(item => !announcedIncomeReminders.current.ids.has(item.id));
     if (!fresh.length) return;
     fresh.forEach(item => announcedIncomeReminders.current.ids.add(item.id));
-    setIncomeReminderToast({ owner: dataOwnerSub, notification: fresh[0] });
+    const nextNotification = fresh[0];
+    queueMicrotask(() => setIncomeReminderToast({ owner: dataOwnerSub, notification: nextNotification }));
   }, [notifications, dataOwnerSub, isDataOwnedByActiveSub, hasValidatedActiveConflict, isModalOpen, isEditing, showNotificationModal, toastMessage]);
   React.useEffect(() => {
     if (!incomeReminderToast) return;
@@ -1060,10 +1087,11 @@ const { saveShootEdit } = useShootSaveActions({
     getAdjacentMonth(selectedMonth, 2)
   ], [selectedMonth]);
 
-  const currentMonth = getMonthKey(new Date());
+  const currentDateKey = useBudgetDate();
+  const currentMonth = useMemo(() => getMonthKey(parseDateKey(currentDateKey)), [currentDateKey]);
   const isViewingCurrentMonth = selectedMonth === currentMonth;
-  const currentDay = new Date().toDateString();
   const upcomingBills = useMemo(() => {
+    void currentDateKey;
     return [currentMonth, getAdjacentMonth(currentMonth, 1)].flatMap(month => {
       const date = parseMonthKey(month);
       const log = globalData.logs[month];
@@ -1084,7 +1112,7 @@ const { saveShootEdit } = useShootSaveActions({
         }];
       });
     }).sort((a, b) => a.daysLeft - b.daysLeft);
-  }, [currentMonth, currentDay, globalData.logs, globalData.library.bills]);
+  }, [currentMonth, currentDateKey, globalData.logs, globalData.library.bills]);
 
   const {
    handleUndoPaydaySplit,
