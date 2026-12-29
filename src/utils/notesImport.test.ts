@@ -4,6 +4,8 @@ import { readBudgetSpending } from "./budgeting";
 import { isValidFinanceData } from "./validationHelpers";
 import {
   applyNotesImport,
+  guessExpenseCategory,
+  inferKnownExpenseCategory,
   normalizeAiNoteItems,
   parseFinanceNotes,
   SAMPLE_FINANCE_NOTE,
@@ -305,5 +307,26 @@ describe("applyNotesImport", () => {
       status: "Pencil",
       completed: false,
     });
+  });
+});
+
+describe("PH merchant auto-categorization", () => {
+  it("recognizes everyday PH merchants across categories including punctuation names", () => {
+    expect(inferKnownExpenseCategory("Jollibee Chickenjoy")).toBe("Food & Dining");
+    expect(inferKnownExpenseCategory("7-Eleven snacks")).toBe("Food & Dining");
+    expect(inferKnownExpenseCategory("S&R groceries")).toBe("Food & Dining");
+    expect(inferKnownExpenseCategory("GrabFood lunch")).toBe("Food & Dining");
+    expect(inferKnownExpenseCategory("Angkas to BGC")).toBe("Transport");
+    expect(inferKnownExpenseCategory("Move It ride")).toBe("Transport");
+    expect(inferKnownExpenseCategory("Petron fuel")).toBe("Transport");
+    expect(inferKnownExpenseCategory("Meralco bill")).toBe("Utilities");
+    expect(inferKnownExpenseCategory("PLDT Home fiber")).toBe("Utilities");
+    expect(inferKnownExpenseCategory("Watsons toiletries")).toBe("Laundry & Home");
+    expect(inferKnownExpenseCategory("Mr. DIY hooks")).toBe("Laundry & Home");
+    expect(inferKnownExpenseCategory("Shopee checkout")).toBe("Shopping");
+    expect(inferKnownExpenseCategory("H&M shirt")).toBe("Shopping");
+    expect(inferKnownExpenseCategory("J&T Express shipping")).toBe("Shopping");
+    expect(inferKnownExpenseCategory("Random unknown store")).toBeNull();
+    expect(guessExpenseCategory("Random unknown store")).toBe("Other");
   });
 });

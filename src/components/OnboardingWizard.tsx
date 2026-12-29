@@ -1,4 +1,5 @@
 import { WORK_PRESETS, type WorkPreset } from "../constants/workPresets";
+import { PH_WALLET_QUICK_PRESETS } from "../constants/phPresets";
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -206,10 +207,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         return;
       }
     }
-    const newId = `w_${Date.now()}`;
+    const newId = generateId("w");
+    const matchedPreset = PH_WALLET_QUICK_PRESETS.find(
+      p => p.label.toLowerCase() === trimmed.toLowerCase()
+    );
     setWallets(prev => [
       ...prev,
-      { id: newId, label: trimmed, color: "text-purple-400" },
+      { id: newId, label: trimmed, color: matchedPreset?.color ?? "text-purple-400" },
     ]);
     setWalletBalances(prev => ({
       ...prev,
@@ -221,6 +225,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setNewWalletLabel("");
     setNewWalletBalance("");
     setNewWalletSavings(false);
+    setWalletBalanceError("");
+  };
+
+  const handleQuickAddPresetWallet = (label: string, color: string) => {
+    if (wallets.some(w => w.label.trim().toLowerCase() === label.toLowerCase())) return;
+    const newId = generateId("w");
+    setWallets(prev => [...prev, { id: newId, label, color }]);
+    setWalletBalances(prev => ({ ...prev, [newId]: "" }));
     setWalletBalanceError("");
   };
 
@@ -835,6 +847,35 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   {walletBalanceError}
                 </p>
               )}
+
+              {/* Quick-Add PH Wallets */}
+              {(() => {
+                const existingLower = new Set(wallets.map(w => w.label.trim().toLowerCase()));
+                const availablePresets = PH_WALLET_QUICK_PRESETS.filter(
+                  p => !existingLower.has(p.label.toLowerCase())
+                );
+                if (availablePresets.length === 0) return null;
+                return (
+                  <div className="space-y-1.5" aria-label="Quick add PH wallets">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-faint block">
+                      Quick add PH wallets
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availablePresets.map(preset => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => handleQuickAddPresetWallet(preset.label, preset.color)}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-subtle bg-surface-sunken px-2.5 text-xs font-medium text-primary transition hover:border-default hover:bg-fill"
+                        >
+                          <span aria-hidden="true" className={`size-2 rounded-full bg-current ${preset.color}`} />
+                          <span>+ {preset.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Add New Wallet */}
               <div className="space-y-2 pt-1">

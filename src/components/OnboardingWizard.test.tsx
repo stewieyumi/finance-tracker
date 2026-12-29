@@ -374,4 +374,29 @@ describe("inclusive first setup", () => {
     expect(saved.wallets.cash).toBe(1200);
     expect(saved.wallets[gcash!.id]).toBe(3450.25);
   });
+
+  it("lets users quick-add PH wallets in Step 3 with one tap without duplicates", () => {
+    const onComplete = vi.fn();
+    render(
+      <OnboardingWizard
+        globalData={INITIAL_UNIFIED_DATA}
+        onComplete={onComplete}
+        onSkip={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
+
+    const gcashChip = screen.getByRole("button", { name: "+ GCash" });
+    const seabankChip = screen.getByRole("button", { name: "+ SeaBank" });
+    fireEvent.click(gcashChip);
+    fireEvent.click(seabankChip);
+
+    // Quick-add chips hide once added so duplicates cannot be added accidentally
+    expect(screen.queryByRole("button", { name: "+ GCash" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ SeaBank" })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("GCash")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("SeaBank")).toBeInTheDocument();
+  });
 });

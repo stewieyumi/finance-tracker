@@ -1,4 +1,5 @@
 import { GuideButton } from "./ContextGuideControls";
+import { PH_WALLET_QUICK_PRESETS, WALLET_NAME_SUGGESTIONS } from "../constants/phPresets";
 import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
 import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2 } from 'lucide-react';
@@ -29,12 +30,6 @@ const COLORS = [
 ];
 
 const COLOR_NAMES = ["Rose", "Amber", "Emerald", "Cyan", "Indigo", "Purple", "Pink", "Neutral", "Blue"];
-
-const WALLET_NAME_SUGGESTIONS = [
-  "BDO", "BPI", "Metrobank", "UnionBank", "Security Bank",
-  "GCash", "Maya", "GoTyme", "MariBank", "SeaBank",
-  "CIMB", "Tonik", "Cash On-Hand"
-];
 
 export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalData, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses, onViewWalletHistory, onImportNotes, onExportNotes }) => {
   const [showAdd, setShowAdd] = useState(false);
@@ -326,6 +321,35 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
             <div>
               <label htmlFor={`${formId}-name`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Account Name</label>
               <WalletNameInput id={`${formId}-name`} ref={nameInputRef} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : `${formId}-balance-help`} type="text" suggestions={WALLET_NAME_SUGGESTIONS} placeholder="e.g., BPI, GCash, Vault..." value={walletName} onValueChange={value => { setWalletName(value); setNameError(''); }} autoFocus className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-base text-strong outline-none focus:border-emerald-500 sm:text-xs" required />
+              {!editingId && (() => {
+                const existingLower = new Set((globalData.settings?.customWallets || []).map(w => w.label.trim().toLowerCase()));
+                const available = PH_WALLET_QUICK_PRESETS.filter(p => !existingLower.has(p.label.toLowerCase()));
+                if (available.length === 0) return null;
+                return (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Quick PH wallet presets">
+                    <span className="text-[10px] font-medium text-faint mr-0.5">Quick pick:</span>
+                    {available.map(preset => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setWalletName(preset.label);
+                          setWalletColor(preset.color);
+                          setNameError('');
+                        }}
+                        className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition ${
+                          walletName.trim().toLowerCase() === preset.label.toLowerCase()
+                            ? "border-emerald-500/50 bg-emerald-500/10 text-strong"
+                            : "border-subtle bg-surface-sunken text-muted hover:border-default hover:text-primary"
+                        }`}
+                      >
+                        <span aria-hidden="true" className={`size-2 rounded-full bg-current ${preset.color}`} />
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
               <p id={`${formId}-balance-help`} className="mt-1 text-xs text-muted">{editingId ? 'Updating the name or color keeps the current balance.' : `New wallets start at ${getCurrencySymbol()}0. Set the current balance from the wallet list after saving.`}</p>
               {nameError && <p id={`${formId}-name-error`} role="alert" className="mt-1 text-xs text-negative">{nameError}</p>}
             </div>
