@@ -582,6 +582,7 @@ const {
   deleteShoot
 } = useShootActions({
   setGlobalData: syncedSetGlobalData,
+  selectedMonth,
   showToast
 });
 
@@ -612,6 +613,7 @@ const { saveReceivableEdit } = useReceivableSaveActions({
 
 const { saveShootEdit } = useShootSaveActions({
   setGlobalData: syncedSetGlobalData,
+  selectedMonth,
   editingId,
   editForm,
   setEditingId,

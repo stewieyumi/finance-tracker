@@ -111,6 +111,10 @@ export interface Shoot {
   id: string;
   title: string;
   date?: string;
+  /** Month anchor for undated gigs/tasks (e.g. "December 2026") so they don't appear in earlier months. */
+  startMonth?: string;
+  /** Month in which the gig/task was marked done (e.g. "December 2026") so completed items stay in that month. */
+  completedMonth?: string;
   category?: ShootCategory;
   status: ShootStatus;
   completed: boolean;

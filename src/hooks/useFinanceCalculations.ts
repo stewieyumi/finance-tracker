@@ -8,7 +8,8 @@ import { reconcileDebt } from "../utils/debtReconciliation";
 import {
   UnifiedFinanceData,
   BillViewModel,
-  ReceivableViewModel
+  ReceivableViewModel,
+  Shoot
 } from "../types/finance";
 import { buildTransactionHistory } from "../utils/transactionHistory";
 import { DEFAULT_TARGET_FUND } from "../constants/config";
@@ -30,6 +31,39 @@ import {
   countPaydaysUntil,
   isValidDateKey
 } from "../utils/dateHelpers";
+export function isShootVisibleInMonth(s: Shoot, currentMonthDate: Date): boolean {
+  const hasValidDate = Boolean(s.date && isValidDateKey(s.date));
+  const scheduledMonthDate = hasValidDate
+    ? parseMonthKey(getMonthKey(parseDateKey(s.date!)))
+    : s.startMonth && isInflowMonth(s.startMonth)
+      ? parseMonthKey(s.startMonth)
+      : null;
+  const completedMonthDate =
+    s.completed && s.completedMonth && isInflowMonth(s.completedMonth)
+      ? parseMonthKey(s.completedMonth)
+      : null;
+
+  // Never show a gig/task before its scheduled or start month.
+  if (scheduledMonthDate && currentMonthDate < scheduledMonthDate) return false;
+  if (!scheduledMonthDate && completedMonthDate && currentMonthDate < completedMonthDate) return false;
+
+  // Completed gigs/tasks stay in the month they were marked done and never carry into later months.
+  if (s.completed) {
+    const doneMonthDate = completedMonthDate ?? scheduledMonthDate;
+    if (doneMonthDate && currentMonthDate > doneMonthDate) return false;
+    return true;
+  }
+
+  // Cancelled gigs stay in their scheduled/start month instead of carrying forward.
+  if (s.status === "Cancelled") {
+    if (scheduledMonthDate && currentMonthDate > scheduledMonthDate) return false;
+    return true;
+  }
+
+  // All uncompleted (non-cancelled) gigs/tasks carry forward into subsequent months.
+  return true;
+}
+
 export function useFinanceCalculations(globalData: UnifiedFinanceData, selectedMonth: string) {
 const todayDateKey = useBudgetDate();
 const today = useMemo(() => parseDateKey(todayDateKey), [todayDateKey]);
@@ -276,21 +310,20 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
 
   const activeShoots = useMemo(() => {
     if (!globalData?.library?.shoots) return [];
-    return globalData.library.shoots.filter(s => {
-      if (!s.date) return true;
-      const sMonth = parseMonthKey(getMonthKey(parseDateKey(s.date)));
-      if (currentMonthDate < sMonth) return false;
-      if (s.completed && currentMonthDate > sMonth) return false;
-      return true;
-    }).sort((a, b) => {
-      if (a.completed !== b.completed) return a.completed ? 1 : -1;
-      if (!a.date && b.date) return 1; if (a.date && !b.date) return -1;
-      if (a.date && b.date) {
-        const dDiff = parseDateKey(a.date).getTime() - parseDateKey(b.date).getTime();
-        if (dDiff !== 0) return dDiff;
-      }
-      return String(a.title || "").localeCompare(String(b.title || ""));
-    });
+    return globalData.library.shoots
+      .filter(s => isShootVisibleInMonth(s, currentMonthDate))
+      .sort((a, b) => {
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        const aValid = Boolean(a.date && isValidDateKey(a.date));
+        const bValid = Boolean(b.date && isValidDateKey(b.date));
+        if (!aValid && bValid) return 1;
+        if (aValid && !bValid) return -1;
+        if (aValid && bValid && a.date && b.date) {
+          const dDiff = parseDateKey(a.date).getTime() - parseDateKey(b.date).getTime();
+          if (dDiff !== 0) return dDiff;
+        }
+        return String(a.title || "").localeCompare(String(b.title || ""));
+      });
   }, [globalData, currentMonthDate]);
 
   const reconciledBalances = useMemo(() => reconcileWalletBalances(globalData), [globalData]);

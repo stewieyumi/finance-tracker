@@ -22,26 +22,34 @@ export interface LinkedInflowDraft {
 
 interface UseShootActionsParams {
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
+  selectedMonth?: string;
   showToast: (message: string) => void;
 }
 
 export function useShootActions({
   setGlobalData,
+  selectedMonth,
   showToast
 }: UseShootActionsParams) {
+  const activeMonth = () => selectedMonth || getMonthKey(new Date());
+
   const addShoot = (shoot: {
     title: string;
     date: string;
     category: ShootCategory;
     status: ShootStatus;
+    startMonth?: string;
     linkedInflow?: LinkedInflowDraft;
   }) => {
     const hasLinkedInflow = Boolean(shoot.linkedInflow);
+    const hasValidDate = Boolean(shoot.date?.trim() && isValidDateKey(shoot.date.trim()));
+    const anchorMonth = shoot.startMonth || activeMonth();
     setGlobalData(prev => {
       const newShoot: Shoot = {
         id: generateId("s"),
         title: shoot.title,
         date: shoot.date,
+        ...(!hasValidDate ? { startMonth: anchorMonth } : {}),
         category: shoot.category || "Other",
         status: shoot.status,
         completed: false
@@ -52,8 +60,7 @@ export function useShootActions({
         const rawAmt = shoot.linkedInflow.amount ?? 0;
         const amountUnspecified = Boolean(shoot.linkedInflow.amountUnspecified || rawAmt <= 0);
         const amount = amountUnspecified ? 0 : (isInflowMoney(rawAmt) ? rawAmt : 0);
-        const hasValidDate = Boolean(shoot.date?.trim() && isValidDateKey(shoot.date.trim()));
-        const fallbackMonth = shoot.linkedInflow.startMonth || getMonthKey(new Date());
+        const fallbackMonth = shoot.linkedInflow.startMonth || anchorMonth;
         const linkedReceivable: Receivable = {
           id: generateId("r"),
           name: shoot.title.trim(),
@@ -85,21 +92,25 @@ export function useShootActions({
   };
 
 const toggleShootCompletion = (id: string) => {
+  const currentMonth = activeMonth();
   setGlobalData(prev => {
     const targetShoot = prev.library.shoots.find(s => s.id === id);
     if (!targetShoot || targetShoot.status === "Cancelled") {
       return prev; // Bail out completely to avoid unnecessary cloud pushes
     }
 
+    const nextCompleted = !targetShoot.completed;
     return {
       ...prev,
       library: {
         ...prev.library,
         shoots: prev.library.shoots.map(item => {
           if (item.id !== id) return item;
+          const { completedMonth: _prevCompletedMonth, ...rest } = item;
           return {
-            ...item,
-            completed: !item.completed
+            ...rest,
+            completed: nextCompleted,
+            ...(nextCompleted ? { completedMonth: currentMonth } : {}),
           };
         })
       },
@@ -110,6 +121,7 @@ const toggleShootCompletion = (id: string) => {
 
 const changeShootStatus = (id: string, status: ShootStatus) => {
   if (!GIG_BOOKING_STATUSES.includes(status)) return;
+  const currentMonth = activeMonth();
   setGlobalData(prev => {
     const target = prev.library.shoots.find(shoot => shoot.id === id);
     if (!target || target.status === status) return prev;
@@ -117,9 +129,20 @@ const changeShootStatus = (id: string, status: ShootStatus) => {
       ...prev,
       library: {
         ...prev.library,
-        shoots: prev.library.shoots.map(shoot => shoot.id === id
-          ? { ...shoot, status, completed: status === "Cancelled" ? false : shoot.completed }
-          : shoot),
+        shoots: prev.library.shoots.map(shoot => {
+          if (shoot.id !== id) return shoot;
+          if (status === "Cancelled") {
+            const { completedMonth: _cleared, ...rest } = shoot;
+            const hasValidDate = Boolean(shoot.date?.trim() && isValidDateKey(shoot.date.trim()));
+            return {
+              ...rest,
+              status,
+              completed: false,
+              ...(!hasValidDate && !shoot.startMonth ? { startMonth: currentMonth } : {}),
+            };
+          }
+          return { ...shoot, status };
+        }),
       },
       updatedAt: Date.now(),
     };

@@ -4,9 +4,11 @@ import {
   ShootStatus,
   UnifiedFinanceData
 } from "../types/finance";
+import { getMonthKey, isValidDateKey } from "../utils/dateHelpers";
 
 interface UseShootSaveActionsParams {
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
+  selectedMonth?: string;
   editingId: string | null;
   editForm: EditFormData;
   setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -22,6 +24,7 @@ const SHOOT_STATUSES: ShootStatus[] = [
 
 export function useShootSaveActions({
   setGlobalData,
+  selectedMonth,
   editingId,
   editForm,
   setEditingId,
@@ -53,13 +56,18 @@ export function useShootSaveActions({
           if (item.id !== editingId) return item;
 
           const newStatus = status ?? item.status;
+          const nextDate = String(editForm.date ?? item.date ?? "");
+          const hasValidDate = Boolean(nextDate.trim() && isValidDateKey(nextDate.trim()));
+          const nextCompleted = newStatus === "Cancelled" ? false : item.completed;
           const updatedShoot: Shoot = {
             id: item.id,
             title,
-            date: String(editForm.date ?? item.date ?? ""),
+            date: nextDate,
+            ...(!hasValidDate ? { startMonth: item.startMonth || selectedMonth || getMonthKey(new Date()) } : {}),
+            ...(nextCompleted && item.completedMonth ? { completedMonth: item.completedMonth } : {}),
             category: category ?? item.category,
             status: newStatus,
-            completed: newStatus === "Cancelled" ? false : item.completed
+            completed: nextCompleted
           };
 
           return updatedShoot;
