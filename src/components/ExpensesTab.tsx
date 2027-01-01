@@ -3,7 +3,7 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, ChevronDown, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
 import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
 import { getExpenseReimbursementStatus } from "../utils/splitExpense";
 import { SplitExpenseFields } from "./SplitExpenseFields";
@@ -568,23 +568,33 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
             </button>
           </div>
           {(onImportNotes || onImportCsv || onExportNotes) && (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {onImportNotes && (
-                <button type="button" onClick={onImportNotes} aria-label="Import expenses from Notes" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
-                  <FileText size={13} aria-hidden="true" /> Import Notes
-                </button>
-              )}
-              {onImportCsv && (
-                <button type="button" onClick={onImportCsv} aria-label="Import bank or e-wallet CSV" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
-                  <FileSpreadsheet size={13} aria-hidden="true" /> Import CSV
-                </button>
-              )}
-              {onExportNotes && (
-                <button type="button" onClick={onExportNotes} aria-label="Export expenses to Notes" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
-                  <Share2 size={13} aria-hidden="true" /> Export Notes
-                </button>
-              )}
-            </div>
+            <details className="group mt-3 rounded-xl border border-subtle bg-surface-sunken">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted transition hover:text-primary [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2 min-w-0">
+                  <FileSpreadsheet size={13} aria-hidden="true" className="shrink-0 text-blue-400" />
+                  <span className="truncate">Import or export expenses</span>
+                  <span className="hidden text-[11px] text-faint sm:inline">· CSV, Notes</span>
+                </span>
+                <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-muted transition group-open:rotate-180" />
+              </summary>
+              <div className="flex flex-wrap gap-2 border-t border-subtle p-2.5">
+                {onImportCsv && (
+                  <button type="button" onClick={onImportCsv} aria-label="Import bank or e-wallet CSV" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                    <FileSpreadsheet size={13} aria-hidden="true" /> Import CSV
+                  </button>
+                )}
+                {onImportNotes && (
+                  <button type="button" onClick={onImportNotes} aria-label="Import expenses from Notes" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                    <FileText size={13} aria-hidden="true" /> Import Notes
+                  </button>
+                )}
+                {onExportNotes && (
+                  <button type="button" onClick={onExportNotes} aria-label="Export expenses to Notes" className="min-h-10 flex-1 min-w-[110px] rounded-xl border border-subtle bg-fill px-3 py-2 text-xs font-semibold text-primary transition hover:bg-fill-strong flex items-center justify-center gap-1.5">
+                    <Share2 size={13} aria-hidden="true" /> Export Notes
+                  </button>
+                )}
+              </div>
+            </details>
           )}
         </section>
 
