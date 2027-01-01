@@ -30,6 +30,48 @@ export interface ReleaseUpdate {
  */
 export const RELEASE_UPDATES: readonly ReleaseUpdate[] = [
   {
+    id: "2027-01-02-full-recaps-history-wallet-reassignment",
+    date: "Jan 2, 2027",
+    title: "Full Monthly & Year Recaps, Day-Grouped History & Smarter Wallets",
+    subtitle: "Explore full monthly and annual recaps with interactive drill-downs, open History straight from Expenses, switch wallets safely, and carry unfinished gigs forward.",
+    features: [
+      {
+        id: "monthly-and-year-recaps",
+        title: "Full Monthly & Year Recaps",
+        badge: "New",
+        summary: "Get a one-time closeable recap card for each new month and year, tap to view full cashflow and category breakdowns, and expand Gigs Done, Most Visited, and Peak Spending Day.",
+        details: "Revisit anytime from your Dashboard cards or Yearly Overview.",
+        tab: "home",
+        targetSelector: "[data-guide-target='overview']",
+      },
+      {
+        id: "day-grouped-history-and-expenses-shortcut",
+        title: "Day-Grouped History & Direct Expenses Button",
+        badge: "Improved",
+        summary: "Jump straight into Transaction History from Expenses, scan day-grouped entries with an Adjustments filter pill, and edit notes in Manage Ledger.",
+        tab: "expenses",
+        targetSelector: "[data-guide-target='recent-expenses']",
+      },
+      {
+        id: "safe-wallet-reassignment-and-archive",
+        title: "Safe Wallet Switching & Guided Archival",
+        badge: "Improved",
+        summary: "Change the payment wallet on expenses, bills, and inflows cleanly—and reassign linked items in one step when archiving a wallet.",
+        tab: "wallets",
+        targetSelector: "#wallets-total",
+      },
+      {
+        id: "gigs-carryover-reminders-and-cleaner-ui",
+        title: "Gigs Carryover, Due-Bill Reminders & Cleaner Screens",
+        badge: "New",
+        summary: "Unfinished Gigs & Tasks carry forward each month while completed ones stay in their done month, plus opt-in due-bill reminders and decluttered Settings.",
+        tab: "operations",
+        opsTab: "gigs",
+        targetSelector: "[data-guide-target='add']",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-budgets-splits-loan-schedules-wallet-history",
     date: "Dec 27, 2026",
     title: "Category Budgets, Split Expenses, Loan Schedules & Wallet History",
