@@ -3,7 +3,7 @@ import { GuideButton, GuidePreferences } from "./ContextGuideControls";
 import { WORK_PRESETS as PRESETS } from "../constants/workPresets";
 import { QuickExpenseShortcutSetup } from "./QuickExpenseShortcutSetup";
 import React, { useState, useEffect, useRef } from "react";
-import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, FileText, Share2, FileSpreadsheet, Bell } from "lucide-react";
+import { X, Settings, Briefcase, Save, Cloud, Database, ArrowRightLeft, Download, Upload, Banknote, Plus, Trash2, CalendarPlus, Search, Wallet, ChevronRight, ChevronDown, FileText, Share2, FileSpreadsheet, Bell } from "lucide-react";
 import type { DueBillRemindersController } from "../hooks/useDueBillReminders";
 import { Deduction, DeductionType, UnifiedFinanceData } from "../types/finance";
 import { migrateLegacyBills } from "../utils/financeMigrations";
@@ -473,11 +473,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 quickExpenseCopyStatus={quickExpenseCopyStatus}
               />
 
-              <section aria-labelledby="settings-terminology">
-                <h5 id="settings-terminology" className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-muted">
-                  <Briefcase size={14} /> Dashboard terminology
-                </h5>
-                <div className={settingsGroup}>
+              <details className="group overflow-hidden rounded-2xl bg-surface">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-primary transition hover:bg-fill [&::-webkit-details-marker]:hidden">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Briefcase size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                    <span className="min-w-0">
+                      <span className="block">Dashboard terminology</span>
+                      <span className="block truncate text-[11px] font-normal text-muted">Customize section labels &amp; work presets</span>
+                    </span>
+                  </span>
+                  <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-muted transition group-open:rotate-180" />
+                </summary>
+                <div className="divide-y divide-subtle border-t border-subtle">
                   <div className={settingsRow}>
                     <span className="text-sm font-medium text-primary">Preset</span>
                     <div className="grid min-w-0 flex-1 grid-cols-2 gap-1">
@@ -500,7 +507,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                     </label>
                   ))}
                 </div>
-              </section>
+              </details>
 
               <div data-guide-target="guide-preferences"><GuidePreferences /></div>
             </div>
@@ -780,57 +787,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 {!globalData.settings?.customWallets?.length && <p className="px-4 py-3 text-xs text-muted">Add a wallet first.</p>}
               </section>
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-purple-400 uppercase tracking-wider"><ArrowRightLeft size={14} /> Routing Rules</div>
-
-                <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Living Allowance ({getCurrencySymbol()})</label>
-                    <input type="number" placeholder="0" value={form.baseLivingAllowance === 0 ? "" : form.baseLivingAllowance} onChange={e => setForm({...form, baseLivingAllowance: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
-                    <select value={form.livingWallet} onChange={e => setForm({...form, livingWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      {walletSelectOptions}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="bg-surface-sunken border border-emerald-500/20 rounded-2xl p-4 grid grid-cols-2 gap-3 relative overflow-hidden">
-                  <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-emerald-400" />
-                  <div className="col-span-2 flex items-center justify-between mb-0.5">
-                    <div>
-                      <div className="text-[10px] text-emerald-500 uppercase font-bold tracking-wider">Savings</div>
-                      <div className="text-[10px] text-faint mt-0.5">
-                        Set your savings allocation and destination wallet.
-                      </div>
-                    </div>
-                    <div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_currentColor]" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Savings Target ({getCurrencySymbol()})</label>
-                    <input type="number" placeholder="0" value={form.baseSavingsTarget === 0 ? "" : form.baseSavingsTarget} onChange={e => setForm({...form, baseSavingsTarget: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
-                    <select value={form.savingsWallet} onChange={e => setForm({...form, savingsWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      {walletSelectOptions}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="bg-surface-sunken border border-subtle rounded-2xl p-4 grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Transit / Misc ({getCurrencySymbol()})</label>
-                    <input type="number" placeholder="0" value={form.defaultTransitAllocation === 0 ? "" : form.defaultTransitAllocation} onChange={e => setForm({...form, defaultTransitAllocation: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
-                    <select value={form.transitWallet} onChange={e => setForm({...form, transitWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
-                      {walletSelectOptions}
-                    </select>
-                  </div>
-                </div>
-
                 <div className="bg-surface-sunken border border-subtle rounded-2xl p-4">
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Default Wallet for New Bills</label>
@@ -871,34 +827,100 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   </label>
                 </section>
 
-                <div className="bg-surface-sunken border border-subtle rounded-2xl p-4">
-                  <div className="mb-3">
-                    <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Expense Routing</label>
-                    <div className="text-[10px] text-faint">Choose the wallet automatically used for each new expense category.</div>
+                <details className="group overflow-hidden rounded-2xl border border-subtle bg-surface-sunken">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-primary transition hover:bg-fill [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0">
+                      <span className="block">Expense Category Routing</span>
+                      <span className="block text-[11px] font-normal text-muted">Auto-select wallet for each of your {EXPENSE_CATEGORIES.length} expense categories</span>
+                    </span>
+                    <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-muted transition group-open:rotate-180" />
+                  </summary>
+                  <div className="border-t border-subtle p-3">
+                    <div className={settingsGroup}>
+                      {EXPENSE_CATEGORIES.map(category => (
+                        <label key={category} className={settingsRow}>
+                          <span className="text-sm font-medium text-primary">{category}</span>
+                          <select
+                            value={form.expenseWallets[category] || ""}
+                            onChange={e => setForm({
+                              ...form,
+                              expenseWallets: {
+                                ...form.expenseWallets,
+                                [category]: e.target.value
+                              }
+                            })}
+                            className="max-w-full min-w-0 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer"
+                          >
+                            {walletSelectOptions}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
                   </div>
+                </details>
 
-                  <div className={settingsGroup}>
-                    {EXPENSE_CATEGORIES.map(category => (
-                      <label key={category} className={settingsRow}>
-                        <span className="text-sm font-medium text-primary">{category}</span>
-                        <select
-                          value={form.expenseWallets[category] || ""}
-                          onChange={e => setForm({
-                            ...form,
-                            expenseWallets: {
-                              ...form.expenseWallets,
-                              [category]: e.target.value
-                            }
-                          })}
-                          className="max-w-full min-w-0 bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer"
-                        >
+                <details className="group overflow-hidden rounded-2xl border border-subtle bg-surface-sunken">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-primary transition hover:bg-fill [&::-webkit-details-marker]:hidden">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ArrowRightLeft size={14} className="shrink-0 text-purple-400" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block">Payday Allocation Targets</span>
+                        <span className="block text-[11px] font-normal text-muted">Living allowance, savings target, and transit routes</span>
+                      </span>
+                    </span>
+                    <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-muted transition group-open:rotate-180" />
+                  </summary>
+                  <div className="space-y-3 border-t border-subtle p-3.5">
+                    <div className="bg-surface border border-subtle rounded-2xl p-3.5 grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Living Allowance ({getCurrencySymbol()})</label>
+                        <input type="number" placeholder="0" value={form.baseLivingAllowance === 0 ? "" : form.baseLivingAllowance} onChange={e => setForm({...form, baseLivingAllowance: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
+                        <select value={form.livingWallet} onChange={e => setForm({...form, livingWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
                           {walletSelectOptions}
                         </select>
-                      </label>
-                    ))}
-                  </div>
-                </div>
+                      </div>
+                    </div>
 
+                    <div className="bg-surface border border-emerald-500/20 rounded-2xl p-3.5 grid grid-cols-2 gap-3 relative overflow-hidden">
+                      <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-emerald-400" />
+                      <div className="col-span-2 flex items-center justify-between mb-0.5">
+                        <div>
+                          <div className="text-[10px] text-emerald-500 uppercase font-bold tracking-wider">Savings</div>
+                          <div className="text-[10px] text-faint mt-0.5">
+                            Set your savings allocation and destination wallet.
+                          </div>
+                        </div>
+                        <div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_currentColor]" />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Savings Target ({getCurrencySymbol()})</label>
+                        <input type="number" placeholder="0" value={form.baseSavingsTarget === 0 ? "" : form.baseSavingsTarget} onChange={e => setForm({...form, baseSavingsTarget: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
+                        <select value={form.savingsWallet} onChange={e => setForm({...form, savingsWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
+                          {walletSelectOptions}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="bg-surface border border-subtle rounded-2xl p-3.5 grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Transit / Misc ({getCurrencySymbol()})</label>
+                        <input type="number" placeholder="0" value={form.defaultTransitAllocation === 0 ? "" : form.defaultTransitAllocation} onChange={e => setForm({...form, defaultTransitAllocation: e.target.value === "" ? 0 : Number(e.target.value)})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong font-mono outline-none focus:border-purple-500" />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-faint uppercase font-semibold mb-1 block">Routes To</label>
+                        <select value={form.transitWallet} onChange={e => setForm({...form, transitWallet: e.target.value})} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2 text-xs text-strong outline-none focus:border-purple-500 cursor-pointer">
+                          {walletSelectOptions}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </details>
               </div>
             </div>
           )}
@@ -940,22 +962,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                   </div>
                 </dl>
               </section>
-              <details className="rounded-2xl bg-surface px-4 py-3 font-sans">
-                <summary className="cursor-pointer text-sm font-medium text-primary">Network Log</summary>
-                <p className="mt-2 break-all font-mono text-xs text-muted">{debugLog || "No network action triggered yet."}</p>
-              </details>
-
               {isGuestMode ? (
                 <p className="rounded-xl border border-subtle bg-surface px-3.5 py-2.5 font-sans text-xs leading-relaxed text-muted">
                   Cloud sync is off in local mode. Sign in with Google on the Account tab anytime to sync across devices; JSON and Notes backups below work locally too.
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                  <button data-guide-target="cloud-actions" onClick={onForcePush} className="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 border border-blue-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"><Cloud size={13} /> Push Data</button>
-                  <button onClick={onForcePull} className="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 border border-emerald-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"><Database size={13} /> Pull Data</button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button data-guide-target="cloud-actions" onClick={onForcePush} className="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 border border-blue-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5 font-sans"><Cloud size={13} /> Push Data</button>
+                  <button onClick={onForcePull} className="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 border border-emerald-500/30 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5 font-sans"><Database size={13} /> Pull Data</button>
                 </div>
               )}
-              
+
               <section aria-labelledby="settings-backups">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 font-sans">
                   <h4 id="settings-backups" className="text-xs font-semibold text-muted">Backups &amp; recovery</h4>
@@ -980,19 +997,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                 </div>
               </section>
 
-              <details className="mt-4 bg-surface-lowest border border-subtle rounded-xl p-3 group">
-                <summary className="text-[10px] text-muted font-semibold cursor-pointer outline-none flex items-center justify-between uppercase tracking-wider" style={{ listStyle: "none" }}>
-                  <span>System & AI Scanner Debug Logs</span>
-                  <span className="text-disabled text-[9px]">Tap to view</span>
+              <details className="group rounded-2xl border border-subtle bg-surface-lowest font-sans">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-semibold text-muted transition hover:text-primary [&::-webkit-details-marker]:hidden">
+                  <span>Diagnostics &amp; Maintenance</span>
+                  <ChevronDown size={14} aria-hidden="true" className="shrink-0 transition group-open:rotate-180" />
                 </summary>
-                <div className="mt-3 pt-3 border-t border-subtle space-y-3">
+                <div className="space-y-3 border-t border-subtle px-4 py-3">
                   <div>
-                    <div className="text-[10px] text-blue-400 font-bold mb-1 uppercase tracking-wider">Cloud Sync Log</div>
-                    <pre className="text-[10px] text-muted font-mono overflow-auto whitespace-pre-wrap break-words bg-surface-input p-2 rounded-lg border border-subtle">{debugLog || 'No sync activity yet.'}</pre>
+                    <div className="text-[10px] text-blue-400 font-bold mb-1 uppercase tracking-wider">Cloud Sync &amp; Network Log</div>
+                    <pre className="text-[10px] text-muted font-mono overflow-auto whitespace-pre-wrap break-words bg-surface-input p-2.5 rounded-lg border border-subtle">{debugLog || 'No sync activity yet.'}</pre>
                   </div>
                   <div>
                     <div className="text-[10px] text-purple-400 font-bold mb-1 uppercase tracking-wider">AI Scanner Log</div>
-                    <pre className="text-[10px] text-faint font-mono overflow-auto max-h-32 whitespace-pre-wrap break-words bg-surface-input p-2 rounded-lg border border-subtle">
+                    <pre className="text-[10px] text-faint font-mono overflow-auto max-h-32 whitespace-pre-wrap break-words bg-surface-input p-2.5 rounded-lg border border-subtle">
                       {(() => {
                         if (typeof window === 'undefined') return '';
                         try {
@@ -1004,11 +1021,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, initialTab
                       })()}
                     </pre>
                   </div>
+                  <button type="button" onClick={handleMigrateWallets} className="settings-legacy-migration-button w-full font-semibold py-2.5 rounded-xl text-xs transition">
+                    ⚡ Force Legacy Bill Migration
+                  </button>
                 </div>
               </details>
-              <button onClick={handleMigrateWallets} className="settings-legacy-migration-button w-full mt-2 font-semibold py-2.5 rounded-xl text-xs transition">
-                ⚡ Force Legacy Bill Migration
-              </button>
             </div>
           )}
         </div>
