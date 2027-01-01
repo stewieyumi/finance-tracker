@@ -34,7 +34,6 @@ import { MilestoneProgressBar } from "./MilestoneProgressBar";
 import { deferredScreen } from "./ui/deferredScreen";
 import { type QuickAddAction } from "./QuickAddModal";
 import { UpcomingModal } from "./UpcomingModal";
-import { MonthlyRecapModal } from "./MonthlyRecapModal";
 import { Modal } from "./ui/Modal";
 import {
   UnifiedFinanceData,
@@ -45,12 +44,21 @@ import {
 import { calculateSafeToSpend } from "../utils/financialAnalytics";
 import { goalSourceLabel, selectDashboardFeaturedGoal } from "../utils/goalProgress";
 import { reconcileWalletBalances, validateActiveWalletAssignment } from "../utils/financeHelpers";
-import { buildMonthlyRecap, dismissRecapMonth, isRecapMonthDismissed } from "../utils/monthlyRecap";
+import {
+  buildMonthlyRecap,
+  buildYearlyRecap,
+  dismissRecapMonth,
+  dismissYearRecap,
+  isRecapMonthDismissed,
+  isYearRecapDismissed,
+} from "../utils/monthlyRecap";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
 
 const PaydayModal = deferredScreen(() => import("./PaydayModal")
   .then(module => ({ default: module.PaydayModal })), "Budget Plan");
+const MonthlyRecapModal = deferredScreen(() => import("./MonthlyRecapModal")
+  .then(module => ({ default: module.MonthlyRecapModal })), "Monthly Recap");
 
 const carouselSlideClass = "flex w-full shrink-0 snap-center";
 
@@ -153,13 +161,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [showPaydayModal, setShowPaydayModal] = useState(false);
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
-  const [showRecapModal, setShowRecapModal] = useState(false);
+  const [activeRecapScope, setActiveRecapScope] = useState<"month" | "year" | null>(null);
   const [recapOpenedFromBanner, setRecapOpenedFromBanner] = useState(false);
   const [dismissedRecapMonths, setDismissedRecapMonths] = useState<string[]>([]);
+  const [dismissedRecapYears, setDismissedRecapYears] = useState<string[]>([]);
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const selectedYear = selectedMonth.split(" ")[1] || "2026";
+  const isNewYearMonth = selectedMonth.startsWith("January ");
+  const priorYearStr = String(Math.max(2000, (Number(selectedYear) || 2026) - 1));
   const savingsTotals = useMemo(() => walletSavingsTotals(globalData), [globalData]);
   const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
   const reconciled = useMemo(() => reconcileWalletBalances(globalData), [globalData]);
@@ -171,7 +182,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     () => buildMonthlyRecap(globalData, selectedMonth),
     [globalData, selectedMonth]
   );
+  const yearlyRecap = useMemo(
+    () => (isNewYearMonth ? buildYearlyRecap(globalData, priorYearStr) : null),
+    [globalData, isNewYearMonth, priorYearStr]
+  );
   const showMonthlyRecapSlide = Boolean(monthlyRecap);
+  const showYearRecapBanner = Boolean(
+    yearlyRecap &&
+    !dismissedRecapYears.includes(yearlyRecap.month) &&
+    !isYearRecapDismissed(yearlyRecap.month)
+  );
   const showMonthlyRecapBanner = Boolean(
     monthlyRecap &&
     !dismissedRecapMonths.includes(monthlyRecap.month) &&
@@ -184,23 +204,42 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       onBudgetMessage?.("Recap can still be viewed anytime in your Dashboard cards.");
     }
   };
+  const handleDismissYearRecap = (year: string, notifyReminder = false) => {
+    dismissYearRecap(year);
+    setDismissedRecapYears(prev => (prev.includes(year) ? prev : [...prev, year]));
+    if (notifyReminder) {
+      onBudgetMessage?.("Year recap can still be viewed anytime in Yearly Overview.");
+    }
+  };
   const handleOpenRecapFromBanner = () => {
     if (!monthlyRecap) return;
     handleDismissRecap(monthlyRecap.month);
     setRecapOpenedFromBanner(true);
-    setShowRecapModal(true);
+    setActiveRecapScope("month");
+  };
+  const handleOpenYearRecapFromBanner = () => {
+    if (!yearlyRecap) return;
+    handleDismissYearRecap(yearlyRecap.month);
+    setRecapOpenedFromBanner(true);
+    setActiveRecapScope("year");
   };
   const handleOpenRecapFromCard = () => {
     setRecapOpenedFromBanner(false);
-    setShowRecapModal(true);
+    setActiveRecapScope("month");
   };
   const handleCloseRecapModal = () => {
-    setShowRecapModal(false);
+    const closingScope = activeRecapScope;
+    setActiveRecapScope(null);
     if (recapOpenedFromBanner) {
       setRecapOpenedFromBanner(false);
-      onBudgetMessage?.("Recap can still be viewed anytime in your Dashboard cards.");
+      onBudgetMessage?.(
+        closingScope === "year"
+          ? "Year recap can still be viewed anytime in Yearly Overview."
+          : "Recap can still be viewed anytime in your Dashboard cards."
+      );
     }
   };
+  const activeRecap = activeRecapScope === "year" ? yearlyRecap : activeRecapScope === "month" ? monthlyRecap : null;
   const slideCount = showMonthlyRecapSlide ? 5 : 4;
   const safeActiveSlide = Math.min(activeSlide, slideCount - 1);
   const recapSlideIndex = showMonthlyRecapSlide ? 2 : -1;
@@ -336,6 +375,72 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   return (
     <div data-guide-screen="dashboard" className="space-y-5 sm:space-y-6 animate-in fade-in zoom-in-95 duration-400 ease-out">
       <GuideButton screen="dashboard" name="Dashboard" inPageHeader />
+
+      {/* DISMISSIBLE NEW YEAR RECAP BANNER (SHOWS ONCE IN JANUARY ABOVE CARDS) */}
+      {showYearRecapBanner && yearlyRecap && (
+        <section
+          aria-label={`${yearlyRecap.month} Year Recap`}
+          className="relative dashboard-material rounded-3xl border border-amber-500/30 hover:border-amber-500/50 transition-colors overflow-hidden"
+        >
+          <button
+            type="button"
+            aria-label={`Open ${yearlyRecap.month} year recap`}
+            onClick={handleOpenYearRecapFromBanner}
+            className="w-full text-left p-4 pr-12 sm:p-5 sm:pr-14 group cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-500"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+                <Sparkles size={14} className="text-amber-400 shrink-0" aria-hidden="true" />
+                {yearlyRecap.month} Year Recap
+              </span>
+              {yearlyRecap.savingsRate !== null && (
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  yearlyRecap.savingsRate >= 0 ? "chip-emerald" : "chip-amber"
+                }`}>
+                  {yearlyRecap.savingsRate >= 0 ? `${yearlyRecap.savingsRate}% saved` : `${Math.abs(yearlyRecap.savingsRate)}% over`}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
+                <span className="text-muted">
+                  Spent{" "}
+                  <strong className="privacy-blur font-mono text-strong">
+                    {formatMoney(yearlyRecap.totalSpent)}
+                  </strong>
+                </span>
+                <span className="text-muted">
+                  Income{" "}
+                  <strong className="privacy-blur font-mono text-positive">
+                    {formatMoney(yearlyRecap.incomeReceived)}
+                  </strong>
+                </span>
+                {yearlyRecap.topCategory && (
+                  <span className="text-muted hidden min-[420px]:inline">
+                    Top <strong className="text-primary">{yearlyRecap.topCategory.name}</strong>
+                  </span>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400">
+                Full year recap <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Dismiss ${yearlyRecap.month} year recap`}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDismissYearRecap(yearlyRecap.month, true);
+            }}
+            className="absolute right-2.5 top-2.5 grid min-h-9 min-w-9 place-items-center rounded-full text-faint hover:bg-fill hover:text-strong transition"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </section>
+      )}
 
       {/* DISMISSIBLE MONTHLY RECAP BANNER (SHOWS ONCE PER MONTH ABOVE CARDS) */}
       {showMonthlyRecapBanner && monthlyRecap && (
@@ -999,22 +1104,24 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <Copy size={14} /> Copy Summary
       </button>
 
-      {/* MONTHLY RECAP MODAL */}
-      <MonthlyRecapModal
-        isOpen={showRecapModal}
-        recap={monthlyRecap}
-        onClose={handleCloseRecapModal}
-        showCardsReminder={recapOpenedFromBanner}
-        onReviewHistory={
-          onOpenLedger
-            ? () => {
-                setShowRecapModal(false);
-                setRecapOpenedFromBanner(false);
-                onOpenLedger();
-              }
-            : undefined
-        }
-      />
+      {/* MONTHLY / YEARLY RECAP MODAL */}
+      {activeRecapScope !== null && (
+        <MonthlyRecapModal
+          isOpen
+          recap={activeRecap}
+          onClose={handleCloseRecapModal}
+          showCardsReminder={recapOpenedFromBanner}
+          onReviewHistory={
+            onOpenLedger
+              ? () => {
+                  setActiveRecapScope(null);
+                  setRecapOpenedFromBanner(false);
+                  onOpenLedger();
+                }
+              : undefined
+          }
+        />
+      )}
 
       {/* UPCOMING MODAL */}
       <UpcomingModal

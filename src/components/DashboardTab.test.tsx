@@ -411,7 +411,7 @@ describe("DashboardTab", () => {
     expect(within(goalsSection).getByText("42.5%")).toBeInTheDocument();
   });
 
-  const withMemoryStorage = (run: () => void) => {
+  const withMemoryStorage = async (run: () => void | Promise<void>) => {
     const store = new Map<string, string>();
     const originalStorage = globalThis.localStorage;
     Object.defineProperty(globalThis, "localStorage", {
@@ -424,7 +424,7 @@ describe("DashboardTab", () => {
       },
     });
     try {
-      run();
+      await run();
     } finally {
       Object.defineProperty(globalThis, "localStorage", {
         configurable: true,
@@ -433,8 +433,8 @@ describe("DashboardTab", () => {
     }
   };
 
-  it("shows Previous Month Recap banner once above the cards, reminds user it stays in Dashboard cards, and reopens full recap from Slide 3", () => {
-    withMemoryStorage(() => {
+  it("shows Previous Month Recap banner once above the cards, reminds user it stays in Dashboard cards, and reopens full recap from Slide 3", async () => {
+    await withMemoryStorage(async () => {
       const data = structuredClone(INITIAL_UNIFIED_DATA);
       data.wallets = { main: 5000 };
       data.library.bills = [
@@ -481,7 +481,7 @@ describe("DashboardTab", () => {
       // Clicking the top banner opens Full Recap modal, shows Dashboard cards reminder, and hides the top banner
       fireEvent.click(screen.getByRole("button", { name: "Open August 2026 full recap" }));
       expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
-      const dialog = screen.getByRole("dialog", { name: "August 2026 Full Recap" });
+      const dialog = await screen.findByRole("dialog", { name: "August 2026 Full Recap" });
       expect(within(dialog).getByText("Spending by Category")).toBeInTheDocument();
       expect(within(dialog).getByText("Top Expenses")).toBeInTheDocument();
       expect(within(within(dialog).getByRole("region", { name: "Top expenses" })).getByText("Dinner")).toBeInTheDocument();
@@ -495,14 +495,14 @@ describe("DashboardTab", () => {
       // User can still revisit the Full Recap anytime via Slide 3 card
       fireEvent.click(screen.getByLabelText("Go to slide 3"));
       fireEvent.click(screen.getByRole("button", { name: "August 2026 Recap, View Full Recap" }));
-      const reopened = screen.getByRole("dialog", { name: "August 2026 Full Recap" });
+      const reopened = await screen.findByRole("dialog", { name: "August 2026 Full Recap" });
       fireEvent.click(within(reopened).getByRole("button", { name: /Review History/i }));
       expect(onOpenLedger).toHaveBeenCalledTimes(1);
     });
   });
 
-  it("allows closing the recap banner directly and reminds the user it stays in Dashboard cards", () => {
-    withMemoryStorage(() => {
+  it("allows closing the recap banner directly and reminds the user it stays in Dashboard cards", async () => {
+    await withMemoryStorage(() => {
       const data = structuredClone(INITIAL_UNIFIED_DATA);
       data.wallets = { main: 5000 };
       data.library.expenses = [
@@ -535,6 +535,63 @@ describe("DashboardTab", () => {
         />
       );
       expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("expands Gigs & Tasks Done, Most Visited, and Peak Spending Day into detail modals and shows Year Recap in January", async () => {
+    await withMemoryStorage(async () => {
+      const data = structuredClone(INITIAL_UNIFIED_DATA);
+      data.wallets = { main: 10000 };
+      data.library.expenses = [
+        { id: "e-1", merchant: "Jollibee", amount: 280, category: "Food & Dining", wallet: "main", date: "2026-12-05" },
+        { id: "e-2", merchant: "Jollibee", amount: 320, category: "Food & Dining", wallet: "main", date: "2026-12-12" },
+        { id: "e-3", merchant: "SM Supermarket", amount: 1800, category: "Food & Dining", wallet: "main", date: "2026-12-12" },
+      ];
+      data.library.shoots = [
+        { id: "g-1", title: "Holiday Campaign Shoot", date: "2026-12-18", category: "Commercial", status: "Confirmed", completed: true, completedMonth: "December 2026" },
+      ];
+      const onBudgetMessage = vi.fn();
+
+      render(
+        <DashboardTab
+          {...defaultProps}
+          selectedMonth="January 2027"
+          globalData={data}
+          onBudgetMessage={onBudgetMessage}
+        />
+      );
+
+      // In January 2027, both the 2026 Year Recap and December 2026 Recap banners appear once
+      expect(screen.getByRole("region", { name: "2026 Year Recap" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open 2026 year recap" }));
+
+      const yearDialog = await screen.findByRole("dialog", { name: "2026 Year Recap" });
+      expect(within(yearDialog).getByText("Month by Month")).toBeInTheDocument();
+      expect(within(yearDialog).getByText(/Revisit anytime in Yearly Overview/i)).toBeInTheDocument();
+
+      // Expand Most Visited modal
+      fireEvent.click(within(yearDialog).getByRole("button", { name: /View most visited places/i }));
+      const merchantsModal = screen.getByRole("dialog", { name: "Most Visited (2026)" });
+      expect(within(merchantsModal).getByText("2 visits")).toBeInTheDocument();
+      fireEvent.click(within(merchantsModal).getByRole("button", { name: "Back to Recap" }));
+
+      // Expand Peak Spending Day modal
+      fireEvent.click(within(yearDialog).getByRole("button", { name: /View peak spending day details/i }));
+      const dayModal = screen.getByRole("dialog", { name: "Peak Spending Day (Dec 12)" });
+      expect(within(dayModal).getByText("SM Supermarket")).toBeInTheDocument();
+      expect(within(dayModal).getByText("Jollibee")).toBeInTheDocument();
+      fireEvent.click(within(dayModal).getByRole("button", { name: "Back to Recap" }));
+
+      // Expand Gigs & Tasks Done modal
+      fireEvent.click(within(yearDialog).getByRole("button", { name: /View completed gigs and tasks/i }));
+      const gigsModal = screen.getByRole("dialog", { name: "Completed Gigs & Tasks (2026)" });
+      expect(within(gigsModal).getByText("Holiday Campaign Shoot")).toBeInTheDocument();
+      fireEvent.click(within(gigsModal).getByRole("button", { name: "Back to Recap" }));
+
+      // Closing Year Recap reminds user it stays in Yearly Overview and top banner stays hidden
+      fireEvent.click(within(yearDialog).getByRole("button", { name: "Done" }));
+      expect(onBudgetMessage).toHaveBeenCalledWith(expect.stringMatching(/Yearly Overview/i));
+      expect(screen.queryByRole("region", { name: "2026 Year Recap" })).not.toBeInTheDocument();
     });
   });
 
