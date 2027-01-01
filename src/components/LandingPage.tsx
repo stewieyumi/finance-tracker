@@ -74,48 +74,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         ) : (
           // GENERIC NEW USER UI
           <div className="w-full flex flex-col items-center animate-in fade-in zoom-in-95 duration-500">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-emerald-500 p-[1px] mb-6 shadow-2xl shadow-blue-900/20">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-emerald-500 p-[1px] mb-4 shadow-2xl shadow-blue-900/20">
               <div className="w-full h-full bg-surface-sunken rounded-2xl flex items-center justify-center">
-                <img src="/icon-192.png" alt="Finance Tracker Logo" className="w-9 h-9 object-contain drop-shadow-lg" />
+                <img src="/icon-192.png" alt="Finance Tracker Logo" className="w-8 h-8 object-contain drop-shadow-lg" />
               </div>
             </div>
 
-            <h1 className="text-2xl font-bold text-strong mb-2 tracking-tight">Finance Tracker</h1>
-            <p className="text-muted text-sm text-center mb-6 max-w-xs leading-relaxed">
-              Track wallets, bills, income, gigs, and savings goals in one calm workspace.
+            <h1 className="text-2xl font-bold text-strong mb-1.5 tracking-tight">Finance Tracker</h1>
+            <p className="text-muted text-xs sm:text-sm text-center mb-5 max-w-xs leading-relaxed">
+              Track wallets, bills, income, gigs, and goals in one calm workspace.
             </p>
 
-            <div className="w-full grid grid-cols-1 gap-2.5 mb-6">
-              <div className="flex items-start gap-3 rounded-2xl border border-subtle bg-surface-elevated/85 p-3.5 text-left shadow-sm">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                  <Wallet size={16} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-strong">Safe to Spend &amp; Wallets</p>
-                  <p className="text-[11px] text-muted">Know what’s free to spend after bills and savings reserves.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-2xl border border-subtle bg-surface-elevated/85 p-3.5 text-left shadow-sm">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-500/15 text-blue-400">
-                  <Calendar size={16} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-strong">Bills, Income &amp; Notes Import</p>
-                  <p className="text-[11px] text-muted">Paste lists from Apple Notes or scan receipts in seconds.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-2xl border border-subtle bg-surface-elevated/85 p-3.5 text-left shadow-sm">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-purple-500/15 text-purple-400">
-                  <Target size={16} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-strong">Multi-Goals &amp; Runway</p>
-                  <p className="text-[11px] text-muted">Pin key goals, track sinking funds, and plan monthly pace.</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="w-full bg-surface-elevated/80 backdrop-blur-xl border border-inverse/[0.08] p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-5">
+            {/* Primary Sign-in Card above the fold */}
+            <div className="w-full bg-surface-elevated/85 backdrop-blur-xl border border-inverse/[0.08] p-5 sm:p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4">
               <div className="google-sign-in-frame">
                 <GoogleLogin onSuccess={onGoogleSuccess} onError={() => alert('Google Sign-In Failed')} theme="filled_black" shape="pill" size="large" text="continue_with" />
               </div>
@@ -136,15 +107,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               )}
 
-              <div className="w-full h-[1px] bg-inverse/[0.05]" />
+              <div className="w-full h-[1px] bg-inverse/[0.06]" />
 
-              <div className="flex flex-col gap-3 w-full">
-                <div className="flex items-center gap-3 text-xs text-muted"><Cloud size={16} className="text-blue-400 shrink-0" /><span>Real-time cross-device sync</span></div>
-                <div className="flex items-center gap-3 text-xs text-muted"><ShieldCheck size={16} className="text-emerald-400 shrink-0" /><span>Secure isolated cloud storage</span></div>
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
+                <span className="inline-flex items-center gap-1.5"><Cloud size={13} className="text-blue-400 shrink-0" aria-hidden="true" /> Cross-device sync</span>
+                <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} className="text-emerald-400 shrink-0" aria-hidden="true" /> Private &amp; isolated</span>
               </div>
             </div>
-            
-            
+
+            {/* Compact Feature Strip below sign-in */}
+            <div className="mt-4 w-full grid grid-cols-3 gap-2">
+              <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-subtle bg-surface-elevated/60 px-2.5 py-3 text-center">
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-500/15 text-emerald-400">
+                  <Wallet size={14} aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold leading-tight text-primary">Wallets &amp; Safe to Spend</span>
+              </div>
+              <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-subtle bg-surface-elevated/60 px-2.5 py-3 text-center">
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-blue-500/15 text-blue-400">
+                  <Calendar size={14} aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold leading-tight text-primary">Bills, Inflows &amp; Notes</span>
+              </div>
+              <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-subtle bg-surface-elevated/60 px-2.5 py-3 text-center">
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-purple-500/15 text-purple-400">
+                  <Target size={14} aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold leading-tight text-primary">Goals &amp; Payday Pace</span>
+              </div>
+            </div>
           </div>
         )}
         {signInError && <p role="alert" className="warning-material mt-4 w-full rounded-xl p-3 text-sm">{signInError}</p>}
