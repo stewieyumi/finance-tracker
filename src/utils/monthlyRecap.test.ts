@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INITIAL_UNIFIED_DATA } from "../constants/initialData";
 import type { UnifiedFinanceData } from "../types/finance";
-import { buildMonthlyRecap, dismissRecapMonth, isRecapMonthDismissed } from "./monthlyRecap";
+import {
+  buildMonthlyRecap,
+  buildYearlyRecap,
+  dismissRecapMonth,
+  dismissYearRecap,
+  isRecapMonthDismissed,
+  isYearRecapDismissed,
+} from "./monthlyRecap";
 
 function seed(): UnifiedFinanceData {
   return {
@@ -116,9 +123,65 @@ describe("buildMonthlyRecap", () => {
       { label: "Main", amount: 8700 },
       { label: "GCash", amount: 1000 },
     ]);
+    expect(recap!.completedGigs).toEqual([
+      { id: "s1", title: "Brand Shoot", category: "Solo Shoot", date: "2026-11-12", completedMonth: "November 2026" },
+    ]);
+    expect(recap!.frequentMerchants[0].visits).toHaveLength(2);
+    expect(recap!.busiestDayItems).toEqual([
+      expect.objectContaining({ title: "Rent", amount: 5000, kind: "bill" }),
+    ]);
   });
 
-  it("tracks dismissed recap months independently without re-showing a dismissed month", () => {
+  it("builds a full Year Recap across all 12 months with monthly trends, highlights, and drill-down items", () => {
+    const data = seed();
+    data.library.expenses = [
+      { id: "e1", merchant: "Coffee Bean", amount: 300, category: "Food & Dining", wallet: "gcash", date: "2026-03-10" },
+      { id: "e2", merchant: "Coffee Bean", amount: 450, category: "Food & Dining", wallet: "gcash", date: "2026-11-10" },
+      { id: "e3", merchant: "Laptop Stand", amount: 2200, category: "Shopping", wallet: "main", date: "2026-11-10" },
+    ];
+    data.library.shoots = [
+      { id: "s-yr", title: "Annual Gala", date: "2026-12-01", category: "Event", status: "Confirmed", completed: true, completedMonth: "December 2026" },
+    ];
+    data.logs = {
+      "November 2026": {
+        billsPaid: ["b1"],
+        billSettlements: {
+          b1: [{ id: "bs-yr", paidAt: "2026-11-05", amount: 5000, wallet: "main", walletDebit: 5000 }],
+        },
+        recsCollected: {
+          r1: { amountReceived: 40000, collected: true },
+        },
+        receivableSettlements: {
+          r1: [{ id: "rs-yr", receivedAt: "2026-11-15", amount: 40000, wallet: "main", walletCredit: 40000 }],
+        },
+      },
+    };
+
+    const yearRecap = buildYearlyRecap(data, "2026");
+    expect(yearRecap).not.toBeNull();
+    expect(yearRecap).toMatchObject({
+      scope: "year",
+      month: "2026",
+      priorMonth: "2025",
+      totalSpent: 7950,
+      incomeReceived: 40000,
+      netFlow: 32050,
+      savingsRate: 80,
+      billsSettled: 1,
+      expenseCount: 3,
+      gigsCompleted: 1,
+      highestSpendMonth: { month: "November", amount: 7650 },
+      lowestSpendMonth: { month: "March", amount: 300 },
+    });
+    expect(yearRecap!.monthlyTrend).toHaveLength(12);
+    expect(yearRecap!.mostFrequentMerchant).toMatchObject({ name: "Coffee Bean", count: 2, total: 750 });
+    expect(yearRecap!.busiestDay).toMatchObject({ date: "2026-11-05", label: "Nov 5", amount: 5000 });
+    expect(yearRecap!.completedGigs).toEqual([
+      expect.objectContaining({ title: "Annual Gala", category: "Event" }),
+    ]);
+  });
+
+  it("tracks dismissed recap months and years independently", () => {
     const store = new Map<string, string>();
     const originalStorage = globalThis.localStorage;
     Object.defineProperty(globalThis, "localStorage", {
@@ -135,6 +198,11 @@ describe("buildMonthlyRecap", () => {
       dismissRecapMonth("November 2026");
       expect(isRecapMonthDismissed("November 2026")).toBe(true);
       expect(isRecapMonthDismissed("December 2026")).toBe(false);
+
+      expect(isYearRecapDismissed("2026")).toBe(false);
+      dismissYearRecap("2026");
+      expect(isYearRecapDismissed("2026")).toBe(true);
+      expect(isYearRecapDismissed("2027")).toBe(false);
     } finally {
       Object.defineProperty(globalThis, "localStorage", {
         configurable: true,

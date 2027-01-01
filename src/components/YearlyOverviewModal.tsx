@@ -2,12 +2,17 @@ import { GuideButton } from "./ContextGuideControls";
 import { readInflowIncome } from "../utils/inflowIncome";
 import { InflowIncomeNotes } from "./InflowIncomeNotes";
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { X, Calendar, ChevronDown, Check } from "lucide-react";
+import { X, Calendar, ChevronDown, Check, Sparkles, ArrowRight } from "lucide-react";
 import { MONTH_LIST, YEAR_LIST } from "../constants/config";
 import { parseMonthKey, parseDateKey, getMonthKey } from "../utils/dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
 import { formatMoney } from "../utils/currency";
+import { buildYearlyRecap } from "../utils/monthlyRecap";
+import { deferredScreen } from "./ui/deferredScreen";
 import { Modal } from "./ui/Modal";
+
+const MonthlyRecapModal = deferredScreen(() => import("./MonthlyRecapModal")
+  .then(module => ({ default: module.MonthlyRecapModal })), "Year Recap");
 
 interface YearlyOverviewModalProps {
   isOpen: boolean;
@@ -27,7 +32,13 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
   const setActiveYear = (value: string) => setYearOverride({ base: selectedYear, value });
   const [fallbackStartMonth] = useState(() => getMonthKey(new Date()));
   const [showYearDropdown, setShowYearDropdown] = useState(false);
+  const [showFullYearRecap, setShowFullYearRecap] = useState(false);
   const yearDropdownRef = useRef<HTMLDivElement>(null);
+
+  const yearlyRecap = useMemo(
+    () => buildYearlyRecap(globalData, activeYear),
+    [globalData, activeYear]
+  );
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -105,12 +116,13 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      variant="floating"
-      ariaLabel="Yearly Overview Modal"
-    >
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={showFullYearRecap ? () => setShowFullYearRecap(false) : onClose}
+        variant="floating"
+        ariaLabel="Yearly Overview Modal"
+      >
       <div data-guide-screen="yearly" className="bg-surface-elevated border border-inverse/[0.09] rounded-3xl p-5 sm:p-6 w-full max-w-lg space-y-5 shadow-2xl max-h-[88vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-inverse/[0.06]">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -198,6 +210,20 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
           </div>
         </div>
 
+        {yearlyRecap && (
+          <button
+            type="button"
+            onClick={() => setShowFullYearRecap(true)}
+            className="w-full min-h-11 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 px-4 text-xs font-semibold text-strong transition flex items-center justify-between gap-2"
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles size={14} className="text-amber-400 shrink-0" aria-hidden="true" />
+              <span>View {activeYear} Full Year Recap</span>
+            </span>
+            <ArrowRight size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
+          </button>
+        )}
+
         <button
           onClick={onClose}
           className="w-full bg-inverse/[0.08] hover:bg-inverse/[0.12] text-strong text-xs font-semibold py-2.5 rounded-xl transition"
@@ -205,6 +231,15 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
           Done
         </button>
       </div>
-    </Modal>
+      </Modal>
+
+      {showFullYearRecap && (
+        <MonthlyRecapModal
+          isOpen
+          recap={yearlyRecap}
+          onClose={() => setShowFullYearRecap(false)}
+        />
+      )}
+    </>
   );
 };
