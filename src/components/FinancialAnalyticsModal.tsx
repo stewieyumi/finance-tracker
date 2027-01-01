@@ -126,9 +126,10 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
           </div>
           <div className="flex shrink-0 items-center gap-1"><GuideButton screen={`runway-${activeTab}`} name="Runway and analytics" />
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close analytics modal"
-            className="text-faint hover:text-strong p-1 rounded-lg transition"
+            className="grid min-h-9 min-w-9 place-items-center text-faint hover:text-strong hover:bg-fill rounded-full transition"
             title="Close (Esc)"
           >
             <X size={16} />
@@ -198,6 +199,66 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
               <div className="text-[10px] text-faint mt-1 font-mono">
                 Cash after savings minus all remaining unpaid commitments
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                aria-label="Inspect monthly spending"
+                onClick={() => setActiveTab("cashflow")}
+                className="rounded-2xl border border-subtle bg-surface-sunken p-3.5 text-left transition hover:border-blue-500/35 hover:bg-surface"
+              >
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <TrendingUp size={12} className="text-blue-400 shrink-0" aria-hidden="true" />
+                  Month spending
+                </span>
+                <span className="privacy-blur mt-1.5 block font-mono text-sm font-bold text-strong">
+                  {formatMoney(monthSpending.spent)}
+                </span>
+                <span className="mt-1 block text-[11px] text-faint">
+                  {monthSpendingCategories.length} {monthSpendingCategories.length === 1 ? "category" : "categories"} · See breakdown
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Inspect installment plans"
+                onClick={() => setActiveTab("debt")}
+                className="rounded-2xl border border-subtle bg-surface-sunken p-3.5 text-left transition hover:border-purple-500/35 hover:bg-surface"
+              >
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <CreditCard size={12} className="text-purple-400 shrink-0" aria-hidden="true" />
+                  Installments
+                </span>
+                <span className="privacy-blur mt-1.5 block font-mono text-sm font-bold text-strong">
+                  {!debt.isComplete
+                    ? "Review needed"
+                    : debtLoans.length === 0
+                      ? "None active"
+                      : formatMoney(debt.remainingScheduled)}
+                </span>
+                <span className="mt-1 block text-[11px] text-faint">
+                  {debtLoans.length} active {debtLoans.length === 1 ? "plan" : "plans"} · See schedule
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Inspect milestone progress"
+                onClick={() => setActiveTab("goals")}
+                className="rounded-2xl border border-subtle bg-surface-sunken p-3.5 text-left transition hover:border-amber-500/35 hover:bg-surface"
+              >
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <Target size={12} className="text-amber-400 shrink-0" aria-hidden="true" />
+                  Target progress
+                </span>
+                <span className="privacy-blur mt-1.5 block font-mono text-sm font-bold text-strong">
+                  {targetFund > 0 ? `${Math.min(100, (goalBalance / targetFund) * 100).toFixed(1)}%` : "Not set"}
+                </span>
+                <span className="mt-1 block truncate text-[11px] text-faint">
+                  {walletLabel} · See pace
+                </span>
+              </button>
             </div>
           </div>
         )}

@@ -87,9 +87,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             <h3 className="text-sm font-bold text-strong">Quick Add</h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close quick add menu"
-            className="text-faint hover:text-strong p-1 rounded-lg transition"
+            className={entryDialogStyles.close}
             title="Close (Esc)"
           >
             <X size={16} />

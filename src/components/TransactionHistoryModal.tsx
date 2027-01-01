@@ -50,6 +50,16 @@ function formatShortDay(day: string): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+function formatDayGroupHeading(day: string | null, todayKey: string, yesterdayKey: string): string {
+  if (!day) return "Month recorded";
+  if (day === todayKey) return "Today";
+  if (day === yesterdayKey) return "Yesterday";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return day;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 function sortTransactions(list: TransactionHistoryItem[], sortOrder: HistorySort): TransactionHistoryItem[] {
   return [...list].sort((a, b) => {
     if (sortOrder === "oldest") return -compareTransactionsNewestFirst(a, b);
@@ -85,7 +95,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const historyListHeight = useTransactionListHeight(historyPanelRef, historyListRef, "dialog", isOpen);
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
   const [selectedWallet, setSelectedWallet] = useState<string>(() => initialWalletId || "ALL");
-  const [selectedType, setSelectedType] = useState<"all" | "inflow" | "expense" | "bill" | "transfer">("all");
+  const [selectedType, setSelectedType] = useState<"all" | "inflow" | "expense" | "bill" | "transfer" | "adjustment">("all");
   const [sortOrder, setSortOrder] = useState<HistorySort>("newest");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
@@ -95,6 +105,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [referenceDate] = useState(() => new Date());
   const paginationFilterKey = `${selectedMonth}|${selectedWallet}|${selectedType}|${selectedCategory ?? ""}|${sortOrder}|${searchQuery}|${fromDate}|${toDate}`;
   const [pagination, setPagination] = useState<{ key: string; limit: number }>({
     key: paginationFilterKey,
@@ -192,8 +203,9 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
 
   // Counts for type pills reflect active date range, month, and search filters
   const typeCounts = useMemo(() => {
-    const counts = { all: scopedTransactions.length, inflow: 0, expense: 0, bill: 0, transfer: 0 };
+    const counts = { all: scopedTransactions.length, inflow: 0, expense: 0, bill: 0, transfer: 0, adjustment: 0 };
     scopedTransactions.forEach(tx => {
+      if (tx.id.startsWith("mt_adj_")) counts.adjustment++;
       if (tx.isTransfer) { counts.transfer++; return; }
       if (tx.type === "inflow") counts.inflow++;
       else if (tx.type === "expense") counts.expense++;
@@ -205,6 +217,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
   // Apply type filter before category breakdown & sorting
   const typedTransactions = useMemo(() => {
     return scopedTransactions.filter(tx => {
+      if (selectedType === "adjustment") return tx.id.startsWith("mt_adj_");
       if (selectedType === "transfer") return Boolean(tx.isTransfer);
       if (selectedType !== "all") return !tx.isTransfer && tx.type === selectedType;
       return true;
@@ -358,7 +371,7 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
         </div>
 
         {/* Filter Controls */}
-        <div className="shrink-0 px-4 py-3 sm:px-5 border-b border-inverse/[0.06] space-y-2.5 bg-surface-sunken/40">
+        <div className="shrink-0 px-4 py-2.5 sm:px-5 border-b border-inverse/[0.06] space-y-2 bg-surface-sunken/40">
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1">
               <Search
@@ -536,24 +549,37 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             >
               <ArrowRightLeft size={12} aria-hidden="true" /> Transfers ({typeCounts.transfer})
             </button>
+            {(typeCounts.adjustment > 0 || selectedType === "adjustment") && (
+              <button
+                type="button"
+                onClick={() => setSelectedType("adjustment")}
+                className={`min-h-8 px-3 py-1 rounded-xl font-semibold transition border whitespace-nowrap flex items-center gap-1 ${
+                  selectedType === "adjustment"
+                    ? "bg-purple-600 text-white border-purple-500 shadow-sm"
+                    : "bg-surface-input border-strong text-muted hover:text-purple-400"
+                }`}
+              >
+                Adjustments ({typeCounts.adjustment})
+              </button>
+            )}
           </div>
 
           {/* Compact Summary Strip */}
           {filteredTransactions.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-              <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
+              <div className="rounded-xl border border-subtle bg-surface px-2 py-1">
                 <span className="text-[10px] text-faint block uppercase">In</span>
                 <span className="privacy-blur font-bold font-mono text-emerald-500">
                   +{formatMoney(summary.inflows)}
                 </span>
               </div>
-              <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
+              <div className="rounded-xl border border-subtle bg-surface px-2 py-1">
                 <span className="text-[10px] text-faint block uppercase">Out</span>
                 <span className="privacy-blur font-bold font-mono text-strong">
                   −{formatMoney(summary.outflows)}
                 </span>
               </div>
-              <div className="rounded-xl border border-subtle bg-surface px-2 py-1.5">
+              <div className="rounded-xl border border-subtle bg-surface px-2 py-1">
                 <span className="text-[10px] text-faint block uppercase">Net</span>
                 <span
                   className={`privacy-blur font-bold font-mono ${
@@ -711,8 +737,27 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
             </div>
           ) : (
             <>
-              <div className="overflow-hidden rounded-2xl border border-subtle bg-surface divide-y divide-subtle shadow-sm">
-                {visibleTransactions.map(tx => {
+              {(() => {
+                const groupByDate = sortOrder === "newest" || sortOrder === "oldest";
+                const todayKey = transactionDay(referenceDate.toISOString());
+                const yesterdayKey = transactionDay(new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() - 1, 12).toISOString());
+                const groups: Array<{ key: string; label: string | null; items: TransactionHistoryItem[] }> = [];
+                if (groupByDate) {
+                  visibleTransactions.forEach(tx => {
+                    const day = confirmedTransactionMonth(tx) ? null : transactionDay(tx.date) || null;
+                    const key = day ?? "month-only";
+                    const prev = groups[groups.length - 1];
+                    if (prev && prev.key === key) {
+                      prev.items.push(tx);
+                    } else {
+                      groups.push({ key, label: formatDayGroupHeading(day, todayKey, yesterdayKey), items: [tx] });
+                    }
+                  });
+                } else {
+                  groups.push({ key: "all", label: null, items: visibleTransactions });
+                }
+
+                const renderRow = (tx: TransactionHistoryItem) => {
                   const walletName = walletLabels?.[tx.wallet || ""] || tx.wallet;
                   return (
                     <div
@@ -776,15 +821,35 @@ export const TransactionHistoryModal: React.FC<TransactionHistoryModalProps> = (
                           </span>
                         </div>
                         {tx.note && (
-                          <p className="privacy-blur truncate text-[11px] text-faint" title={tx.note}>
+                          <p className="privacy-blur line-clamp-2 text-[11px] text-faint" title={tx.note}>
                             {tx.note}
                           </p>
                         )}
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                };
+
+                return (
+                  <div className="space-y-3">
+                    {groups.map(group => (
+                      <div key={group.key} className="space-y-1.5">
+                        {group.label && (
+                          <div className="flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-faint">
+                            <h3>{group.label}</h3>
+                            {group.items.length > 1 && (
+                              <span className="font-normal normal-case tracking-normal">{group.items.length} items</span>
+                            )}
+                          </div>
+                        )}
+                        <div className="overflow-hidden rounded-2xl border border-subtle bg-surface divide-y divide-subtle shadow-sm">
+                          {group.items.map(renderRow)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* Bounded Rendering / Load More Button */}
               {hasMore ? (

@@ -2,7 +2,7 @@ import { GuideButton } from "./ContextGuideControls";
 import { formatHistoryDate } from "../utils/transactionDates";
 import React, { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Settings, History, ArrowDownLeft, Calendar, Receipt, ArrowRight, Sparkles, Share2, Download, ShieldAlert, HardDrive, Trash2 } from "lucide-react";
+import { Settings, History, ArrowDownLeft, ArrowRightLeft, Calendar, Receipt, ArrowRight, Sparkles, Share2, Download, ShieldAlert, HardDrive, Trash2 } from "lucide-react";
 import { TransactionHistoryItem } from "../types/finance";
 import type { BackupReminderStatus } from "../utils/backupReminder";
 import { LegalDocsModal, type LegalDocTab } from "./LegalDocsModal";
@@ -236,20 +236,25 @@ export const AccountTab: React.FC<AccountTabProps> = ({
           </div>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto rounded-xl bg-surface-low divide-y divide-subtle">
+        <div className="rounded-xl bg-surface-low divide-y divide-subtle overflow-hidden">
           {allTransactions.length === 0 ? (
             <div className="py-8 text-center text-faint text-xs italic">No history available.</div>
           ) : (
-            allTransactions.map((tx: TransactionHistoryItem) => (
+            allTransactions.slice(0, 5).map((tx: TransactionHistoryItem) => (
               <div key={tx.id} className="flex flex-wrap items-center justify-between px-3 py-2.5 transition-colors hover:bg-surface-high">
                 <div className="flex items-center gap-3.5 overflow-hidden flex-1">
-                  <div className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 ${tx.type === 'inflow' ? 'transaction-inflow-icon' : tx.type === 'bill' ? 'transaction-bill-icon' : 'bg-fill border-strong text-muted'}`}>
-                    {tx.type === 'inflow' ? <ArrowDownLeft size={15}/> : tx.type === 'bill' ? <Calendar size={15}/> : <Receipt size={15}/>}
+                  <div className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 ${tx.isTransfer ? 'bg-fill border-strong text-primary' : tx.type === 'inflow' ? 'transaction-inflow-icon' : tx.type === 'bill' ? 'transaction-bill-icon' : 'bg-fill border-strong text-muted'}`}>
+                    {tx.isTransfer ? <ArrowRightLeft size={14} aria-hidden="true" /> : tx.type === 'inflow' ? <ArrowDownLeft size={15} aria-hidden="true" /> : tx.type === 'bill' ? <Calendar size={15} aria-hidden="true" /> : <Receipt size={15} aria-hidden="true" />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="privacy-blur text-[13px] font-semibold text-strong truncate">{tx.title}</div>
-                    <div className="flex items-center gap-2 text-[10px] text-muted mt-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted mt-1">
                       <span className="truncate text-muted">{tx.category || tx.type}</span>
+                      {tx.id.startsWith("mt_adj_") && (
+                        <span className="shrink-0 rounded-md border border-subtle bg-fill px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                          Adjustment
+                        </span>
+                      )}
                       <span className="privacy-blur truncate text-muted before:mr-1 before:content-['·']">{walletLabels?.[tx.wallet || ''] || tx.wallet}</span>
                     </div>
                   </div>
@@ -263,16 +268,16 @@ export const AccountTab: React.FC<AccountTabProps> = ({
               </div>
             ))
           )}
-          {onOpenTransactionHistory && allTransactions.length > 5 && (
-            <button
-              type="button"
-              onClick={onOpenTransactionHistory}
-              className="w-full mt-2 py-2.5 bg-surface hover:bg-inverse/[0.05] border border-subtle rounded-xl text-xs font-semibold text-primary transition flex items-center justify-center gap-1.5"
-            >
-              View Full Transaction History ({allTransactions.length}) <ArrowRight size={12} />
-            </button>
-          )}
         </div>
+        {onOpenTransactionHistory && allTransactions.length > 5 && (
+          <button
+            type="button"
+            onClick={onOpenTransactionHistory}
+            className="w-full mt-2.5 min-h-10 py-2 bg-surface-low hover:bg-inverse/[0.05] border border-subtle rounded-xl text-xs font-semibold text-primary transition flex items-center justify-center gap-1.5"
+          >
+            View Full Transaction History ({allTransactions.length}) <ArrowRight size={12} />
+          </button>
+        )}
       </div>
       {googleUser && (
         <button data-guide-target="signout" type="button" onClick={onGoogleLogout} className="min-h-11 w-full rounded-xl border border-rose-500/30 bg-rose-600/20 py-2.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-600/40">
