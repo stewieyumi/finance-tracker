@@ -503,3 +503,46 @@ it("displays balance adjustment badge and note, and allows searching by note", (
   expect(within(list).getByText("Snacks / Food")).toBeInTheDocument();
   expect(within(list).queryByText("Internet Bill")).not.toBeInTheDocument();
 });
+
+it("groups date-sorted rows by day (including Today/Yesterday) and supports filtering Adjustments", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 8, 15, 14, 0));
+    const adjustmentTx: TransactionHistoryItem = {
+      id: "mt_adj_exp_2",
+      title: "Balance adjustment",
+      amount: -120,
+      date: "2026-09-14",
+      type: "expense",
+      wallet: "gcash",
+      category: "Other",
+      note: "Unlogged snack",
+    };
+
+    render(
+      <TransactionHistoryModal
+        isOpen
+        onClose={vi.fn()}
+        transactions={[mockTransactions[0], adjustmentTx, mockTransactions[1]]}
+        walletLabels={{ main: "Main Account", gcash: "GCash Wallet", bpi: "BPI Savings" }}
+      />,
+    );
+
+    const list = screen.getByRole("region", { name: "History transactions" });
+    expect(within(list).getByRole("heading", { name: "Today" })).toBeInTheDocument();
+    expect(within(list).getByRole("heading", { name: "Yesterday" })).toBeInTheDocument();
+    expect(within(list).getByRole("heading", { name: "Sep 10, 2026" })).toBeInTheDocument();
+
+    // Filter directly to wallet adjustments
+    fireEvent.click(screen.getByRole("button", { name: /Adjustments \(1\)/i }));
+    expect(within(list).getByText("Balance adjustment")).toBeInTheDocument();
+    expect(within(list).queryByText("Client Payment")).not.toBeInTheDocument();
+
+    // Amount-sorted mode switches to a flat list without day headers
+    fireEvent.click(screen.getByRole("button", { name: /All \(3\)/i }));
+    fireEvent.change(screen.getByLabelText("Sort transactions"), { target: { value: "highest" } });
+    expect(within(list).queryByRole("heading", { name: "Today" })).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});

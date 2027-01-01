@@ -104,4 +104,28 @@ describe("AccountTab", () => {
     );
     expect(screen.getByText("Production Vault")).toBeInTheDocument();
   });
+
+  it("limits inline transaction preview to the 5 most recent items when many records exist", () => {
+    const manyTxs: TransactionHistoryItem[] = Array.from({ length: 8 }, (_, idx) => ({
+      id: `tx-preview-${idx}`,
+      title: `Preview Tx ${idx + 1}`,
+      amount: -100,
+      type: "expense",
+      date: "2026-09-01",
+      wallet: "main",
+    }));
+
+    render(
+      <AccountTab
+        {...defaultProps}
+        allTransactions={manyTxs}
+        onOpenTransactionHistory={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Preview Tx 1")).toBeInTheDocument();
+    expect(screen.getByText("Preview Tx 5")).toBeInTheDocument();
+    expect(screen.queryByText("Preview Tx 6")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /View Full Transaction History \(8\)/i })).toBeInTheDocument();
+  });
 });

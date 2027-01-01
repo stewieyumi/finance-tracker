@@ -446,7 +446,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
   const [form, setForm] = useState({
     title: isWalletTransfer ? 'Transfer' : '',
     amount: initialReceipt?.amount ?? '',
-    transferFee: initialReceipt?.fee ?? '0',
+    transferFee: initialReceipt?.fee && Number(initialReceipt.fee) > 0 ? initialReceipt.fee : '',
     type: initialType ?? ('expense' as ManualTransaction['type']),
     date: initialReceipt?.date ?? localDate,
     wallet: initialReceipt ? '' : isWalletTransfer
@@ -479,7 +479,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
       expectedOldTx: editingId !== null ? editingTx : undefined,
       title: form.title,
       amount: form.amount,
-      transferFee: form.type === 'transfer' ? form.transferFee : undefined,
+      transferFee: form.type === 'transfer' ? (form.transferFee.trim() === '' ? 0 : form.transferFee) : undefined,
       checkDuplicate: Boolean(initialReceipt),
       allowDuplicate: allowDuplicateReceipt,
       type: form.type,
@@ -549,7 +549,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
     setForm({
       title: tx.title,
       amount: String(tx.amount),
-      transferFee: String(tx.transferFee ?? 0),
+      transferFee: tx.transferFee ? String(tx.transferFee) : '',
       type: tx.type,
       date: tx.date,
       wallet: sourceWallet,
@@ -567,7 +567,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
     setEditingTx(null);
     setSaveError('');
     setForm({
-      title: '', amount: '', transferFee: '0', type: 'expense',
+      title: '', amount: '', transferFee: '', type: 'expense',
       date: getLocalDateKey(),
       wallet: globalData.settings?.defaultWallet || 'main',
       destinationWallet: '', category: '', note: '', updateWallets: true
@@ -640,8 +640,24 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                       </div>
                       {tx.type === 'transfer' && !!tx.transferFee && <span className="privacy-blur text-[10px] text-muted">Fee: {formatMoney(tx.transferFee)}</span>}
                       <div className="flex items-center gap-1">
-                        <button onClick={() => openEdit(tx)} className="p-1.5 text-faint hover:text-amber-400 rounded hover:bg-amber-500/10 transition"><Edit2 size={13}/></button>
-                        <button onClick={() => handleDelete(tx)} className="p-1.5 text-faint hover:text-rose-400 rounded hover:bg-rose-500/10 transition"><Trash2 size={13}/></button>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${tx.title}`}
+                          title="Edit transaction"
+                          onClick={() => openEdit(tx)}
+                          className="grid min-h-9 min-w-9 place-items-center text-faint hover:text-amber-400 rounded-lg hover:bg-amber-500/10 transition"
+                        >
+                          <Edit2 size={14} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${tx.title}`}
+                          title="Delete transaction"
+                          onClick={() => handleDelete(tx)}
+                          className="grid min-h-9 min-w-9 place-items-center text-faint hover:text-rose-400 rounded-lg hover:bg-rose-500/10 transition"
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -702,16 +718,30 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
               {form.type === 'transfer' && !showFee && <button type="button" onClick={() => setShowFee(true)} className="min-h-11 text-xs text-muted underline">Add transfer fee</button>}
               {form.type === 'transfer' && showFee && <>
                 <label className="block text-xs text-muted" htmlFor={`${formId}-fee`}>Transfer fee ({getCurrencySymbol()})
-                  <input id={`${formId}-fee`} type="number" inputMode="decimal" min="0" step="0.01" value={form.transferFee} onChange={e => setForm({ ...form, transferFee: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 text-xs text-primary" />
+                  <input id={`${formId}-fee`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={form.transferFee} onChange={e => setForm({ ...form, transferFee: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 text-xs text-primary placeholder:text-muted" />
                 </label>
-                {Number.isFinite(Number(form.amount)) && Number.isFinite(Number(form.transferFee)) && <p className="text-xs text-muted">Total from source: <span className="privacy-blur font-mono">{formatMoney((Math.round(Number(form.amount) * 100) + Math.round(Number(form.transferFee) * 100)) / 100)}</span></p>}
+                {Number.isFinite(Number(form.amount)) && Number.isFinite(Number(form.transferFee || 0)) && <p className="text-xs text-muted">Total from source: <span className="privacy-blur font-mono">{formatMoney((Math.round(Number(form.amount) * 100) + Math.round(Number(form.transferFee || 0) * 100)) / 100)}</span></p>}
                 {initialReceipt && <label className="block text-xs text-muted" htmlFor={`${formId}-receipt-date`}>Payment date<input id={`${formId}-receipt-date`} type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 text-xs text-primary" /></label>}
               </>}
-              {!isWalletTransfer && <><label className="flex items-center gap-2 text-xs text-primary">
-                <input type="checkbox" checked={form.updateWallets} onChange={event => setForm({ ...form, updateWallets: event.target.checked })} />
-                Update wallet balances
-              </label>
-              <p className="text-xs text-muted">Turn this off to record history without applying a wallet movement.</p></>}
+              {!isWalletTransfer && <>
+                <div>
+                  <label htmlFor={`${formId}-note`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Note (optional)</label>
+                  <input
+                    id={`${formId}-note`}
+                    type="text"
+                    maxLength={140}
+                    value={form.note}
+                    onChange={e => setForm({ ...form, note: e.target.value })}
+                    className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong placeholder:text-muted outline-none focus:border-emerald-500"
+                    placeholder="Optional details or reason..."
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-primary">
+                  <input type="checkbox" checked={form.updateWallets} onChange={event => setForm({ ...form, updateWallets: event.target.checked })} />
+                  Update wallet balances
+                </label>
+                <p className="text-xs text-muted">Turn this off to record history without applying a wallet movement.</p>
+              </>}
               <div className="flex gap-2 pt-3">
                 <button type="button" onClick={() => { setSaveError(''); if (isWalletTransfer) onClose(); else { setEditingId(null); setEditingTx(null); setView('list'); } }} className="flex-1 py-3 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold rounded-xl transition">Cancel</button>
                 <button type="submit" className={isWalletTransfer ? `${entryDialogStyles.primary} flex-1` : 'flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition shadow-lg shadow-emerald-900/20'}>{isWalletTransfer ? 'Transfer' : editingId ? 'Update' : 'Save'}</button>

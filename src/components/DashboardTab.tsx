@@ -9,6 +9,7 @@ import React, { useState, useRef, useMemo } from "react";
 import {
   History,
   ArrowDownLeft,
+  ArrowRightLeft,
   Calendar,
   Receipt,
   Copy,
@@ -862,20 +863,25 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               recentTransactions.slice(0, 5).map((tx: TransactionHistoryItem) => (
                 <div key={tx.id} className="flex flex-wrap items-center justify-between p-3.5 rounded-xl bg-surface border border-inverse/[0.04] group hover:border-subtle transition">
                   <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                    <div className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${tx.type === "inflow" ? "transaction-inflow-icon" : tx.type === "bill" ? "transaction-bill-icon" : "bg-fill border-strong text-muted"}`}>
-                      {tx.type === "inflow" ? <ArrowDownLeft size={14} /> : tx.type === "bill" ? <Calendar size={14} /> : <Receipt size={14} />}
+                    <div className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${tx.isTransfer ? "bg-fill border-strong text-primary" : tx.type === "inflow" ? "transaction-inflow-icon" : tx.type === "bill" ? "transaction-bill-icon" : "bg-fill border-strong text-muted"}`}>
+                      {tx.isTransfer ? <ArrowRightLeft size={13} aria-hidden="true" /> : tx.type === "inflow" ? <ArrowDownLeft size={14} aria-hidden="true" /> : tx.type === "bill" ? <Calendar size={14} aria-hidden="true" /> : <Receipt size={14} aria-hidden="true" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="privacy-blur text-[13px] font-semibold text-primary truncate">{tx.title}</div>
-                      <div className="flex items-center gap-1.5 text-[9px] text-faint mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[9px] text-faint mt-0.5">
                         <span className="bg-fill-strong/80 px-1.5 py-0.5 rounded text-secondary font-medium truncate max-w-[90px]">{tx.category || tx.type}</span>
+                        {tx.id.startsWith("mt_adj_") && (
+                          <span className="shrink-0 rounded border border-subtle bg-fill px-1.5 py-0.5 text-[9px] font-medium text-secondary">
+                            Adjustment
+                          </span>
+                        )}
                         <span className="privacy-blur uppercase text-blue-400/80 font-bold truncate max-w-[80px]">{globalData?.settings?.walletLabels?.[tx.wallet || ""] || tx.wallet}</span>
                       </div>
                     </div>
                   </div>
                   <div className="flex flex-col items-end shrink-0">
                     <span className={`privacy-blur text-[13px] font-bold font-mono ${tx.amount > 0 ? "text-positive" : "text-strong"}`}>
-                      {tx.amount > 0 ? "+" : ""}{formatMoney(Math.abs(tx.amount))}
+                      {tx.amount > 0 ? "+" : tx.amount < 0 ? "−" : ""}{formatMoney(Math.abs(tx.amount))}
                     </span>
                   </div>
                   <span className="basis-full text-[10px] text-faint mt-1 text-right">{formatHistoryDate(tx, formatDateTime)}</span>
