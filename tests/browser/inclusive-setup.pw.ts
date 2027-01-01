@@ -4,21 +4,17 @@ for (const theme of ['light', 'dark'] as const) {
   test(`freelance setup and the full feature guide work in ${theme} mode`, async ({ page, isolatedApp }, testInfo) => {
     const app = await isolatedApp();
     await expect(page.getByRole('heading', { name: /Welcome/ })).toBeFocused();
-    // A visual-only pre-setup theme fixture: saved appearance is selected below.
-    await page.evaluate(theme => { document.documentElement.classList.remove('dark', 'light'); document.documentElement.classList.add(theme); }, theme);
+    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath(`work-presets-${theme}.png`), fullPage: true });
     await page.getByRole('button', { name: /^Freelancer Client/ }).click();
     await page.getByRole('button', { name: 'Get Started' }).click();
+    await expect(page.getByRole('heading', { name: /Accounts & Wallets/ })).toBeFocused();
+    await page.getByRole('button', { name: 'Next: Income & Launch' }).click();
     await expect(page.getByRole('button', { name: /^Set up later/ })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: /^Irregular income/ }).click();
     await expect(page.getByRole('spinbutton', { name: 'Gross Salary' })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath(`irregular-income-${theme}.png`), fullPage: true });
-    await page.getByRole('button', { name: 'Next: Wallets' }).click();
-    await page.getByRole('button', { name: 'Next: Commitments' }).click();
-    await page.getByRole('button', { name: 'Next: Milestone Goal' }).click();
-    await page.getByRole('button', { name: 'Next: Appearance' }).click();
     await expect(page.getByText('No fixed pay', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
+    await page.screenshot({ path: testInfo.outputPath(`irregular-income-${theme}.png`), fullPage: true });
     await page.getByRole('button', { name: 'Finish Setup & Launch' }).click();
     const tour = page.getByRole('dialog', { name: 'App tour' });
     await expect(tour.getByRole('heading', { name: 'Your dashboard' })).toBeFocused();
