@@ -433,7 +433,7 @@ describe("DashboardTab", () => {
     }
   };
 
-  it("renders Previous Month Recap once above the carousel cards, opens a full recap modal on click, and stays dismissed after closing", () => {
+  it("shows Previous Month Recap banner once above the cards, reminds user it stays in Dashboard cards, and reopens full recap from Slide 3", () => {
     withMemoryStorage(() => {
       const data = structuredClone(INITIAL_UNIFIED_DATA);
       data.wallets = { main: 5000 };
@@ -453,57 +453,69 @@ describe("DashboardTab", () => {
         },
       };
       const onOpenLedger = vi.fn();
+      const onBudgetMessage = vi.fn();
       const { container } = render(
         <DashboardTab
           {...defaultProps}
           selectedMonth="September 2026"
           globalData={data}
           onOpenLedger={onOpenLedger}
+          onBudgetMessage={onBudgetMessage}
         />
       );
 
-      // Carousel keeps its 4 core slides cleanly
+      // Carousel keeps Recap as Slide 3 so user can revisit anytime
       const slides = Array.from(container.querySelectorAll(".snap-center > div"));
-      expect(slides).toHaveLength(4);
+      expect(slides).toHaveLength(5);
       expect(slides[0].textContent).toContain("Financial Overview");
       expect(slides[1].textContent).toContain("Safe to Spend");
-      expect(slides[2].textContent).toContain("Active Debt");
-      expect(slides[3].textContent).toContain("Yearly Overview");
+      expect(slides[2].textContent).toContain("August 2026 Recap");
+      expect(slides[3].textContent).toContain("Active Debt");
+      expect(slides[4].textContent).toContain("Yearly Overview");
 
-      // Dismissible recap banner sits above the cards
+      // Dismissible recap banner sits above the cards on first view
       const recapBanner = screen.getByRole("region", { name: "August 2026 Recap" });
       expect(within(recapBanner).getByText("+200% vs July")).toBeInTheDocument();
       expect(within(recapBanner).getByText("Food & Dining")).toBeInTheDocument();
 
-      // Clicking the recap banner opens the Full Recap modal
+      // Clicking the top banner opens Full Recap modal, shows Dashboard cards reminder, and hides the top banner
       fireEvent.click(screen.getByRole("button", { name: "Open August 2026 full recap" }));
+      expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
       const dialog = screen.getByRole("dialog", { name: "August 2026 Full Recap" });
       expect(within(dialog).getByText("Spending by Category")).toBeInTheDocument();
       expect(within(dialog).getByText("Top Expenses")).toBeInTheDocument();
       expect(within(within(dialog).getByRole("region", { name: "Top expenses" })).getByText("Dinner")).toBeInTheDocument();
       expect(within(dialog).getByText("Fiber Internet")).toBeInTheDocument();
+      expect(within(dialog).getByText(/Revisit anytime in your Dashboard cards/i)).toBeInTheDocument();
 
-      // Clicking Review History closes the modal, marks recap seen, and opens History
-      fireEvent.click(within(dialog).getByRole("button", { name: /Review History/i }));
+      // Closing modal triggers reminder toast
+      fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(onBudgetMessage).toHaveBeenCalledWith(expect.stringMatching(/Dashboard cards/i));
+
+      // User can still revisit the Full Recap anytime via Slide 3 card
+      fireEvent.click(screen.getByLabelText("Go to slide 3"));
+      fireEvent.click(screen.getByRole("button", { name: "August 2026 Recap, View Full Recap" }));
+      const reopened = screen.getByRole("dialog", { name: "August 2026 Full Recap" });
+      fireEvent.click(within(reopened).getByRole("button", { name: /Review History/i }));
       expect(onOpenLedger).toHaveBeenCalledTimes(1);
-      expect(screen.queryByRole("dialog", { name: "August 2026 Full Recap" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
     });
   });
 
-  it("allows closing the recap banner directly without opening the modal", () => {
+  it("allows closing the recap banner directly and reminds the user it stays in Dashboard cards", () => {
     withMemoryStorage(() => {
       const data = structuredClone(INITIAL_UNIFIED_DATA);
       data.wallets = { main: 5000 };
       data.library.expenses = [
         { id: "e-aug-1", merchant: "Coffee", amount: 250, category: "Food & Dining", wallet: "main", date: "2026-08-10" },
       ];
+      const onBudgetMessage = vi.fn();
 
       const view = render(
         <DashboardTab
           {...defaultProps}
           selectedMonth="September 2026"
           globalData={data}
+          onBudgetMessage={onBudgetMessage}
         />
       );
 
@@ -511,6 +523,7 @@ describe("DashboardTab", () => {
       fireEvent.click(screen.getByRole("button", { name: "Dismiss August 2026 recap" }));
       expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "August 2026 Full Recap" })).not.toBeInTheDocument();
+      expect(onBudgetMessage).toHaveBeenCalledWith(expect.stringMatching(/Dashboard cards/i));
 
       // Re-mounting stays dismissed for that month
       view.unmount();

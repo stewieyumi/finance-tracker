@@ -24,6 +24,7 @@ interface MonthlyRecapModalProps {
   recap: MonthlyRecap | null;
   onClose: () => void;
   onReviewHistory?: () => void;
+  showCardsReminder?: boolean;
 }
 
 function formatShortDate(dateStr: string): string {
@@ -38,6 +39,7 @@ export const MonthlyRecapModal: React.FC<MonthlyRecapModalProps> = ({
   recap,
   onClose,
   onReviewHistory,
+  showCardsReminder = false,
 }) => {
   if (!isOpen || !recap) return null;
 
@@ -385,27 +387,34 @@ export const MonthlyRecapModal: React.FC<MonthlyRecapModalProps> = ({
         </div>
 
         {/* Footer */}
-        <footer className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-subtle px-5 py-3.5 bg-surface-elevated">
-          {onReviewHistory ? (
+        <footer className="shrink-0 border-t border-subtle px-5 py-3.5 bg-surface-elevated space-y-2.5">
+          {showCardsReminder && (
+            <p className="text-[11px] text-muted text-center sm:text-left">
+              Revisit anytime in your Dashboard cards.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {onReviewHistory ? (
+              <button
+                type="button"
+                onClick={onReviewHistory}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3.5 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+              >
+                <History size={14} className="text-purple-400" aria-hidden="true" />
+                <span>Review History</span>
+                <ArrowRight size={12} aria-hidden="true" />
+              </button>
+            ) : (
+              <span />
+            )}
             <button
               type="button"
-              onClick={onReviewHistory}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3.5 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+              onClick={onClose}
+              className="min-h-11 rounded-xl bg-blue-600 px-6 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-500"
             >
-              <History size={14} className="text-purple-400" aria-hidden="true" />
-              <span>Review History</span>
-              <ArrowRight size={12} aria-hidden="true" />
+              Done
             </button>
-          ) : (
-            <span />
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-11 rounded-xl bg-blue-600 px-6 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-500"
-          >
-            Done
-          </button>
+          </div>
         </footer>
       </div>
     </Modal>

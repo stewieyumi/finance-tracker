@@ -154,6 +154,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
   const [showRecapModal, setShowRecapModal] = useState(false);
+  const [recapOpenedFromBanner, setRecapOpenedFromBanner] = useState(false);
   const [dismissedRecapMonths, setDismissedRecapMonths] = useState<string[]>([]);
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -170,25 +171,41 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     () => buildMonthlyRecap(globalData, selectedMonth),
     [globalData, selectedMonth]
   );
+  const showMonthlyRecapSlide = Boolean(monthlyRecap);
   const showMonthlyRecapBanner = Boolean(
     monthlyRecap &&
     !dismissedRecapMonths.includes(monthlyRecap.month) &&
     !isRecapMonthDismissed(monthlyRecap.month)
   );
-  const handleDismissRecap = (month: string) => {
+  const handleDismissRecap = (month: string, notifyReminder = false) => {
     dismissRecapMonth(month);
     setDismissedRecapMonths(prev => (prev.includes(month) ? prev : [...prev, month]));
+    if (notifyReminder) {
+      onBudgetMessage?.("Recap can still be viewed anytime in your Dashboard cards.");
+    }
+  };
+  const handleOpenRecapFromBanner = () => {
+    if (!monthlyRecap) return;
+    handleDismissRecap(monthlyRecap.month);
+    setRecapOpenedFromBanner(true);
+    setShowRecapModal(true);
+  };
+  const handleOpenRecapFromCard = () => {
+    setRecapOpenedFromBanner(false);
+    setShowRecapModal(true);
   };
   const handleCloseRecapModal = () => {
     setShowRecapModal(false);
-    if (monthlyRecap) {
-      handleDismissRecap(monthlyRecap.month);
+    if (recapOpenedFromBanner) {
+      setRecapOpenedFromBanner(false);
+      onBudgetMessage?.("Recap can still be viewed anytime in your Dashboard cards.");
     }
   };
-  const slideCount = 4;
+  const slideCount = showMonthlyRecapSlide ? 5 : 4;
   const safeActiveSlide = Math.min(activeSlide, slideCount - 1);
-  const debtSlideIndex = 2;
-  const yearlySlideIndex = 3;
+  const recapSlideIndex = showMonthlyRecapSlide ? 2 : -1;
+  const debtSlideIndex = showMonthlyRecapSlide ? 3 : 2;
+  const yearlySlideIndex = showMonthlyRecapSlide ? 4 : 3;
   const goal = featuredGoal.progress;
   const milestoneBalance = goal.amount;
 
@@ -329,7 +346,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <button
             type="button"
             aria-label={`Open ${monthlyRecap.month} full recap`}
-            onClick={() => setShowRecapModal(true)}
+            onClick={handleOpenRecapFromBanner}
             className="w-full text-left p-4 pr-12 sm:p-5 sm:pr-14 group cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500"
           >
             <div className="flex flex-wrap items-center gap-2">
@@ -380,7 +397,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             aria-label={`Dismiss ${monthlyRecap.month} recap`}
             onClick={(e) => {
               e.stopPropagation();
-              handleDismissRecap(monthlyRecap.month);
+              handleDismissRecap(monthlyRecap.month, true);
             }}
             className="absolute right-2.5 top-2.5 grid min-h-9 min-w-9 place-items-center rounded-full text-faint hover:bg-fill hover:text-strong transition"
           >
@@ -527,6 +544,103 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* SLIDE 3 (when prior-month activity exists): PREVIOUS MONTH RECAP */}
+              {showMonthlyRecapSlide && monthlyRecap && (
+                <div
+                  ref={(el) => {
+                    slideRefs.current[recapSlideIndex] = el;
+                  }}
+                  className={carouselSlideClass}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${monthlyRecap.month} Recap, View Full Recap`}
+                    onClick={() => {
+                      if (safeActiveSlide !== recapSlideIndex) {
+                        scrollToSlide(recapSlideIndex);
+                      } else {
+                        handleOpenRecapFromCard();
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (safeActiveSlide !== recapSlideIndex) {
+                          scrollToSlide(recapSlideIndex);
+                        } else {
+                          handleOpenRecapFromCard();
+                        }
+                      }
+                    }}
+                    className={getCarouselCardClass(
+                      safeActiveSlide === recapSlideIndex,
+                      "cursor-pointer hover:border-blue-500/30 group"
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Sparkles size={14} className="text-blue-400 shrink-0" aria-hidden="true" />
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-primary truncate">
+                          {monthlyRecap.month} Recap
+                        </h2>
+                      </div>
+                      {monthlyRecap.spendingDeltaPercent !== null ? (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                            monthlyRecap.spendingDeltaPercent <= 0 ? "chip-emerald" : "chip-amber"
+                          }`}
+                        >
+                          {monthlyRecap.spendingDeltaPercent > 0 ? "+" : ""}
+                          {monthlyRecap.spendingDeltaPercent}% vs {monthlyRecap.priorMonth.split(" ")[0]}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-faint font-mono shrink-0">Previous Month</span>
+                      )}
+                    </div>
+
+                    <div className="grid divide-y divide-subtle sm:my-auto sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:text-center">
+                      <div className="flex min-w-0 items-center justify-between gap-3 py-2 sm:block sm:px-3">
+                        <div className="text-xs font-medium text-muted">Total Spent</div>
+                        <div className="privacy-blur text-sm sm:text-base font-semibold font-mono tracking-tight text-right sm:mt-1 sm:text-center text-strong">
+                          {formatMoney(monthlyRecap.totalSpent)}
+                        </div>
+                      </div>
+
+                      <div className="flex min-w-0 items-center justify-between gap-3 py-2 sm:block sm:px-3">
+                        <div className="text-xs font-medium text-muted">Income Received</div>
+                        <div className="privacy-blur text-sm sm:text-base font-semibold font-mono tracking-tight text-right sm:mt-1 sm:text-center text-positive">
+                          {formatMoney(monthlyRecap.incomeReceived)}
+                        </div>
+                      </div>
+
+                      <div className="flex min-w-0 items-center justify-between gap-3 py-2 sm:block sm:px-3">
+                        <div className="text-xs font-medium text-muted shrink-0">Top Category</div>
+                        <div className="min-w-0 text-right sm:mt-1 sm:text-center">
+                          <div className="text-sm sm:text-base font-semibold tracking-tight text-primary truncate">
+                            {monthlyRecap.topCategory ? monthlyRecap.topCategory.name : "None"}
+                          </div>
+                          {monthlyRecap.topCategory && (
+                            <div className="privacy-blur text-[10px] font-mono text-muted">
+                              {formatMoney(monthlyRecap.topCategory.amount)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2 border-t border-inverse/[0.04] text-[11px]">
+                      <span className="text-faint font-mono">
+                        {monthlyRecap.billsSettled} {monthlyRecap.billsSettled === 1 ? "bill" : "bills"} settled
+                      </span>
+                      <span className="font-medium text-blue-400 flex items-center gap-1">
+                        Full recap <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* ACTIVE DEBT */}
               <div
@@ -890,10 +1004,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         isOpen={showRecapModal}
         recap={monthlyRecap}
         onClose={handleCloseRecapModal}
+        showCardsReminder={recapOpenedFromBanner}
         onReviewHistory={
           onOpenLedger
             ? () => {
-                handleCloseRecapModal();
+                setShowRecapModal(false);
+                setRecapOpenedFromBanner(false);
                 onOpenLedger();
               }
             : undefined
