@@ -56,7 +56,7 @@ export const GoalsHubModal: React.FC<GoalsHubModalProps> = ({
                 Your Goals ({allGoals.length})
               </h2>
               <p className="text-xs text-muted">
-                Pin a goal to Dashboard, or let it highlight the one closest to complete.
+                Pin a goal to show it on Dashboard.
               </p>
             </div>
           </div>

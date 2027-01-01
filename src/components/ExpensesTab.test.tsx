@@ -539,21 +539,24 @@ it("includes Manage Ledger and wallet balance adjustment expenses in month and a
     },
   ];
 
+  const onOpenTransactionHistory = vi.fn();
   render(
     <ExpensesTab
       selectedMonth="December 2026"
       globalData={data}
       setGlobalData={vi.fn()}
       showToast={vi.fn()}
+      onOpenTransactionHistory={onOpenTransactionHistory}
     />,
   );
 
   // 150 (expense) + 350 (wallet adjustment expense) + 15 (transfer fee) = 515.00
   // Income (1000) and transfer principal (500) stay excluded.
   expect(screen.getByText("₱515.00")).toBeInTheDocument();
-  expect(screen.getByText(/1 expense · 1 ledger\/adjustment entry · 1 transfer fee/)).toBeInTheDocument();
-  expect(screen.getByText(/from Manage Ledger & wallet adjustments\./)).toBeInTheDocument();
+  expect(screen.getByText(/1 expense · 1 adjustment · 1 transfer fee/)).toBeInTheDocument();
   expect(screen.getByText("All time: ₱515.00")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
+  expect(onOpenTransactionHistory).toHaveBeenCalledTimes(1);
 });
 
 it("allows logging an expense marked Already reflected in my balance without deducting from the wallet", () => {

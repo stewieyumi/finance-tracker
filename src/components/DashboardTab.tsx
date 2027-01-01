@@ -836,7 +836,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
       <button type="button" aria-haspopup="dialog" data-guide-target="planning" onClick={() => setShowPaydayModal(true)}
         className="dashboard-material flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-left transition hover:border-emerald-500/30 sm:p-5">
-        <span className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fill text-positive"><Banknote size={18} /></span><span><span className="block text-xs font-bold uppercase tracking-wider text-positive">Budget Plan</span><span className="mt-1 block text-xs text-muted">Wallet cash · daily spending · savings · allocations</span></span></span>
+        <span className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fill text-positive"><Banknote size={18} /></span><span><span className="block text-xs font-bold uppercase tracking-wider text-positive">Budget Plan</span><span className="mt-1 block text-xs text-muted">Daily guide, savings &amp; splits</span></span></span>
         <span className="privacy-blur font-mono text-sm font-bold text-primary">{formatMoney(budgetCash(globalData).available)}</span>
       </button>
 
@@ -933,7 +933,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       >
         <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-subtle bg-surface-modal p-5 shadow-xl sm:max-h-[calc(100dvh-3rem)] sm:p-6">
           <h2 id="getting-started-title" className="text-lg font-semibold text-strong">Getting Started</h2>
-          <p className="mt-1 text-sm text-muted">Start with one wallet and one expense. Checkmarks reflect your current balances and saved records. Try the other tools when you need them.</p>
+          <p className="mt-1 text-sm text-muted">Start with a wallet and your first expense.</p>
           {onStartTour && <button type="button" onClick={() => { setShowGettingStarted(false); onStartTour(); }}
             className="mt-4 min-h-11 w-full rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500">
             Take a quick tour
