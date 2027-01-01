@@ -6,11 +6,31 @@ import {
   Receivable,
   UnifiedFinanceData
 } from "../types/finance";
-import { calculateNetSalary } from "../utils/financeHelpers";
+import { formatMoney } from "../utils/currency";
+import {
+  calculateNetSalary,
+  hasSufficientWalletBalance,
+  parseWalletBalance,
+  validateActiveWalletAssignment
+} from "../utils/financeHelpers";
 
 export type ReceivableTransitionResult =
-  | { ok: true; data: UnifiedFinanceData }
+  | {
+      ok: true;
+      data: UnifiedFinanceData;
+      movedWalletAmount?: number;
+      movedToWalletLabel?: string;
+    }
   | { ok: false; error: string; data: UnifiedFinanceData };
+
+function walletLabelFor(data: UnifiedFinanceData, walletId: string): string {
+  return (
+    data.settings?.customWallets?.find(w => w.id === walletId)?.label ||
+    data.settings?.archivedWallets?.find(w => w.id === walletId)?.label ||
+    data.settings?.walletLabels?.[walletId] ||
+    walletId
+  );
+}
 
 export type ReceivableTransitionCommitter = (
   transition: (prev: UnifiedFinanceData) => ReceivableTransitionResult
@@ -120,6 +140,104 @@ export function applyReceivableEdit(
     }
   }
 
+  const nextWallet = editForm.wallet !== undefined ? editForm.wallet : existingItem.wallet;
+  if (nextWallet && nextWallet !== existingItem.wallet && prev.settings?.archivedWallets?.some(w => w.id === nextWallet)) {
+    return {
+      ok: false,
+      error: `Selected account "${walletLabelFor(prev, nextWallet)}" is archived. Please select an active account.`,
+      data: prev,
+    };
+  }
+
+  const nextWallets = { ...prev.wallets };
+  const nextLogs = { ...prev.logs };
+  let movedWalletAmount: number | undefined;
+  let movedToWalletLabel: string | undefined;
+
+  // Optionally move active collected receipts in the current month to the new Destination Wallet.
+  const targetMonth = editForm.targetMonthForDue || selectedMonth;
+  if (nextWallet && editForm.moveSettledWallet) {
+    const targetLog = nextLogs[targetMonth];
+    const settlements = targetLog?.receivableSettlements?.[editingId] ?? [];
+    const movableIndices: number[] = [];
+    const outgoingByWallet = new Map<string, number>();
+
+    settlements.forEach((row, idx) => {
+      if (
+        row &&
+        !row.reversedAt &&
+        row.wallet &&
+        row.wallet !== nextWallet &&
+        Number.isFinite(row.walletCredit) &&
+        row.walletCredit > 0
+      ) {
+        movableIndices.push(idx);
+        const cents = Math.round(row.walletCredit * 100);
+        outgoingByWallet.set(row.wallet, (outgoingByWallet.get(row.wallet) ?? 0) + cents);
+      }
+    });
+
+    if (movableIndices.length > 0) {
+      const routing = validateActiveWalletAssignment(nextWallet, prev.settings, prev.wallets);
+      if (!routing.ok) {
+        return { ok: false, error: routing.message, data: prev };
+      }
+      const newParsed = parseWalletBalance(nextWallets[nextWallet]);
+      if (!newParsed.isValid) {
+        return {
+          ok: false,
+          error: `Selected wallet (${walletLabelFor(prev, nextWallet)}) has an invalid balance.`,
+          data: prev,
+        };
+      }
+
+      let totalMovedCents = 0;
+      for (const [oldWallet, outCents] of outgoingByWallet.entries()) {
+        const oldParsed = parseWalletBalance(nextWallets[oldWallet]);
+        if (!oldParsed.isValid) {
+          return {
+            ok: false,
+            error: `Original wallet (${walletLabelFor(prev, oldWallet)}) has an invalid balance.`,
+            data: prev,
+          };
+        }
+        const outAmount = outCents / 100;
+        if (!hasSufficientWalletBalance(oldParsed.balance, outAmount)) {
+          return {
+            ok: false,
+            error: `${walletLabelFor(prev, oldWallet)} doesn’t have enough balance left to move ${formatMoney(outAmount)} to ${walletLabelFor(prev, nextWallet)}. Uncheck “Move collected amount” to update only future receipts.`,
+            data: prev,
+          };
+        }
+        const oldNextCents = Math.round(oldParsed.balance * 100) - outCents;
+        if (!Number.isSafeInteger(oldNextCents)) {
+          return { ok: false, error: "Adjusted wallet balance would be out of range.", data: prev };
+        }
+        nextWallets[oldWallet] = oldNextCents / 100;
+        totalMovedCents += outCents;
+      }
+
+      const newNextCents = Math.round(newParsed.balance * 100) + totalMovedCents;
+      if (!Number.isSafeInteger(newNextCents)) {
+        return { ok: false, error: "Adjusted wallet balance would be out of range.", data: prev };
+      }
+      nextWallets[nextWallet] = newNextCents / 100;
+
+      const movedSet = new Set(movableIndices);
+      nextLogs[targetMonth] = {
+        ...targetLog,
+        receivableSettlements: {
+          ...targetLog.receivableSettlements,
+          [editingId]: settlements.map((row, idx) =>
+            movedSet.has(idx) ? { ...row, wallet: nextWallet } : row
+          ),
+        },
+      };
+      movedWalletAmount = totalMovedCents / 100;
+      movedToWalletLabel = walletLabelFor(prev, nextWallet);
+    }
+  }
+
   const updatedReceivables = prev.library.receivables.map(item => {
     if (item.id !== editingId) return item;
 
@@ -174,12 +292,16 @@ export function applyReceivableEdit(
     ok: true,
     data: {
       ...prev,
+      wallets: nextWallets,
+      logs: nextLogs,
       library: {
         ...prev.library,
         receivables: updatedReceivables
       },
-      updatedAt: Date.now()
-    }
+      updatedAt: Math.max(Date.now(), (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1)
+    },
+    movedWalletAmount,
+    movedToWalletLabel,
   };
 }
 
@@ -230,7 +352,13 @@ export function useReceivableSaveActions({
     }
 
     setEditingId(null);
-    showToast("Default saved in Library");
+    if (outcome.movedWalletAmount && outcome.movedToWalletLabel) {
+      showToast(
+        `Saved & moved ${formatMoney(outcome.movedWalletAmount)} receipt to ${outcome.movedToWalletLabel}`
+      );
+    } else {
+      showToast("Default saved in Library");
+    }
     return true;
   };
 

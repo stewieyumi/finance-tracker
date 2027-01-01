@@ -257,6 +257,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               setEditingId={setEditingId}
               editForm={editForm}
               setEditForm={setEditForm}
+              logs={logs}
               onImportNotes={onImportNotes ? () => onImportNotes("inflows") : undefined}
               onExportNotes={onExportNotes ? () => onExportNotes("inflows") : undefined}
             />

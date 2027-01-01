@@ -117,13 +117,30 @@ describe('expense correction and replay money flow', () => {
     expect(applyExpenseReplay(edited.data, edited.change!, 'Undo').ok).toBe(true);
     assertNoWrite(applyExpenseEdit(original, record, form(record, { amount: '120' })), original);
   });
-  it.each([0, 60])('allows only detail edits when the recorded debit differs (%s)', deductedAmount => {
-    const record = expense({ deductedAmount }), original = fixture(record);
-    const result = applyExpenseEdit(original, record, form(record, { merchant: 'Corrected name', category: 'Other', date: '2026-11-02' }));
+  it('allows amount and wallet edits on history-only expenses (deductedAmount 0) without mutating wallets', () => {
+    const record = expense({ deductedAmount: 0 }), original = fixture(record);
+    const result = applyExpenseEdit(original, record, form(record, { merchant: 'Corrected name', amount: '125', wallet: 'b', category: 'Other', date: '2026-11-02' }));
     expect(result.ok).toBe(true); if (!result.ok) return;
-    expect(result.data.wallets).toEqual(original.wallets); expect(result.expense!.deductedAmount).toBe(deductedAmount);
+    expect(result.data.wallets).toEqual(original.wallets);
+    expect(result.expense).toMatchObject({ amount: 125, wallet: 'b', deductedAmount: 0 });
+    const undone = applyExpenseReplay(result.data, result.change!, 'Undo');
+    expect(undone.ok).toBe(true); if (!undone.ok) return;
+    expect(undone.data.wallets).toEqual(original.wallets);
+    expect(undone.expense).toMatchObject({ amount: 100, wallet: 'a', deductedAmount: 0 });
+  });
+  it('locks amount edits on partial deductions (60) while safely moving the recorded debit on wallet switches', () => {
+    const record = expense({ deductedAmount: 60 }), original = fixture(record);
+    const detailOnly = applyExpenseEdit(original, record, form(record, { merchant: 'Corrected name', category: 'Other', date: '2026-11-02' }));
+    expect(detailOnly.ok).toBe(true); if (!detailOnly.ok) return;
+    expect(detailOnly.data.wallets).toEqual(original.wallets); expect(detailOnly.expense!.deductedAmount).toBe(60);
     assertNoWrite(applyExpenseEdit(original, record, form(record, { amount: '101' })), original);
-    assertNoWrite(applyExpenseEdit(original, record, form(record, { wallet: 'b' })), original);
+    const movedWallet = applyExpenseEdit(original, record, form(record, { wallet: 'b' }));
+    expect(movedWallet.ok).toBe(true); if (!movedWallet.ok) return;
+    expect(movedWallet.data.wallets).toEqual({ a: 960, b: 440 });
+    expect(movedWallet.expense).toMatchObject({ amount: 100, deductedAmount: 60, wallet: 'b' });
+    const undone = applyExpenseReplay(movedWallet.data, movedWallet.change!, 'Undo');
+    expect(undone.ok).toBe(true); if (!undone.ok) return;
+    expect(undone.data.wallets).toEqual(original.wallets);
   });
   it.each(['101x', '', '0', '-1', '1.005', 'Infinity', '1e308'])('rejects invalid edited money %s', amount => {
     const original = fixture(), record = original.library.expenses![0];

@@ -593,6 +593,7 @@ const { resetMonthOverride } = useBillEditActions({
 
 const { saveBillEdit } = useBillSaveActions({
   setGlobalData: syncedSetGlobalData,
+  commitBillTransition: syncedCommitTransition,
   selectedMonth,
   editingId,
   editForm,

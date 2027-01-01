@@ -1037,4 +1037,165 @@ describe("useReceivableSaveActions - persistence and financial safety", () => {
       "Authoritative sync transition committer is not ready."
     );
   });
+
+  it("atomically moves an already-collected inflow receipt to the new wallet when moveSettledWallet is true", () => {
+    const initialData: UnifiedFinanceData = {
+      ...createTestData(),
+      wallets: { bpi: 20000, gcash: 1500 },
+      settings: {
+        ...createTestData().settings,
+        customWallets: [
+          { id: "bpi", label: "BPI" },
+          { id: "gcash", label: "GCash" },
+        ],
+      },
+      library: {
+        ...createTestData().library,
+        receivables: [
+          {
+            id: "rec-move-1",
+            name: "Client Retainer",
+            amount: 15000,
+            category: "Payment",
+            wallet: "bpi",
+            frequency: "By Date",
+            date: "2027-01-05",
+          },
+        ],
+      },
+      logs: {
+        "January 2027": {
+          billsPaid: [],
+          recsCollected: {
+            "rec-move-1": { amountReceived: 15000, collected: true },
+          },
+          receivableSettlements: {
+            "rec-move-1": [
+              {
+                id: "rcpt-move-1",
+                amount: 15000,
+                wallet: "bpi",
+                walletCredit: 15000,
+                receivedAt: "2027-01-05T10:00:00.000Z",
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const harness = createStateHarness(initialData);
+    const setEditingId = vi.fn();
+    const showToast = vi.fn();
+
+    const { result } = renderHook(() =>
+      useReceivableSaveActions({
+        commitReceivableTransition: harness.commitReceivableTransition,
+        editingId: "rec-move-1",
+        editForm: createEditForm({
+          name: "Client Retainer",
+          amount: 15000,
+          category: "Payment",
+          wallet: "gcash",
+          frequency: "By Date",
+          date: "2027-01-05",
+          targetMonthForDue: "January 2027",
+          moveSettledWallet: true,
+        }),
+        setEditingId,
+        showToast,
+        selectedMonth: "January 2027",
+      })
+    );
+
+    act(() => {
+      expect(result.current.saveReceivableEdit()).toBe(true);
+    });
+
+    expect(harness.state.wallets).toEqual({ bpi: 5000, gcash: 16500 });
+    expect(harness.state.library.receivables[0].wallet).toBe("gcash");
+    expect(
+      harness.state.logs["January 2027"].receivableSettlements?.["rec-move-1"]?.[0].wallet
+    ).toBe("gcash");
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/moved .* to GCash/i));
+  });
+
+  it("rejects moving a collected receipt when the original wallet lacks sufficient balance", () => {
+    const initialData: UnifiedFinanceData = {
+      ...createTestData(),
+      wallets: { bpi: 2000, gcash: 1500 },
+      settings: {
+        ...createTestData().settings,
+        customWallets: [
+          { id: "bpi", label: "BPI" },
+          { id: "gcash", label: "GCash" },
+        ],
+      },
+      library: {
+        ...createTestData().library,
+        receivables: [
+          {
+            id: "rec-move-2",
+            name: "Client Retainer",
+            amount: 15000,
+            category: "Payment",
+            wallet: "bpi",
+            frequency: "By Date",
+            date: "2027-01-05",
+          },
+        ],
+      },
+      logs: {
+        "January 2027": {
+          billsPaid: [],
+          recsCollected: {
+            "rec-move-2": { amountReceived: 15000, collected: true },
+          },
+          receivableSettlements: {
+            "rec-move-2": [
+              {
+                id: "rcpt-move-2",
+                amount: 15000,
+                wallet: "bpi",
+                walletCredit: 15000,
+                receivedAt: "2027-01-05T10:00:00.000Z",
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const harness = createStateHarness(initialData);
+    const setEditingId = vi.fn();
+    const showToast = vi.fn();
+
+    const { result } = renderHook(() =>
+      useReceivableSaveActions({
+        commitReceivableTransition: harness.commitReceivableTransition,
+        editingId: "rec-move-2",
+        editForm: createEditForm({
+          name: "Client Retainer",
+          amount: 15000,
+          category: "Payment",
+          wallet: "gcash",
+          frequency: "By Date",
+          date: "2027-01-05",
+          targetMonthForDue: "January 2027",
+          moveSettledWallet: true,
+        }),
+        setEditingId,
+        showToast,
+        selectedMonth: "January 2027",
+      })
+    );
+
+    act(() => {
+      expect(result.current.saveReceivableEdit()).toBe(false);
+    });
+
+    expect(setEditingId).not.toHaveBeenCalled();
+    expect(harness.state.wallets).toEqual({ bpi: 2000, gcash: 1500 });
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/BPI doesn’t have enough balance/i));
+  });
 });

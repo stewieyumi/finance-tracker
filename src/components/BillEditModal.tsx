@@ -5,7 +5,7 @@ import { BillType, BillViewModel, CustomWallet, EditFormData, MonthLog } from ".
 import { getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
-import { getCurrencySymbol } from "../utils/currency";
+import { formatMoney, getCurrencySymbol } from "../utils/currency";
 import { LoanScheduleModal } from "./LoanScheduleModal";
 
 interface BillEditModalProps {
@@ -50,6 +50,26 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
   const [showSchedule, setShowSchedule] = useState(false);
 
   const liveBill = activeBills.find(b => b.id === editingId);
+  const settlementMonth = editForm.targetMonthForDue || liveBill?.targetMonthForDue || selectedMonth;
+  const activePaidSettlement = useMemo(() => {
+    const rows = logs?.[settlementMonth]?.billSettlements?.[editingId];
+    if (!Array.isArray(rows)) return undefined;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i] && !rows[i].reversedAt && rows[i].wallet && rows[i].walletDebit > 0) {
+        return rows[i];
+      }
+    }
+    return undefined;
+  }, [logs, settlementMonth, editingId]);
+  const selectedWalletId = editForm.wallet || defaultWallet;
+  const canMovePaidWallet = Boolean(
+    activePaidSettlement &&
+    activePaidSettlement.wallet &&
+    selectedWalletId &&
+    activePaidSettlement.wallet !== selectedWalletId
+  );
+  const labelForWallet = (id?: string | null) =>
+    customWallets?.find(w => w.id === id)?.label || id || "previous wallet";
   const loanStart = String(editForm.startMonth || liveBill?.startMonth || "");
   const loanEnd = String(editForm.endMonth || liveBill?.endMonth || "");
   const validLoanRange =
@@ -156,8 +176,28 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Wallet Route</label>
-                  <select value={editForm.wallet || defaultWallet} onChange={(e) => setEditForm({ ...editForm, wallet: e.target.value })} disabled={editScope === "monthOnly"} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-primary uppercase font-semibold outline-none focus:border-blue-500 disabled:opacity-50">
+                  <select
+                    aria-label="Wallet Route"
+                    value={selectedWalletId}
+                    onChange={(e) => {
+                      const nextWallet = e.target.value;
+                      const willDifferFromPaid = Boolean(
+                        activePaidSettlement?.wallet && activePaidSettlement.wallet !== nextWallet
+                      );
+                      setEditForm(prev => ({
+                        ...prev,
+                        wallet: nextWallet,
+                        moveSettledWallet: willDifferFromPaid ? (prev.moveSettledWallet ?? true) : false,
+                      }));
+                    }}
+                    className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-primary uppercase font-semibold outline-none focus:border-blue-500"
+                  >
                     {customWallets?.map(cw => <option key={cw.id} value={cw.id}>{cw.label}</option>)}
+                    {selectedWalletId && !customWallets?.some(cw => cw.id === selectedWalletId) && (
+                      <option key={selectedWalletId} value={selectedWalletId} disabled>
+                        {selectedWalletId} (Archived / Inactive)
+                      </option>
+                    )}
                   </select>
                 </div>
                 <div>
@@ -173,6 +213,26 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
                   </select>
                 </div>
               </div>
+              {canMovePaidWallet && activePaidSettlement && (
+                <label className="flex items-start gap-2.5 rounded-xl border border-subtle bg-surface-low p-3 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editForm.moveSettledWallet ?? true}
+                    onChange={(e) =>
+                      setEditForm(prev => ({ ...prev, moveSettledWallet: e.target.checked }))
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-primary">
+                      Move {settlementMonth.split(" ")[0]}’s paid deduction ({formatMoney(activePaidSettlement.walletDebit)}) to {labelForWallet(selectedWalletId)}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                      Refunds {labelForWallet(activePaidSettlement.wallet)} and deducts {labelForWallet(selectedWalletId)} so History and balances stay accurate.
+                    </span>
+                  </span>
+                </label>
+              )}
               {editForm.type === "Loan / Installment" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
