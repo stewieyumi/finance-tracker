@@ -411,46 +411,131 @@ describe("DashboardTab", () => {
     expect(within(goalsSection).getByText("42.5%")).toBeInTheDocument();
   });
 
-  it("renders Previous Month Recap as Slide 3 in the carousel when prior-month activity exists", () => {
-    const data = structuredClone(INITIAL_UNIFIED_DATA);
-    data.wallets = { main: 5000 };
-    data.library.expenses = [
-      { id: "e-jul", merchant: "Groceries", amount: 1000, category: "Food & Dining", wallet: "main", date: "2026-07-12" },
-      { id: "e-aug", merchant: "Dinner", amount: 1500, category: "Food & Dining", wallet: "main", date: "2026-08-10" },
-    ];
-    data.logs = {
-      "August 2026": {
-        billsPaid: ["b1"],
+  const withMemoryStorage = (run: () => void) => {
+    const store = new Map<string, string>();
+    const originalStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, v); },
+        removeItem: (k: string) => { store.delete(k); },
+        clear: () => { store.clear(); },
       },
-    };
-    const onOpenLedger = vi.fn();
-    const { container } = render(
-      <DashboardTab
-        {...defaultProps}
-        selectedMonth="September 2026"
-        globalData={data}
-        onOpenLedger={onOpenLedger}
-      />
-    );
+    });
+    try {
+      run();
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+  };
 
-    const slides = Array.from(container.querySelectorAll(".snap-center > div"));
-    expect(slides).toHaveLength(5);
-    expect(slides[0].textContent).toContain("Financial Overview");
-    expect(slides[1].textContent).toContain("Safe to Spend");
-    expect(slides[2].textContent).toContain("August 2026 Recap");
-    expect(slides[3].textContent).toContain("Active Debt");
-    expect(slides[4].textContent).toContain("Yearly Overview");
+  it("shows Previous Month Recap banner once above the cards, reminds user it stays in Dashboard cards, and reopens full recap from Slide 3", () => {
+    withMemoryStorage(() => {
+      const data = structuredClone(INITIAL_UNIFIED_DATA);
+      data.wallets = { main: 5000 };
+      data.library.bills = [
+        { id: "b1", name: "Fiber Internet", amount: 1500, dueDay: "10", type: "Bill", wallet: "main" },
+      ];
+      data.library.expenses = [
+        { id: "e-jul", merchant: "Groceries", amount: 1000, category: "Food & Dining", wallet: "main", date: "2026-07-12" },
+        { id: "e-aug-1", merchant: "Dinner", amount: 1500, category: "Food & Dining", wallet: "main", date: "2026-08-10" },
+      ];
+      data.logs = {
+        "August 2026": {
+          billsPaid: ["b1"],
+          billSettlements: {
+            b1: [{ id: "bs1", paidAt: "2026-08-10", amount: 1500, wallet: "main", walletDebit: 1500 }],
+          },
+        },
+      };
+      const onOpenLedger = vi.fn();
+      const onBudgetMessage = vi.fn();
+      const { container } = render(
+        <DashboardTab
+          {...defaultProps}
+          selectedMonth="September 2026"
+          globalData={data}
+          onOpenLedger={onOpenLedger}
+          onBudgetMessage={onBudgetMessage}
+        />
+      );
 
-    const slide3Dot = screen.getByLabelText("Go to slide 3");
-    expect(screen.getByLabelText("Go to slide 5")).toBeInTheDocument();
-    expect(screen.getByText("+50% vs July")).toBeInTheDocument();
-    expect(screen.getByText("Food & Dining")).toBeInTheDocument();
-    expect(screen.getByText("1 bill settled")).toBeInTheDocument();
+      // Carousel keeps Recap as Slide 3 so user can revisit anytime
+      const slides = Array.from(container.querySelectorAll(".snap-center > div"));
+      expect(slides).toHaveLength(5);
+      expect(slides[0].textContent).toContain("Financial Overview");
+      expect(slides[1].textContent).toContain("Safe to Spend");
+      expect(slides[2].textContent).toContain("August 2026 Recap");
+      expect(slides[3].textContent).toContain("Active Debt");
+      expect(slides[4].textContent).toContain("Yearly Overview");
 
-    fireEvent.click(slide3Dot);
-    expect(slide3Dot).toHaveAttribute("aria-current", "true");
-    fireEvent.click(screen.getByRole("button", { name: "August 2026 Recap, Review History" }));
-    expect(onOpenLedger).toHaveBeenCalledTimes(1);
+      // Dismissible recap banner sits above the cards on first view
+      const recapBanner = screen.getByRole("region", { name: "August 2026 Recap" });
+      expect(within(recapBanner).getByText("+200% vs July")).toBeInTheDocument();
+      expect(within(recapBanner).getByText("Food & Dining")).toBeInTheDocument();
+
+      // Clicking the top banner opens Full Recap modal, shows Dashboard cards reminder, and hides the top banner
+      fireEvent.click(screen.getByRole("button", { name: "Open August 2026 full recap" }));
+      expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
+      const dialog = screen.getByRole("dialog", { name: "August 2026 Full Recap" });
+      expect(within(dialog).getByText("Spending by Category")).toBeInTheDocument();
+      expect(within(dialog).getByText("Top Expenses")).toBeInTheDocument();
+      expect(within(within(dialog).getByRole("region", { name: "Top expenses" })).getByText("Dinner")).toBeInTheDocument();
+      expect(within(dialog).getByText("Fiber Internet")).toBeInTheDocument();
+      expect(within(dialog).getByText(/Revisit anytime in your Dashboard cards/i)).toBeInTheDocument();
+
+      // Closing modal triggers reminder toast
+      fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(onBudgetMessage).toHaveBeenCalledWith(expect.stringMatching(/Dashboard cards/i));
+
+      // User can still revisit the Full Recap anytime via Slide 3 card
+      fireEvent.click(screen.getByLabelText("Go to slide 3"));
+      fireEvent.click(screen.getByRole("button", { name: "August 2026 Recap, View Full Recap" }));
+      const reopened = screen.getByRole("dialog", { name: "August 2026 Full Recap" });
+      fireEvent.click(within(reopened).getByRole("button", { name: /Review History/i }));
+      expect(onOpenLedger).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("allows closing the recap banner directly and reminds the user it stays in Dashboard cards", () => {
+    withMemoryStorage(() => {
+      const data = structuredClone(INITIAL_UNIFIED_DATA);
+      data.wallets = { main: 5000 };
+      data.library.expenses = [
+        { id: "e-aug-1", merchant: "Coffee", amount: 250, category: "Food & Dining", wallet: "main", date: "2026-08-10" },
+      ];
+      const onBudgetMessage = vi.fn();
+
+      const view = render(
+        <DashboardTab
+          {...defaultProps}
+          selectedMonth="September 2026"
+          globalData={data}
+          onBudgetMessage={onBudgetMessage}
+        />
+      );
+
+      expect(screen.getByRole("region", { name: "August 2026 Recap" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss August 2026 recap" }));
+      expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "August 2026 Full Recap" })).not.toBeInTheDocument();
+      expect(onBudgetMessage).toHaveBeenCalledWith(expect.stringMatching(/Dashboard cards/i));
+
+      // Re-mounting stays dismissed for that month
+      view.unmount();
+      render(
+        <DashboardTab
+          {...defaultProps}
+          selectedMonth="September 2026"
+          globalData={data}
+        />
+      );
+      expect(screen.queryByRole("region", { name: "August 2026 Recap" })).not.toBeInTheDocument();
+    });
   });
 
 });
