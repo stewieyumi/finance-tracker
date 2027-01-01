@@ -94,7 +94,7 @@ describe("WalletsTab archival", () => {
     return { ...view, setGlobalData };
   };
 
-  it("blocks archiving a wallet with money or an active payment route", () => {
+  it("blocks archiving a wallet with money and offers Reassign & Archive when a zero-balance wallet is in use", () => {
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     const { setGlobalData, unmount } = renderWallets(makeData());
     fireEvent.click(screen.getByRole("button", { name: "Archive Delete Me account" }));
@@ -106,12 +106,29 @@ describe("WalletsTab archival", () => {
     data.wallets.w_del = 0;
     const next = renderWallets(data);
     fireEvent.click(screen.getByRole("button", { name: "Archive Delete Me account" }));
-    expect(alert).toHaveBeenLastCalledWith("Change the wallet used by settings, commitments, or inflows before archiving.");
+    expect(screen.getByRole("dialog", { name: "Reassign and archive wallet" })).toBeInTheDocument();
     expect(next.setGlobalData).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Replacement wallet"), { target: { value: "w_fallback" } });
+    fireEvent.click(screen.getByRole("button", { name: /Move & Archive/i }));
+    expect(next.setGlobalData).toHaveBeenCalledTimes(1);
+
+    const updater = next.setGlobalData.mock.calls[0][0];
+    const archived = updater(data) as UnifiedFinanceData;
+    expect(archived.settings?.customWallets?.map(w => w.id)).toEqual(["w_fallback", "w_other"]);
+    expect(archived.settings?.archivedWallets?.map(w => w.id)).toEqual(["w_del"]);
+    expect(archived.settings?.defaultWallet).toBe("w_fallback");
+    expect(archived.settings?.expenseWallets?.["Food & Dining"]).toBe("w_fallback");
+    expect(archived.library.bills.find(b => b.id === "b_del")?.wallet).toBe("w_fallback");
+    expect(archived.library.receivables.find(r => r.id === "r_del")?.wallet).toBe("w_fallback");
+    // Historical expenses, manual transactions, logs, and payday splits remain untouched
+    expect(archived.library.expenses).toBe(data.library.expenses);
+    expect(archived.library.manualTransactions).toBe(data.library.manualTransactions);
+    expect(archived.logs).toBe(data.logs);
+    expect(archived.paydaySplitExecutions).toBe(data.paydaySplitExecutions);
   });
 
-  it.each(["transferFromWallet", "transferToWallet"] as const)("keeps a wallet used by %s active", preference => {
-    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+  it.each(["transferFromWallet", "transferToWallet"] as const)("reassigns %s cleanly when archiving a zero-balance wallet", preference => {
     const data = makeData();
     data.wallets.w_del = 0;
     data.library.bills = [];
@@ -119,8 +136,13 @@ describe("WalletsTab archival", () => {
     data.settings = { customWallets: data.settings?.customWallets, [preference]: "w_del" };
     const { setGlobalData } = renderWallets(data);
     fireEvent.click(screen.getByRole("button", { name: "Archive Delete Me account" }));
-    expect(alert).toHaveBeenCalledWith("Change the wallet used by settings, commitments, or inflows before archiving.");
+    expect(screen.getByRole("dialog", { name: "Reassign and archive wallet" })).toBeInTheDocument();
     expect(setGlobalData).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Move & Archive/i }));
+    const archived = setGlobalData.mock.calls[0][0](data) as UnifiedFinanceData;
+    expect(archived.settings?.[preference]).toBe("w_fallback");
+    expect(archived.settings?.archivedWallets?.map(w => w.id)).toEqual(["w_del"]);
   });
 
   it("archives and restores without rewriting historical records or changing total cash", () => {

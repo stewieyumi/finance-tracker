@@ -2,7 +2,7 @@ import { roundMoney } from "../utils/currency";
 import { isValidTwiceMonthlySchedule, normalizePaydayDays, isValidDateKey } from "../utils/dateHelpers";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Check, Plus, ArrowDownLeft, Filter, ChevronDown, Eye, EyeOff, FileText, Share2, CalendarPlus } from "lucide-react";
-import { ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet, Shoot } from "../types/finance";
+import { ReceivableViewModel, ReceivableCategory, ReceivableFrequency, EditFormData, CustomWallet, MonthLog, Shoot } from "../types/finance";
 import { formatOrdinal } from "../utils/displayHelpers";
 import { filterReceivables, groupReceivablesByHalf } from "../utils/receivablesHelpers";
 import { exportMonthReceivablesToCalendar } from "../utils/calendarExport";
@@ -33,13 +33,14 @@ interface ReceivablesTableProps {
   setEditForm: React.Dispatch<React.SetStateAction<EditFormData>>;
   onImportNotes?: () => void;
   onExportNotes?: () => void;
+  logs?: Record<string, MonthLog>;
 }
 
 
 export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
   inflowsLabel, inflowCategories, walletLabels: _walletLabels, defaultWallet, customWallets, activeReceivables, availableShoots = [], onJumpToGig, selectedMonth,
   onToggleStatus, onAddPayment, onMarkFinalPayDone, onAddReceivable, onDeleteReceivable, onSaveEdit, editingId, setEditingId, editForm, setEditForm,
-  onImportNotes, onExportNotes
+  onImportNotes, onExportNotes, logs
 }) => {
   const categoriesList = inflowCategories?.length ? inflowCategories : ["Salary", "Shoot", "Edit", "Payment", "Other"];
   const filterList = ["All", ...categoriesList];
@@ -373,6 +374,7 @@ export const ReceivablesTable: React.FC<ReceivablesTableProps> = React.memo(({
       categoriesList={categoriesList}
       allWallets={allWallets}
       availableShoots={availableShoots}
+      logs={logs}
       onChange={setEditForm}
       onCancel={handleCancelEdit}
       onDelete={onDeleteReceivable}

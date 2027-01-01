@@ -1,7 +1,8 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Edit2, Plus, Save, Trash2, X, ChevronDown } from "lucide-react";
 import {
   EditFormData,
+  MonthLog,
   ReceivableCategory,
   ReceivableFrequency,
   CustomWallet,
@@ -32,6 +33,7 @@ interface ReceivableEditModalProps {
   onDelete: (id: string) => void;
   onSave: () => void;
   selectedMonth?: string;
+  logs?: Record<string, MonthLog>;
 }
 
 export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
@@ -45,9 +47,25 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
   onDelete,
   onSave,
   selectedMonth,
+  logs,
 }) => {
   const amountRef = useRef<HTMLInputElement>(null);
   const [fallbackMonth] = useState(() => getMonthKey(new Date()));
+  const settlementMonth = editForm.targetMonthForDue || selectedMonth || fallbackMonth;
+  const selectedWalletId = editForm.wallet || allWallets[0]?.id || "main";
+  const movableCollected = useMemo(() => {
+    const rows = logs?.[settlementMonth]?.receivableSettlements?.[editingId] ?? [];
+    let totalCents = 0;
+    const fromWallets = new Set<string>();
+    for (const row of rows) {
+      if (row && !row.reversedAt && row.wallet && row.wallet !== selectedWalletId && row.walletCredit > 0) {
+        totalCents += Math.round(row.walletCredit * 100);
+        fromWallets.add(row.wallet);
+      }
+    }
+    return { amount: totalCents / 100, fromWallets: Array.from(fromWallets) };
+  }, [logs, settlementMonth, editingId, selectedWalletId]);
+  const labelForWallet = (id: string) => allWallets.find(w => w.id === id)?.label || id;
   const currentGross =
     editForm.grossAmount !== undefined
       ? editForm.grossAmount
@@ -225,10 +243,19 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
               </label>
               <select
                 aria-label="Destination Wallet"
-                value={editForm.wallet || allWallets[0]?.id || "main"}
-                onChange={(e) =>
-                  onChange({ ...editForm, wallet: e.target.value })
-                }
+                value={selectedWalletId}
+                onChange={(e) => {
+                  const nextWallet = e.target.value;
+                  const rows = logs?.[settlementMonth]?.receivableSettlements?.[editingId] ?? [];
+                  const hasMovable = rows.some(
+                    row => row && !row.reversedAt && row.wallet && row.wallet !== nextWallet && row.walletCredit > 0
+                  );
+                  onChange({
+                    ...editForm,
+                    wallet: nextWallet,
+                    moveSettledWallet: hasMovable ? (editForm.moveSettledWallet ?? true) : false,
+                  });
+                }}
                 className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-primary uppercase font-semibold outline-none focus:border-emerald-500"
               >
                 {allWallets.map((w) => (
@@ -243,6 +270,27 @@ export const ReceivableEditModal: React.FC<ReceivableEditModalProps> = ({
                 )}
               </select>
             </div>
+
+            {movableCollected.amount > 0 && (
+              <label className="col-span-1 sm:col-span-2 flex items-start gap-2.5 rounded-xl border border-subtle bg-surface-low p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editForm.moveSettledWallet ?? true}
+                  onChange={(e) =>
+                    onChange({ ...editForm, moveSettledWallet: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+                />
+                <span className="min-w-0">
+                  <span className="block font-semibold text-primary">
+                    Move {settlementMonth.split(" ")[0]}’s collected amount ({formatMoney(movableCollected.amount)}) to {labelForWallet(selectedWalletId)}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                    Moves the recorded receipt from {movableCollected.fromWallets.map(labelForWallet).join(", ")} to {labelForWallet(selectedWalletId)} so History and balances stay accurate.
+                  </span>
+                </span>
+              </label>
+            )}
 
             <div>
               <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">

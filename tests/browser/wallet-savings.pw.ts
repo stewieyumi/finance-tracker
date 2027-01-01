@@ -4,7 +4,7 @@ import { getMonthKey } from '../../src/utils/dateHelpers';
 for (const theme of ['light', 'dark'] as const) {
   test(`wallet Savings reserve, planning and actual spending in ${theme}`, async ({ page, isolatedApp }, info) => {
     const data = returningData();
-    data.settings = { ...data.settings, theme, monthlyBudgets: { [getMonthKey(new Date())]: { limit: 2100 } } };
+    data.settings = { ...data.settings, theme, monthlyBudgets: { [getMonthKey(new Date())]: { limit: 3100 } } };
     data.library.bills = []; data.library.receivables = []; data.library.expenses = [];
     const { waitForSaved } = await isolatedApp(data);
     await navigate(page, 'Wallets');

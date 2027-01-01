@@ -73,7 +73,7 @@ describe("App - Notifications Integration", () => {
       library: {
         ...INITIAL_UNIFIED_DATA.library,
         bills: [
-          { id: "b1", name: "Gym Membership", amount: 1200, dueDay: "1", type: "Subscription" },
+          { id: "b1", name: "Gym Membership", amount: 1200, dueDay: "1", type: "Subscription", startMonth: "January 2026" },
         ],
         expenses: [],
         manualTransactions: [],

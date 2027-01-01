@@ -41,10 +41,24 @@ export function sameExpense(a: Expense, b: Expense): boolean {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key =>
     Object.is(a[key as keyof Expense], b[key as keyof Expense]));
 }
+export function isHistoryOnlyExpense(expense: Expense): boolean {
+  const amount = expenseCents(expense.amount);
+  const debit = expenseCents(expense.deductedAmount ?? expense.amount);
+  return amount !== null && debit === 0;
+}
+export function expenseWalletIsLocked(expense: Expense): boolean {
+  const amount = expenseCents(expense.amount);
+  const debit = expenseCents(expense.deductedAmount ?? expense.amount);
+  return amount === null || debit === null;
+}
 export function expenseMoneyIsLocked(expense: Expense): boolean {
   const amount = expenseCents(expense.amount);
   const debit = expenseCents(expense.deductedAmount ?? expense.amount);
-  return amount === null || debit === null || amount !== debit;
+  if (amount === null || debit === null) return true;
+  // History-only entries ("Already reflected in my balance", deductedAmount = 0)
+  // never touch wallet balances, so both amount and wallet can be updated safely.
+  if (debit === 0) return false;
+  return amount !== debit;
 }
 export function validExpenseRevisions(data: UnifiedFinanceData): boolean {
   const revisions = data.expenseRevisions;
@@ -143,15 +157,35 @@ export function applyExpenseEdit(prev: UnifiedFinanceData, expected: Expense, fo
   const amount = Number(form.amount), cents = expenseCents(amount);
   if (!form.merchant.trim() || cents === null || cents <= 0) return reject('Enter a name and a valid amount with at most two decimal places.');
   if (!isValidDateKey(form.date) && form.date !== current.date) return reject('Choose a valid transaction date.');
-  const moneyChanged = amount !== current.amount || form.wallet !== current.wallet;
-  if (moneyChanged && expenseMoneyIsLocked(current)) return reject('This entry has a separate wallet deduction. Amount and wallet changes need review.');
-  // A refund can return to its original archived wallet. A new/increased debit requires an active wallet.
-  if (moneyChanged && (form.wallet !== current.wallet || amount > current.amount)) {
+  const amountChanged = amount !== current.amount;
+  const walletChanged = form.wallet !== current.wallet;
+  const moneyChanged = amountChanged || walletChanged;
+  const historyOnly = isHistoryOnlyExpense(current);
+  if (moneyChanged && expenseWalletIsLocked(current)) {
+    return reject('This entry has a separate wallet deduction. Amount and wallet changes need review.');
+  }
+  if (amountChanged && expenseMoneyIsLocked(current)) {
+    return reject('This entry has a separate wallet deduction. Amount changes need review.');
+  }
+  // A refund can return to its original archived wallet. A new/increased debit or wallet switch requires an active wallet.
+  if (walletChanged || (!historyOnly && amount > current.amount)) {
     const route = validateActiveWalletAssignment(form.wallet, prev.settings, prev.wallets);
     if (!route.ok) return reject(route.message);
   }
-  const after: Expense = { ...current, merchant: form.merchant.trim(), amount, category: form.category, wallet: form.wallet, date: form.date,
-    ...(moneyChanged ? { deductedAmount: amount } : {}) };
+  const nextDeductedAmount = historyOnly
+    ? 0
+    : amountChanged
+      ? amount
+      : current.deductedAmount ?? current.amount;
+  const after: Expense = {
+    ...current,
+    merchant: form.merchant.trim(),
+    amount,
+    category: form.category,
+    wallet: form.wallet,
+    date: form.date,
+    ...(moneyChanged ? { deductedAmount: nextDeductedAmount } : {}),
+  };
   if (sameExpense(current, after)) return { ok: true, data: prev, expense: current };
   const change = makeExpenseChange(prev, current, after, prev.library.expenses!.findIndex(expense => expense.id === current.id));
   const result = applyExpenseReplay(prev, change, 'Redo');

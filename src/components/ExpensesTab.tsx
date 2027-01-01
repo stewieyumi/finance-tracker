@@ -22,7 +22,7 @@ import {
 } from "../utils/shortcutMeta";
 import type { PaymentHistoryAction } from "../utils/paymentHistory";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
-import { expenseMoneyIsLocked } from "../utils/expenseChanges";
+import { expenseMoneyIsLocked, expenseWalletIsLocked, isHistoryOnlyExpense } from "../utils/expenseChanges";
 import { getLocalDateKey, isValidDateKey, getMonthKey, parseMonthKey } from "../utils/dateHelpers";
 import { useExpenseActions } from "../hooks/useExpenseActions";
 import { ReceiptReview } from "./ReceiptReview";
@@ -331,6 +331,8 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   const allWallets = customWallets || [];
   const selectedWalletBalance = form.wallet ? parseWalletBalance(globalData.wallets?.[form.wallet]) : undefined;
   const moneyLocked = Boolean(editingExpense && expenseMoneyIsLocked(editingExpense));
+  const walletLocked = Boolean(editingExpense && expenseWalletIsLocked(editingExpense));
+  const editingHistoryOnly = Boolean(editingExpense && isHistoryOnlyExpense(editingExpense));
   const originalWalletLabel = editingExpense && (allWallets.find(wallet => wallet.id === editingExpense.wallet)?.label
     || globalData.settings?.archivedWallets?.find(wallet => wallet.id === editingExpense.wallet)?.label
     || globalData.settings?.walletLabels?.[editingExpense.wallet] || editingExpense.wallet);
@@ -737,9 +739,11 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                 <button type="button" aria-label="Cancel" onClick={closeExpense} className={entryDialogStyles.close}><X size={18} aria-hidden="true" /></button>
               </div>
 
-              {editingExpense && <p className="mb-3 text-xs text-muted">{moneyLocked
-                ? "This entry has a separate wallet deduction. You can update its details; amount and wallet changes need review."
-                : "Saving adjusts only the difference in your wallets. You can undo the change from Payment history."}</p>}
+              {editingExpense && <p className="mb-3 text-xs text-muted">{editingHistoryOnly
+                ? "Logged as already reflected in your balance — updating the amount or wallet won’t change your wallet balances."
+                : moneyLocked
+                  ? "This entry has a separate wallet deduction. You can update its details or wallet; amount changes need review."
+                  : "Saving adjusts only the difference in your wallets. You can undo the change from Payment history."}</p>}
               {saveError && <p role="alert" className="mb-3 rounded-lg bg-fill px-3 py-2 text-sm text-primary">{saveError}</p>}
               {importNote && <p role="status" className="mb-3 text-sm text-muted">{importNote}</p>}
               {duplicate && <p role="status" className="mb-3 rounded-lg bg-fill px-3 py-2 text-sm text-primary">Possible duplicate. A saved expense has the same merchant, amount, and date.</p>}
@@ -830,7 +834,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   </div>
                   <div className="col-span-2 min-w-0">
                     <label htmlFor={`${expenseFormId}-wallet`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Deduct From</label>
-                    <select id={`${expenseFormId}-wallet`} aria-describedby={`${expenseFormId}-wallet-balance`} disabled={moneyLocked} value={form.wallet} onChange={e => { walletTouchedRef.current = true; setForm({...form, wallet: e.target.value}); }} className="w-full min-w-0 bg-surface-input border border-strong rounded-xl px-2 py-2.5 text-[11px] text-primary font-semibold uppercase min-h-11 box-border">
+                    <select id={`${expenseFormId}-wallet`} aria-describedby={`${expenseFormId}-wallet-balance`} disabled={walletLocked} value={form.wallet} onChange={e => { walletTouchedRef.current = true; setForm({...form, wallet: e.target.value}); }} className="w-full min-w-0 bg-surface-input border border-strong rounded-xl px-2 py-2.5 text-[11px] text-primary font-semibold uppercase min-h-11 box-border">
                       {editingExpense && !allWallets.some(wallet => wallet.id === editingExpense.wallet) && <option value={editingExpense.wallet} disabled>{originalWalletLabel}</option>}
                       {allWallets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
                     </select>

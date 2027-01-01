@@ -356,6 +356,9 @@ export interface EditFormData {
   completed?: boolean;
   baseAmount?: number;
   monthAmount?: number | string;
+  targetMonthForDue?: string;
+  /** When changing wallet on an already-paid commitment or already-collected inflow, move the settled amount to the new wallet. */
+  moveSettledWallet?: boolean;
 }
 
 export interface TransactionHistoryItem {

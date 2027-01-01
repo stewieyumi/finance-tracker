@@ -109,12 +109,23 @@ describe('saved-expense correction UI and history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leave Expenses' }));
     replay('Undo'); expect(state().wallets.a).toBe(900); expect(state().library.expenses).toEqual([original]);
   });
-  it('keeps separate historical deductions locked but allows a name correction', () => {
+  it('allows amount and wallet edits on history-only expenses without touching balances', () => {
     render(<Harness initial={fixture({ ...original, deductedAmount: 0 })} />); const form = openEdit();
-    expect(within(form).getByRole('spinbutton')).toBeDisabled(); expect(within(form).getByLabelText('Deduct From')).toBeDisabled();
+    expect(within(form).getByRole('spinbutton')).not.toBeDisabled(); expect(within(form).getByLabelText('Deduct From')).not.toBeDisabled();
+    fireEvent.change(within(form).getByRole('spinbutton'), { target: { value: '125' } });
+    fireEvent.change(within(form).getByLabelText('Deduct From'), { target: { value: 'b' } });
     fireEvent.change(within(form).getByLabelText('Merchant / Name'), { target: { value: 'Historical lunch' } }); fireEvent.submit(form);
-    expect(state().wallets).toEqual({ a: 900, b: 500 }); expect(state().library.expenses[0].deductedAmount).toBe(0);
-    replay('Undo'); expect(state().library.expenses[0].merchant).toBe('Lunch'); expect(state().wallets.a).toBe(900);
+    expect(state().wallets).toEqual({ a: 900, b: 500 });
+    expect(state().library.expenses[0]).toMatchObject({ merchant: 'Historical lunch', amount: 125, wallet: 'b', deductedAmount: 0 });
+    replay('Undo'); expect(state().library.expenses[0]).toMatchObject({ merchant: 'Lunch', amount: 100, wallet: 'a', deductedAmount: 0 }); expect(state().wallets).toEqual({ a: 900, b: 500 });
+  });
+  it('keeps partial-deduction amounts locked while allowing safe wallet switches', () => {
+    render(<Harness initial={fixture({ ...original, deductedAmount: 40 })} />); const form = openEdit();
+    expect(within(form).getByRole('spinbutton')).toBeDisabled(); expect(within(form).getByLabelText('Deduct From')).not.toBeDisabled();
+    fireEvent.change(within(form).getByLabelText('Deduct From'), { target: { value: 'b' } }); fireEvent.submit(form);
+    expect(state().wallets).toEqual({ a: 940, b: 460 });
+    expect(state().library.expenses[0]).toMatchObject({ amount: 100, deductedAmount: 40, wallet: 'b' });
+    replay('Undo'); expect(state().wallets).toEqual({ a: 900, b: 500 }); expect(state().library.expenses[0].wallet).toBe('a');
   });
   it('offers deletion undo/redo with the original record and its original-wallet debit', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true); render(<Harness />);

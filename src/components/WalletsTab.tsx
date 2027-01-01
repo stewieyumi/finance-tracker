@@ -2,8 +2,10 @@ import { GuideButton } from "./ContextGuideControls";
 import { PH_WALLET_QUICK_PRESETS, WALLET_NAME_SUGGESTIONS } from "../constants/phPresets";
 import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
-import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2 } from 'lucide-react';
+import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2, X } from 'lucide-react';
 import { UnifiedFinanceData, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
+import { Modal } from './ui/Modal';
+import { entryDialogStyles } from './ui/dialogStyles';
 import { formatMoney, getCurrencySymbol } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 import { enabledSavingsWalletIds, readWalletSavings, walletSavingsTotals } from "../utils/walletSavings";
@@ -49,6 +51,14 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
   const [walletName, setWalletName] = useState("");
   const [walletColor, setWalletColor] = useState(COLORS[2]);
   const [walletUseForSavings, setWalletUseForSavings] = useState(false);
+  const [archiveReassign, setArchiveReassign] = useState<{
+    id: string;
+    name: string;
+    replacementId: string;
+    settingsCount: number;
+    billsCount: number;
+    receivablesCount: number;
+  } | null>(null);
 
   const editingReservedSavings = editingId ? (readWalletSavings(globalData, editingId).savings ?? 0) : 0;
 
@@ -115,7 +125,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
     setShowAdd(true);
   };
 
-  const archiveBlock = (data: UnifiedFinanceData, id: string) => {
+  const balanceArchiveBlock = (data: UnifiedFinanceData, id: string) => {
     const rawBalance = data.wallets[id];
     const parsed = parseWalletBalance(rawBalance);
     if (!parsed.isValid) {
@@ -126,24 +136,57 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
     if (parsed.balance !== 0) {
       return "Bring this wallet to zero before archiving it.";
     }
+    return undefined;
+  };
+
+  const inspectArchiveUsage = (data: UnifiedFinanceData, id: string) => {
     const settings = data.settings;
-    const routes = [
-      settings?.milestoneWallet, settings?.livingWallet, settings?.savingsWallet,
-      settings?.transitWallet, settings?.defaultWallet,
-      settings?.transferFromWallet, settings?.transferToWallet,
+    const directRoutes = [
+      settings?.milestoneWallet,
+      settings?.livingWallet,
+      settings?.savingsWallet,
+      settings?.transitWallet,
+      settings?.defaultWallet,
+      settings?.transferFromWallet,
+      settings?.transferToWallet,
       ...Object.values(settings?.expenseWallets ?? {}),
     ];
-    if (routes.includes(id) || data.library.bills.some(bill => (bill.wallet || getWalletForBill(bill.name)) === id) ||
-      data.library.receivables.some(receivable => receivable.wallet === id) ||
-      id === "main") return "Change the wallet used by settings, commitments, or inflows before archiving.";
+    const settingsCount = directRoutes.filter(route => route === id).length;
+    const billsCount = data.library.bills.filter(
+      bill => (bill.wallet || getWalletForBill(bill.name)) === id
+    ).length;
+    const receivablesCount = data.library.receivables.filter(
+      receivable => receivable.wallet === id
+    ).length;
+    const inUse = settingsCount > 0 || billsCount > 0 || receivablesCount > 0 || id === "main";
+    return { settingsCount, billsCount, receivablesCount, inUse };
   };
 
   const handleArchive = (id: string, name: string) => {
-    const blocked = archiveBlock(globalData, id);
-    if (blocked) {
-      alert(blocked);
+    const balanceBlocked = balanceArchiveBlock(globalData, id);
+    if (balanceBlocked) {
+      alert(balanceBlocked);
       return;
     }
+
+    const usage = inspectArchiveUsage(globalData, id);
+    if (usage.inUse) {
+      const alternatives = (globalData.settings?.customWallets ?? []).filter(w => w.id !== id);
+      if (alternatives.length === 0) {
+        alert("Add another active wallet before archiving this wallet.");
+        return;
+      }
+      setArchiveReassign({
+        id,
+        name,
+        replacementId: alternatives[0].id,
+        settingsCount: usage.settingsCount,
+        billsCount: usage.billsCount,
+        receivablesCount: usage.receivablesCount,
+      });
+      return;
+    }
+
     if (!confirm(`Archive "${name}"? Its history will be kept and you can restore it anytime.`)) return;
 
     let reason: string | undefined;
@@ -151,8 +194,12 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
       const settings = prev.settings;
       const wallet = settings?.customWallets?.find(entry => entry.id === id);
       if (!wallet) return prev;
-      reason = archiveBlock(prev, id);
+      reason = balanceArchiveBlock(prev, id);
       if (reason) return prev;
+      if (inspectArchiveUsage(prev, id).inUse) {
+        reason = "This wallet is now used by settings, commitments, or inflows. Try archiving again to reassign its routes.";
+        return prev;
+      }
       const wallets = { ...prev.wallets };
       return {
         ...prev,
@@ -166,6 +213,79 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
       };
     });
     if (reason) alert(reason);
+  };
+
+  const confirmReassignAndArchive = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!archiveReassign) return;
+    const { id, replacementId } = archiveReassign;
+    let reason: string | undefined;
+    setGlobalData(prev => {
+      const settings = prev.settings;
+      const wallet = settings?.customWallets?.find(entry => entry.id === id);
+      const replacement = settings?.customWallets?.find(entry => entry.id === replacementId && entry.id !== id);
+      if (!wallet || !replacement) {
+        reason = "Choose an active replacement wallet before archiving.";
+        return prev;
+      }
+      reason = balanceArchiveBlock(prev, id);
+      if (reason) return prev;
+
+      const remap = (value?: string) => (value === id ? replacementId : value);
+      const nextTransferFrom = remap(settings?.transferFromWallet);
+      let nextTransferTo = remap(settings?.transferToWallet);
+      if (nextTransferTo && nextTransferTo === nextTransferFrom) {
+        nextTransferTo = "";
+      }
+
+      const nextExpenseWallets = settings?.expenseWallets
+        ? Object.fromEntries(
+            Object.entries(settings.expenseWallets).map(([cat, wId]) => [
+              cat,
+              wId === id ? replacementId : wId,
+            ])
+          )
+        : undefined;
+
+      const nextBills = prev.library.bills.map(bill =>
+        (bill.wallet || getWalletForBill(bill.name)) === id
+          ? { ...bill, wallet: replacementId }
+          : bill
+      );
+      const nextReceivables = prev.library.receivables.map(rec =>
+        rec.wallet === id ? { ...rec, wallet: replacementId } : rec
+      );
+
+      return {
+        ...prev,
+        library: {
+          ...prev.library,
+          bills: nextBills,
+          receivables: nextReceivables,
+        },
+        settings: {
+          ...settings,
+          milestoneWallet: remap(settings?.milestoneWallet),
+          livingWallet: remap(settings?.livingWallet),
+          savingsWallet: remap(settings?.savingsWallet),
+          transitWallet: remap(settings?.transitWallet),
+          defaultWallet: settings?.defaultWallet === id || (id === "main" && !settings?.defaultWallet)
+            ? replacementId
+            : settings?.defaultWallet,
+          ...(settings?.transferFromWallet !== undefined ? { transferFromWallet: nextTransferFrom } : {}),
+          ...(settings?.transferToWallet !== undefined ? { transferToWallet: nextTransferTo } : {}),
+          ...(nextExpenseWallets ? { expenseWallets: nextExpenseWallets } : {}),
+          customWallets: settings?.customWallets?.filter(entry => entry.id !== id),
+          archivedWallets: [...(settings?.archivedWallets ?? []), wallet],
+        },
+        updatedAt: Math.max(Date.now(), (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1),
+      };
+    });
+    if (reason) {
+      alert(reason);
+      return;
+    }
+    setArchiveReassign(null);
   };
 
   const handleRestore = (id: string) => {
@@ -401,6 +521,96 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
           </div>
         )}
       </div>
+
+      {archiveReassign && (
+        <Modal
+          isOpen
+          onClose={() => setArchiveReassign(null)}
+          ariaLabel="Reassign and archive wallet"
+          manageFocus
+          className="z-[200]"
+        >
+          <div className={`${entryDialogStyles.card} max-w-sm`}>
+            <div className={entryDialogStyles.header}>
+              <div className="flex items-center gap-3">
+                <div className={entryDialogStyles.icon}>
+                  <Archive size={18} aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-strong leading-tight">Reassign &amp; Archive</h3>
+                  <p className="text-[11px] font-medium text-muted">{archiveReassign.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Cancel archive"
+                onClick={() => setArchiveReassign(null)}
+                className={entryDialogStyles.close}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={confirmReassignAndArchive} className="space-y-4">
+              <p className="text-xs leading-relaxed text-muted">
+                <strong className="text-primary">{archiveReassign.name}</strong> is still assigned to{" "}
+                {[
+                  archiveReassign.settingsCount > 0
+                    ? `${archiveReassign.settingsCount} setting${archiveReassign.settingsCount === 1 ? "" : "s"}`
+                    : null,
+                  archiveReassign.billsCount > 0
+                    ? `${archiveReassign.billsCount} commitment${archiveReassign.billsCount === 1 ? "" : "s"}`
+                    : null,
+                  archiveReassign.receivablesCount > 0
+                    ? `${archiveReassign.receivablesCount} inflow${archiveReassign.receivablesCount === 1 ? "" : "s"}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || "your default route"}
+                . Choose another active wallet to take over these routes before archiving.
+              </p>
+              <label className="block space-y-1.5">
+                <span className="text-[11px] font-semibold text-muted">Move routes to</span>
+                <select
+                  aria-label="Replacement wallet"
+                  value={archiveReassign.replacementId}
+                  onChange={e =>
+                    setArchiveReassign(prev =>
+                      prev ? { ...prev, replacementId: e.target.value } : null
+                    )
+                  }
+                  className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 text-xs font-semibold text-primary outline-none focus:border-blue-500"
+                >
+                  {customWallets
+                    .filter(w => w.id !== archiveReassign.id)
+                    .map(w => (
+                      <option key={w.id} value={w.id}>
+                        {w.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p className="text-[11px] leading-snug text-faint">
+                Past transactions and history stay linked to {archiveReassign.name}. You can restore it anytime from Archived wallets.
+              </p>
+              <div className="flex items-center gap-2 pt-2 border-t border-inverse/[0.04]">
+                <button
+                  type="button"
+                  onClick={() => setArchiveReassign(null)}
+                  className="min-h-11 flex-1 rounded-xl bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold text-secondary transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-11 flex-1 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition"
+                >
+                  Move &amp; Archive
+                </button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };
