@@ -3,14 +3,12 @@ import { test, expect, returningData, storedData, navigate } from './fixtures';
 test('new-user setup, wallet creation, and expense deduction survive reopening', async ({ page, isolatedApp }) => {
   const app = await isolatedApp();
   await page.getByRole('button', { name: 'Get Started' }).click();
+  await page.getByRole('button', { name: 'Next: Income & Launch' }).click();
   await page.getByRole('button', { name: /^Regular income/ }).click();
   await page.getByRole('spinbutton', { name: 'Gross Salary' }).fill('24000');
-  await page.getByRole('button', { name: 'Next: Wallets' }).click();
-  await page.getByRole('button', { name: 'Next: Commitments' }).click();
-  await page.getByRole('button', { name: 'Next: Milestone Goal' }).click();
+  await page.getByText(/Milestone Goal/i).click();
   await page.getByRole('textbox', { name: 'Goal Name' }).fill('Browser Goal');
   await page.getByRole('spinbutton', { name: 'Target Amount' }).fill('10000');
-  await page.getByRole('button', { name: 'Next: Appearance' }).click();
   await page.getByRole('button', { name: 'Finish Setup & Launch' }).click();
   await page.getByRole('dialog', { name: 'App tour' }).getByRole('button', { name: 'Skip tour' }).click();
   await navigate(page, 'Wallets');

@@ -17,7 +17,7 @@ describe("OnboardingWizard", () => {
     expect(data).toEqual(original);
   });
 
-  it("renders Welcome step and navigates through the wizard to completion", () => {
+  it("renders 3-step Welcome -> Wallets -> Income & Launch flow with live theme preview", () => {
     const onComplete = vi.fn();
 
     render(
@@ -29,58 +29,45 @@ describe("OnboardingWizard", () => {
       />
     );
 
-    // Step 1: Welcome
+    // Step 1: Welcome + Live Appearance
     expect(screen.getByText("Welcome, Alex!")).toBeInTheDocument();
-    const getStartedBtn = screen.getByRole("button", { name: /get started/i });
-    fireEvent.click(getStartedBtn);
-    fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
+    expect(screen.getByText(/step 1 of 3/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(screen.getByRole("button", { name: "Light" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.classList.contains("light")).toBe(true);
 
-    // Step 2: Salary & Payday
+    fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+
+    // Step 2: Wallets
+    expect(screen.getByRole("heading", { name: /accounts & wallets/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
+
+    // Step 3: Income, optional Commitments & Goal, and Launch
     expect(screen.getByText(/How does money come in/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
     const salaryInput = screen.getByLabelText("Gross Salary");
     fireEvent.change(salaryInput, { target: { value: "30000" } });
 
-    // Add a deduction
-    const addDeductionBtn = screen.getByRole("button", { name: /add deduction/i });
-    fireEvent.click(addDeductionBtn);
-    expect(screen.getByText(/Net Usable Salary:/i)).toBeInTheDocument();
+    // Open Deductions and add one
+    fireEvent.click(screen.getByText(/Deductions \(Tax, SSS, etc\.\)/i));
+    fireEvent.click(screen.getByRole("button", { name: /add deduction/i }));
+    expect(screen.getByText(/Net:/i)).toBeInTheDocument();
 
-    const nextToWalletsBtn = screen.getByRole("button", { name: /next: wallets/i });
-    fireEvent.click(nextToWalletsBtn);
+    // Open optional Milestone Goal and customize it
+    fireEvent.click(screen.getByText(/Milestone Goal/i));
+    fireEvent.change(screen.getByLabelText("Goal Name"), { target: { value: "Japan 2027" } });
+    fireEvent.change(screen.getByLabelText("Target Amount"), { target: { value: "100000" } });
 
-    // Step 3: Wallets
-    expect(screen.getByText(/Accounts & Wallets/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
-
-    // Step 4: Monthly Commitments (optional)
-    expect(screen.getByText(/Monthly Commitments/i)).toBeInTheDocument();
-    const nextToGoalBtn = screen.getByRole("button", { name: /next: milestone goal/i });
-    fireEvent.click(nextToGoalBtn);
-
-    // Step 4: Milestone Goal
-    expect(screen.getByText(/Milestone Goal/i)).toBeInTheDocument();
-    const goalInput = screen.getByLabelText("Goal Name");
-    fireEvent.change(goalInput, { target: { value: "Japan 2027" } });
-
-    const targetInput = screen.getByLabelText("Target Amount");
-    fireEvent.change(targetInput, { target: { value: "100000" } });
-
-    const nextToThemeBtn = screen.getByRole("button", { name: /next: appearance/i });
-    fireEvent.click(nextToThemeBtn);
-
-    // Step 5: Appearance & Finish
-    expect(screen.getByText(/Appearance & Launch/i)).toBeInTheDocument();
-    const finishBtn = screen.getByRole("button", { name: /finish setup & launch/i });
-    fireEvent.click(finishBtn);
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
 
     expect(onComplete).toHaveBeenCalledTimes(1);
     const completedData: UnifiedFinanceData = onComplete.mock.calls[0][0];
 
-    // Assert that configuration was set correctly
     expect(completedData.settings?.hasCompletedOnboarding).toBe(true);
+    expect(completedData.settings?.theme).toBe("light");
     expect(completedData.settings?.grossPerPayoutSalary).toBe(30000);
     expect(completedData.settings?.salaryDeductions?.length).toBe(1);
-    expect(completedData.settings?.perPayoutSalary).toBe(29000); // 30000 - 1000
+    expect(completedData.settings?.perPayoutSalary).toBe(29000);
     expect(completedData.settings?.goalName).toBe("Japan 2027");
     expect(completedData.settings?.targetFund).toBe(100000);
     expect(completedData.updatedAt).toBeGreaterThan(0);
@@ -92,38 +79,41 @@ describe("OnboardingWizard", () => {
     expect(completedData.library.shoots).toEqual([]);
   });
 
-  it("navigates back to previous steps", () => {
-    const onComplete = vi.fn();
-
+  it("navigates back to previous steps cleanly", () => {
     render(
       <OnboardingWizard
         globalData={INITIAL_UNIFIED_DATA}
-        onComplete={onComplete}
+        onComplete={vi.fn()}
         onSkip={vi.fn()}
       />
     );
 
     // Step 1 -> Step 2
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
-    fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
-    expect(screen.getByText(/How does money come in/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /accounts & wallets/i })).toBeInTheDocument();
 
     // Step 2 -> Step 1 (Back)
     fireEvent.click(screen.getByRole("button", { name: /back/i }));
     expect(screen.getByText(/Welcome to Finance Tracker/i)).toBeInTheDocument();
   });
-  it("can skip setup without applying partial wizard edits", () => {
+
+  it("can skip setup without applying partial wizard edits and restores baseline theme", () => {
     const onComplete = vi.fn();
     const onSkip = vi.fn();
     render(<OnboardingWizard globalData={INITIAL_UNIFIED_DATA} onComplete={onComplete} onSkip={onSkip} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
     fireEvent.change(screen.getByLabelText("Gross Salary"), { target: { value: "30000" } });
     fireEvent.click(screen.getByRole("button", { name: /skip setup/i }));
 
     expect(onSkip).toHaveBeenCalledOnce();
     expect(onComplete).not.toHaveBeenCalled();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("lets a beginner type custom payday dates without rewriting the draft and saves the chosen schedule", () => {
@@ -132,7 +122,11 @@ describe("OnboardingWizard", () => {
     const original = structuredClone(data);
     const onComplete = vi.fn();
     render(<OnboardingWizard globalData={data} onComplete={onComplete} onSkip={vi.fn()} />);
+
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    expect(screen.getByRole("heading", { name: /accounts & wallets/i })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
+
     fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
     fireEvent.click(screen.getByRole("button", { name: "Custom Days" }));
     const days = screen.getByLabelText("Custom Payday Days") as HTMLInputElement;
@@ -142,14 +136,13 @@ describe("OnboardingWizard", () => {
       fireEvent.change(days, { target: { value: days.value + character } });
     }
     expect(days).toHaveValue("5, 20");
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
-    expect(screen.getByRole("heading", { name: /accounts & wallets/i })).toHaveFocus();
+
+    // Navigate Back and forward to verify draft persists
     fireEvent.click(screen.getByRole("button", { name: /back/i }));
+    expect(screen.getByRole("heading", { name: /accounts & wallets/i })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
     expect(screen.getByLabelText("Custom Payday Days")).toHaveValue("5, 20");
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
+
     expect(onComplete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
     expect(onComplete).toHaveBeenCalledOnce();
@@ -163,47 +156,46 @@ describe("OnboardingWizard", () => {
     const onComplete = vi.fn();
     render(<OnboardingWizard globalData={INITIAL_UNIFIED_DATA} onComplete={onComplete} onSkip={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
     fireEvent.click(screen.getByRole("button", { name: "Custom Days" }));
     fireEvent.change(screen.getByLabelText("Custom Payday Days"), { target: { value } });
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/whole days from 1 to 31/i);
     expect(screen.getByLabelText("Custom Payday Days")).toHaveAttribute("aria-invalid", "true");
     expect(onComplete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /15th & 30th/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
-    expect(screen.getByRole("heading", { name: /accounts & wallets/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
+    expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("names deduction and wallet controls and announces selected preferences", () => {
+  it("names deduction, theme, and wallet controls and announces selected preferences", () => {
     render(<OnboardingWizard globalData={INITIAL_UNIFIED_DATA} onComplete={vi.fn()} onSkip={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(screen.getByRole("button", { name: "Light" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "false");
+
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
+    expect(screen.getAllByRole("textbox", { name: /^Wallet \d+ name$/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /add custom wallet/i }));
+    expect(screen.getByRole("textbox", { name: "New wallet name" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
     expect(screen.getByRole("button", { name: /15th & 30th/i })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByText(/Deductions \(Tax, SSS, etc\.\)/i));
     fireEvent.click(screen.getByRole("button", { name: /add deduction/i }));
     expect(screen.getByRole("textbox", { name: "Deduction 1 name" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Deduction 1 type" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Deduction 1 value" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove deduction 1" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
-    expect(screen.getByRole("textbox", { name: "New wallet name" })).toBeInTheDocument();
-    expect(screen.getAllByRole("textbox", { name: /^Wallet \d+ name$/ }).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Light" }));
-    expect(screen.getByRole("button", { name: "Light" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "false");
   });
 });
 
 describe("inclusive first setup", () => {
-  const finishFromIncome = () => {
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
-    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
+  const goToIncomeStep = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
   };
 
   it.each([
@@ -219,7 +211,7 @@ describe("inclusive first setup", () => {
     const complete = vi.fn();
     render(<OnboardingWizard globalData={data} onComplete={complete} onSkip={vi.fn()} />);
     fireEvent.click(screen.getByText(work));
-    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+    goToIncomeStep();
     // Occupation never selects a salary schedule for the user.
     expect(screen.queryByLabelText("Gross Salary")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${pattern}`) }));
@@ -230,7 +222,7 @@ describe("inclusive first setup", () => {
       expect(screen.queryByLabelText("Custom Payday Days")).not.toBeInTheDocument();
     }
     expect(complete).not.toHaveBeenCalled();
-    finishFromIncome();
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
     const saved: UnifiedFinanceData = complete.mock.calls[0][0];
     expect(saved.settings?.inflowsLabel).toBe(title);
     expect(saved.settings?.inflowCategories).toContain(category);
@@ -250,9 +242,9 @@ describe("inclusive first setup", () => {
       salaryDeductions: [{ id: "tax", name: "Tax", type: "fixed", value: 1000 }], paydayDays: [7, 21] };
     const complete = vi.fn();
     render(<OnboardingWizard globalData={data} onComplete={complete} onSkip={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+    goToIncomeStep();
     fireEvent.click(screen.getByRole("button", { name: /^Set up later/ }));
-    finishFromIncome();
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
     expect(complete.mock.calls[0][0].settings).toMatchObject({ inflowsLabel: "My payments", gigCategories: ["Custom"],
       perPayoutSalary: 9000, grossPerPayoutSalary: 10000, paydayDays: [7, 21], salaryDeductions: data.settings.salaryDeductions });
   });
@@ -261,18 +253,18 @@ describe("inclusive first setup", () => {
     const data = structuredClone(INITIAL_UNIFIED_DATA);
     const complete = vi.fn();
     render(<OnboardingWizard globalData={data} onComplete={complete} onSkip={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+    goToIncomeStep();
     fireEvent.click(screen.getByRole("button", { name: /^Regular income/ }));
     fireEvent.change(screen.getByLabelText("Gross Salary"), { target: { value: "15000" } });
     fireEvent.click(screen.getByRole("button", { name: "Custom Days" }));
     fireEvent.change(screen.getByLabelText("Custom Payday Days"), { target: { value: "invalid" } });
     fireEvent.click(screen.getByRole("button", { name: /^Irregular income/ }));
-    finishFromIncome();
+    fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
     expect(complete.mock.calls[0][0].settings).toMatchObject({ perPayoutSalary: 0, grossPerPayoutSalary: 0, paydayDays: [], salaryDeductions: [] });
     expect(complete.mock.calls[0][0].wallets).toEqual(data.wallets);
   });
 
-  it("defaults Savings wallet enabled during setup, allows toggling or adding Savings wallets, and exposes Import from Notes", () => {
+  it("defaults Savings wallet enabled during setup, allows toggling or adding Savings wallets, optional commitments, and exposes Import from Notes", () => {
     const onComplete = vi.fn();
     const onImportNotes = vi.fn();
     render(
@@ -285,35 +277,32 @@ describe("inclusive first setup", () => {
       />
     );
 
-    // Step 1 shows Import from Notes alongside Start with a wallet
+    // Step 1 exposes Import from Notes alongside Start with a wallet
     fireEvent.click(screen.getByRole("button", { name: /import from notes/i }));
     expect(onImportNotes).toHaveBeenCalledOnce();
 
-    // Advance to Step 3: Wallets
+    // Advance to Step 2: Wallets
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
 
-    // Savings is checked by default; Main Account is unchecked
     expect(screen.getByRole("checkbox", { name: "Use Savings for Savings" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Use Main Account for Savings" })).not.toBeChecked();
 
-    // Add a new wallet marked for Savings
+    // Expand custom wallet form and add a Savings wallet
+    fireEvent.click(screen.getByRole("button", { name: /add custom wallet/i }));
     fireEvent.change(screen.getByLabelText("New wallet name"), { target: { value: "MariBank Vault" } });
     fireEvent.click(screen.getByRole("checkbox", { name: /use new wallet for savings/i }));
     fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
     expect(screen.getByRole("checkbox", { name: "Use MariBank Vault for Savings" })).toBeChecked();
 
-    // Finish setup
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
-    // Add a commitment during Step 4
+    // Step 3: Expand optional Monthly Commitments and add one
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
+    fireEvent.click(screen.getByText(/Monthly Commitments/i));
     fireEvent.change(screen.getByLabelText("Commitment name"), { target: { value: "Shared trip Japan" } });
     fireEvent.change(screen.getByLabelText("Commitment amount"), { target: { value: "3000" } });
     fireEvent.change(screen.getByLabelText("Commitment due day"), { target: { value: "15" } });
     fireEvent.click(screen.getByRole("button", { name: /add commitment/i }));
     expect(screen.getByText("Shared trip Japan")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
     fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
 
     expect(onComplete).toHaveBeenCalledOnce();
@@ -338,9 +327,8 @@ describe("inclusive first setup", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
 
-    expect(screen.getByText(/check your real balances first/i)).toBeInTheDocument();
+    expect(screen.getByText(/check your real balances/i)).toBeInTheDocument();
 
     // Enter balances on existing starter wallets
     fireEvent.change(screen.getByLabelText("Wallet 1 balance"), { target: { value: "12500.5" } });
@@ -348,21 +336,20 @@ describe("inclusive first setup", () => {
 
     // Reject negative balance before proceeding
     fireEvent.change(screen.getByLabelText("Wallet 3 balance"), { target: { value: "-50" } });
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/valid starting balance/i);
 
     // Fix wallet 3 balance and add a 4th wallet with an initial balance
     fireEvent.change(screen.getByLabelText("Wallet 3 balance"), { target: { value: "1200" } });
+    fireEvent.click(screen.getByRole("button", { name: /add custom wallet/i }));
     fireEvent.change(screen.getByLabelText("New wallet name"), { target: { value: "GCash" } });
     fireEvent.change(screen.getByLabelText("New wallet balance"), { target: { value: "3450.25" } });
     fireEvent.click(screen.getByRole("button", { name: /^add$/i }));
 
     expect(screen.getByText("₱42,150.75")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /next: commitments/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: milestone goal/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: appearance/i }));
-    expect(screen.getByText("Starting Cash:")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /next: income & launch/i }));
+    expect(screen.getByText("₱42,150.75")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /finish setup & launch/i }));
 
     expect(onComplete).toHaveBeenCalledOnce();
@@ -375,25 +362,20 @@ describe("inclusive first setup", () => {
     expect(saved.wallets[gcash!.id]).toBe(3450.25);
   });
 
-  it("lets users quick-add PH wallets in Step 3 with one tap without duplicates", () => {
-    const onComplete = vi.fn();
+  it("lets users quick-add PH wallets in Step 2 with one tap without duplicates", () => {
     render(
       <OnboardingWizard
         globalData={INITIAL_UNIFIED_DATA}
-        onComplete={onComplete}
+        onComplete={vi.fn()}
         onSkip={vi.fn()}
       />
     );
 
     fireEvent.click(screen.getByRole("button", { name: /get started/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next: wallets/i }));
 
-    const gcashChip = screen.getByRole("button", { name: "+ GCash" });
-    const seabankChip = screen.getByRole("button", { name: "+ SeaBank" });
-    fireEvent.click(gcashChip);
-    fireEvent.click(seabankChip);
+    fireEvent.click(screen.getByRole("button", { name: "+ GCash" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ SeaBank" }));
 
-    // Quick-add chips hide once added so duplicates cannot be added accidentally
     expect(screen.queryByRole("button", { name: "+ GCash" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ SeaBank" })).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("GCash")).toBeInTheDocument();
