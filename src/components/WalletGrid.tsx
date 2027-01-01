@@ -337,7 +337,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                 <button type="button" role="tab" aria-selected={editMode === "add"} onClick={() => switchBalanceMode("add")} className={`min-h-9 rounded-lg text-xs font-semibold transition ${editMode === "add" ? "bg-surface-elevated text-strong shadow-sm" : "text-muted hover:text-primary"}`}>Add Money</button>
               </div>
             )}
-            <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside part or all of this wallet for savings. This reduces spending guidance without moving money or blocking actual expenses and transfers." : editMode === "add" ? "Add money to this wallet and record it in Transaction History." : "Set the current balance to match your bank, e-wallet, or cash on hand. Balance changes can be logged in History, and Quick Add Income adds money directly."}</p>
+            <p id={`${balanceFormId}-help`} className="mb-4 text-xs text-muted">{editMode === "savings" ? "Set aside savings inside this wallet." : editMode === "add" ? "Add money and log it in History." : "Set the current balance. Quick Add Income adds money directly."}</p>
             <form onSubmit={handleSave} className="space-y-4">
               <div className="relative flex items-center justify-center bg-surface-lowest border border-strong rounded-2xl p-5 focus-within:border-blue-500/50 transition-colors shadow-inner">
                 <span className="absolute left-5 text-faint font-mono text-xl">{getCurrencySymbol()}</span>
@@ -425,7 +425,7 @@ export const WalletGrid: React.FC<WalletGridProps> = React.memo(({ enabledSaving
                       </div>
                       {balanceDeltaCents < 0 && (
                         <p className="text-[11px] leading-snug text-faint">
-                          Remember the exact items later? Add them in Expenses with “Already reflected in my balance” so your wallet isn’t deducted twice.
+                          Itemize later in Expenses via “Already reflected in my balance.”
                         </p>
                       )}
                     </div>

@@ -29,7 +29,7 @@ describe('receipt review routing through real expense and transfer forms',()=>{
   const dialog=screen.getByRole('dialog',{name:'Transfer'});expect(document.activeElement?.closest('[role="dialog"]')).toBe(dialog);expect(within(dialog).getByLabelText('From')).toHaveValue('');expect(state().library.expenses).toEqual([]);
   fireEvent.change(within(dialog).getByLabelText('From'),{target:{value:'a'}});fireEvent.change(within(dialog).getByLabelText('To'),{target:{value:'b'}});fireEvent.click(within(dialog).getByRole('button',{name:'Transfer'}));
   expect(state().wallets).toEqual({a:490,b:1600});expect(state().library.expenses).toEqual([]);expect(state().library.manualTransactions).toHaveLength(1);
-  const summary=screen.getByRole('heading',{name:'November 2026 Spending'}).closest('section')!;expect(within(summary).getAllByText('₱10.00')).toHaveLength(2);expect(within(summary).getByText(/0 expenses · 1 transfer fee/)).toBeInTheDocument();
+  const summary=screen.getByRole('heading',{name:'November 2026 Spending'}).closest('section')!;expect(within(summary).getByText('₱10.00')).toBeInTheDocument();expect(within(summary).getByText(/0 expenses · 1 transfer fee/)).toBeInTheDocument();
  });
  it('routes an external payment to a total expense including the fee exactly once',()=>{
   render(<Harness/>);scanNow();fireEvent.click(screen.getByRole('button',{name:'Expense / payment'}));fireEvent.click(screen.getByRole('button',{name:'Continue'}));

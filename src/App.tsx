@@ -1689,6 +1689,7 @@ const copySummaryToClipboard = async () => {
                 setGlobalData={syncedSetGlobalData}
                 onReceiptTransfer={draft => openLedger('transfer', draft)}
                 onOpenLedger={() => openLedger()}
+                onOpenTransactionHistory={() => openTransactionHistory()}
                 onOpenCategoryBudgets={() => setShowCategoryBudgetsModal(true)}
                 onOpenQuickExpenseSetup={() => { setSettingsInitialTab("general"); setHighlightQuickExpense(true); setShowSettingsModal(true); }}
                 onImportNotes={() => openNotesImport("expenses")}

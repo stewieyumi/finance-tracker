@@ -327,13 +327,12 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
         </div>
         <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatMoney(totalWalletBalance)}</p>
         <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-xs"><div><dt className="text-muted">Savings</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatMoney(savingsTotals.savings)}</dd></div><div><dt className="text-muted">Available to spend</dt><dd className="privacy-blur mt-1 break-all font-mono font-semibold text-primary">{formatMoney(savingsTotals.available)}</dd></div></dl>
-        <p className="mt-2 text-xs text-muted">Savings stay within your wallet balances. Setting money aside does not move it.</p>
-        {savingsTotals.needsReview && <p role="status" className="mt-2 text-xs text-warning">Review wallet savings and balances before using the spending guidance.</p>}
+        {savingsTotals.needsReview && <p role="status" className="mt-2 text-xs text-warning">Review wallet savings and balances.</p>}
         {onTransfer && customWallets.length < 2 && <p className="mt-2 text-xs text-muted">Add another wallet to enable transfers.</p>}
       </section>
       {onNavigateToExpenses && (globalData.library.expenses?.length ?? 0) === 0 && <section aria-label="Your first steps" className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
         <h2 className="text-sm font-semibold text-primary">One wallet, then one expense</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Use an existing wallet or add your own. Tap its balance and enter what you have today. Then record a purchase you made after that starting balance.</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted">Tap a wallet balance to set what you have, then log your first expense.</p>
         <button type="button" onClick={() => {
           if (hasFundedWallet) onNavigateToExpenses();
           else if (customWallets.length) firstBalanceButtonRef.current?.click();
@@ -408,10 +407,10 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
         </details>
       )}
       <WalletGrid enabledSavingsIds={savingsEnabledIds} savings={globalData.settings?.walletSavings} onSaveSavings={onSaveSavings} firstBalanceButtonRef={firstBalanceButtonRef} wallets={globalData.wallets} milestoneWallet={globalData.settings?.milestoneWallet} savingsWallet={globalData.settings?.savingsWallet} customWallets={customWallets} onCommit={onCommit} onIncrement={onIncrement} onViewWalletHistory={onViewWalletHistory} />
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-subtle bg-surface-elevated px-4 py-2.5 shadow-sm"><p className="min-w-0 flex-1 text-xs leading-snug text-muted">Enable Savings only for the wallets you use to set money aside.</p>{onOpenSettings && <button type="button" onClick={onOpenSettings} className="min-h-11 shrink-0 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong">Savings settings</button>}</div>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-subtle bg-surface-elevated px-4 py-2.5 shadow-sm"><p className="min-w-0 flex-1 text-xs leading-snug text-muted">Manage savings wallets</p>{onOpenSettings && <button type="button" onClick={onOpenSettings} className="min-h-11 shrink-0 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong">Savings settings</button>}</div>
       <div className="rounded-2xl bg-surface p-3 sm:p-4">
-        <div className="flex items-center justify-between mb-4"><h2 data-guide-target="accounts" className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"><CreditCard size={14} className="text-emerald-400" /> Account Management</h2></div>
-        <p id={`${formId}-help`} className="mb-4 text-xs text-muted">A wallet is where you keep money, such as cash, GCash, or a bank account. Add it here, then tap its balance above to update it.</p>
+        <div className="flex items-center justify-between mb-3"><h2 data-guide-target="accounts" className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"><CreditCard size={14} className="text-emerald-400" /> Account Management</h2></div>
+        <p id={`${formId}-help`} className="mb-3 text-xs text-muted">Add cash, bank, or e-wallet accounts.</p>
         {customWallets.length > 0 && !showAdd && (
           <div className="mb-4 overflow-hidden rounded-xl bg-surface-low divide-y divide-subtle">
             {customWallets.map(w => (

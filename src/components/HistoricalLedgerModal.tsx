@@ -599,11 +599,6 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                 <Plus size={15} /> Add Manual Transaction
               </button>
               <div className="space-y-2">
-                {transactions.some(tx => tx.id.startsWith("mt_adj_")) && (
-                  <p className="rounded-xl border border-subtle bg-surface-low px-3 py-2 text-[11px] leading-relaxed text-muted">
-                    Tip: To break down a balance adjustment into specific expenses later, edit or delete it here—or log an expense with “Already reflected in my balance.”
-                  </p>
-                )}
                 {transactions.length === 0 && <div className="text-center text-xs text-faint py-6 italic">No manual transactions recorded.</div>}
                 {transactions.map(tx => (
                   <div key={tx.id} className="bg-surface border border-inverse/[0.04] p-3.5 rounded-xl">
@@ -740,7 +735,7 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                   <input type="checkbox" checked={form.updateWallets} onChange={event => setForm({ ...form, updateWallets: event.target.checked })} />
                   Update wallet balances
                 </label>
-                <p className="text-xs text-muted">Turn this off to record history without applying a wallet movement.</p>
+                <p className="text-xs text-muted">Uncheck to log history only.</p>
               </>}
               <div className="flex gap-2 pt-3">
                 <button type="button" onClick={() => { setSaveError(''); if (isWalletTransfer) onClose(); else { setEditingId(null); setEditingTx(null); setView('list'); } }} className="flex-1 py-3 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold rounded-xl transition">Cancel</button>

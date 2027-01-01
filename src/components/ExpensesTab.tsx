@@ -3,7 +3,7 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, ChevronDown, BookOpen, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, ChevronDown, BookOpen, History, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
 import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
 import { getExpenseReimbursementStatus } from "../utils/splitExpense";
 import { SplitExpenseFields } from "./SplitExpenseFields";
@@ -48,6 +48,7 @@ interface ExpensesTabProps {
   walletLabels?: Record<string, string>;
   onReceiptTransfer?: (draft: ReceiptTransferDraft) => void;
   onOpenLedger?: () => void;
+  onOpenTransactionHistory?: () => void;
   onOpenCategoryBudgets?: () => void;
   onOpenQuickExpenseSetup?: () => void;
   onImportNotes?: () => void;
@@ -64,6 +65,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   showToast,
   onReceiptTransfer,
   onOpenLedger,
+  onOpenTransactionHistory,
   onOpenCategoryBudgets,
   onOpenQuickExpenseSetup,
   onImportNotes,
@@ -467,11 +469,9 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
               <p className="privacy-blur mt-1 break-words font-mono text-2xl font-bold text-strong">{formatMoney(monthTotal)}</p>
               <p className="mt-1 text-xs text-muted">
                 {monthExpenses.length} {monthExpenses.length === 1 ? "expense" : "expenses"}
-                {monthManualExpenses.length > 0 ? ` · ${monthManualExpenses.length} ledger/adjustment ${monthManualExpenses.length === 1 ? "entry" : "entries"}` : ""}
+                {monthManualExpenses.length > 0 ? ` · ${monthManualExpenses.length} ${monthManualExpenses.length === 1 ? "adjustment" : "adjustments"}` : ""}
                 {monthFeeTransactions.length > 0 ? ` · ${monthFeeTransactions.length} transfer ${monthFeeTransactions.length === 1 ? "fee" : "fees"}` : ""}
               </p>
-              {monthManualExpenseTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatMoney(monthManualExpenseTotal)}</span> from Manage Ledger &amp; wallet adjustments.</p>}
-              {monthFeeTotal > 0 && <p className="mt-1 text-xs text-muted">Includes <span className="privacy-blur">{formatMoney(monthFeeTotal)}</span> in transfer fees. Transfers stay out of spending.</p>}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {onOpenCategoryBudgets && (
@@ -559,12 +559,12 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
             <button data-guide-interactive="open" data-guide-target="scan" type="button" aria-haspopup="dialog" disabled={isScanning} onClick={() => setShowScanOptions(true)} className={expenseEntryCardClass}>
               <span className="scanner-icon flex size-9 items-center justify-center rounded-xl border text-violet-accent"><ScanLine size={18} aria-hidden="true" /></span>
               <span className="text-sm font-semibold text-primary">Scan</span>
-              <span className="text-xs text-muted">Take a photo or upload a screenshot.</span>
+              <span className="text-xs text-muted">Photo or screenshot</span>
             </button>
             <button data-guide-interactive="open" data-guide-target="manual" type="button" aria-haspopup="dialog" onClick={() => setShowForm(true)} className={expenseEntryCardClass}>
               <span className="flex size-9 items-center justify-center rounded-xl bg-fill text-muted"><Plus size={18} aria-hidden="true" /></span>
               <span className="text-sm font-semibold text-primary">Manual</span>
-              <span className="text-xs text-muted">Type or paste your purchase details.</span>
+              <span className="text-xs text-muted">Type or paste details</span>
             </button>
           </div>
           {(onImportNotes || onImportCsv || onExportNotes) && (
@@ -600,27 +600,29 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
 
         {/* Recent Expenses Ledger */}
         <div className="rounded-2xl bg-surface p-3 sm:p-4">
-          <div className="flex items-center justify-between mb-4">
-            <h2 data-guide-target="recent-expenses" className="text-sm font-semibold text-primary">Recent Transactions</h2>
-            <span className="privacy-blur text-xs text-muted">All time: {formatMoney(totalSpent)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="min-w-0">
+              <h2 data-guide-target="recent-expenses" className="text-sm font-semibold text-primary">Recent Transactions</h2>
+              <span className="privacy-blur text-[11px] text-muted">All time: {formatMoney(totalSpent)}</span>
+            </div>
+            {onOpenTransactionHistory && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={onOpenTransactionHistory}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+              >
+                <History size={13} className="text-purple-400" aria-hidden="true" />
+                <span>History</span>
+              </button>
+            )}
           </div>
 
-          {(feeTotal > 0 || manualExpenseTotal > 0) && (
-            <p className="mb-3 text-xs text-muted">
-              All-time spending includes{" "}
-              {manualExpenseTotal > 0 && feeTotal > 0
-                ? "ledger/wallet adjustments and transfer fees"
-                : manualExpenseTotal > 0
-                  ? "ledger and wallet adjustments"
-                  : "transfer fees"}
-              . Review those entries in Transaction History → Manage Ledger.
-            </p>
-          )}
           <div ref={expenseListRef} role="region" aria-label="Recent expenses" tabIndex={0}
             style={{ height: expenseListHeight ?? "40dvh" }}
             className="overflow-y-auto overscroll-contain rounded-xl bg-surface-low divide-y divide-subtle">
             {expenses.length === 0 ? (
-              <div className="py-8 text-center text-faint text-xs italic">No expenses logged yet. Tap scan or manual to start tracking.</div>
+              <div className="py-8 text-center text-faint text-xs italic">No expenses yet.</div>
             ) : (
               expenses.map(exp => {
                 // Format the raw YYYY-MM-DD date into a cleaner format (e.g., "Sep 16, 2026")
@@ -863,7 +865,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                     <span className="min-w-0">
                       <span className="block font-semibold text-primary">Already reflected in my balance</span>
                       <span className="block text-[11px] leading-snug text-muted">
-                        Track this expense in spending &amp; budgets without deducting from your wallet again.
+                        Log spending without deducting again.
                       </span>
                     </span>
                   </label>

@@ -122,7 +122,6 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                 Financial Intelligence &amp; Runway ({selectedMonth})
               </h3>
             </div>
-            <p className="mt-0.5 text-[11px] text-muted">How long your balances cover upcoming bills, debt, and goals.</p>
           </div>
           <div className="flex shrink-0 items-center gap-1"><GuideButton screen={`runway-${activeTab}`} name="Runway and analytics" />
           <button
