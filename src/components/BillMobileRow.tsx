@@ -1,6 +1,6 @@
 import React from "react";
-import { Check, Circle, Edit2 } from "lucide-react";
-import { BillViewModel, CustomWallet } from "../types/finance";
+import { Check, Circle, CreditCard, Edit2 } from "lucide-react";
+import { BillViewModel, CreditCardAccount, CustomWallet } from "../types/finance";
 import { formatMoney } from "../utils/currency";
 import { formatDaysRemaining } from "../utils/dateHelpers";
 import { LoanProgressBadge } from "./LoanProgressBadge";
@@ -9,6 +9,7 @@ interface BillMobileRowProps {
   bill: BillViewModel;
   selectedMonth?: string;
   customWallets?: CustomWallet[];
+  creditCards?: CreditCardAccount[];
   highlightOverdue: boolean;
   onToggleStatus: (bill: BillViewModel) => void;
   onEdit: (bill: BillViewModel) => void;
@@ -18,10 +19,15 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
   bill,
   selectedMonth,
   customWallets,
+  creditCards,
   highlightOverdue,
   onToggleStatus,
   onEdit,
-}) => (
+}) => {
+  const linkedCardLabel = bill.linkedCreditCardId
+    ? creditCards?.find(card => card.id === bill.linkedCreditCardId)?.label
+    : undefined;
+  return (
   <div
     key={bill.id}
     data-commitment-id={bill.id}
@@ -89,7 +95,9 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
                   ? "chip-purple"
                   : bill.type === "Loan / Installment"
                     ? "chip-amber"
-                    : "chip-blue"
+                    : bill.type === "Credit Card"
+                      ? "chip-cyan"
+                      : "chip-blue"
               }`}
             >
               {bill.type}
@@ -99,6 +107,13 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
               <span className="chip-wallet px-1.5 py-0.5 rounded font-semibold tracking-wider text-[9px] uppercase">
                 {customWallets?.find((cw) => cw.id === bill.wallet)?.label ||
                   bill.wallet}
+              </span>
+            )}
+
+            {linkedCardLabel && (
+              <span className="inline-flex items-center gap-1 chip-cyan px-1.5 py-0.5 rounded text-[9px] font-semibold">
+                <CreditCard size={9} aria-hidden="true" />
+                {linkedCardLabel}
               </span>
             )}
 
@@ -159,4 +174,5 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
       </div>
     </div>
   </div>
-);
+  );
+};

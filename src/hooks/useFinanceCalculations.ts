@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useBudgetDate } from "./useBudgetDate";
 import { noDateInflowState, isInflowMonth } from "../utils/noDateInflows";
 import { reconcileDebt } from "../utils/debtReconciliation";
+import { computeCreditCardTotals } from "../utils/creditCards";
 import {
   UnifiedFinanceData,
   BillViewModel,
@@ -339,7 +340,12 @@ const activeReceivables = useMemo<ReceivableViewModel[]>(() => {
   const priorityUnpaidSum = useMemo(() => priorityUnpaidBills.reduce((a, c) => a + (parseFloat(String(c.amount)) || 0), 0), [priorityUnpaidBills]);
   const overdueBills = useMemo(() => activeBills.filter(b => !b.paid && (b.daysLeft ?? 0) < 0), [activeBills]);
   const overdueSum = useMemo(() => overdueBills.reduce((a, c) => a + (parseFloat(String(c.amount)) || 0), 0), [overdueBills]);
-  const cashShortfall = totalUnpaidCommitments - walletSavingsTotals(globalData).available;
+  const creditCardSummary = useMemo(
+    () => computeCreditCardTotals(globalData, selectedMonth, debt),
+    [globalData, selectedMonth, debt]
+  );
+  const totalCardReserve = creditCardSummary.totalCardReserve;
+  const cashShortfall = totalUnpaidCommitments + totalCardReserve - walletSavingsTotals(globalData).available;
 
   const perPayoutSalary = globalData?.settings?.perPayoutSalary ?? 0;
   const baseLivingAllowance = globalData?.settings?.baseLivingAllowance ?? 2500;
@@ -447,6 +453,8 @@ const recentTransactions = useMemo(() => allTransactions.slice(0, 5), [allTransa
     monthIncomeCollected,
     incomeReport,
     totalUnpaidCommitments,
+    creditCardSummary,
+    totalCardReserve,
     priorityUnpaidBills,
     priorityUnpaidSum,
     overdueBills,

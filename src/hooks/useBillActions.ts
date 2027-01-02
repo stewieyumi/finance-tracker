@@ -445,6 +445,7 @@ export function useBillActions({
     startMonth: string;
     endMonth: string;
     wallet?: string;
+    linkedCreditCardId?: string;
     monthlyOverrides?: Record<string, number>;
   }): Bill | null => {
     const isLoan = bill.type === "Loan / Installment";
@@ -471,6 +472,11 @@ export function useBillActions({
       }
     }
 
+    const linkedCardId =
+      isLoan && bill.linkedCreditCardId && bill.linkedCreditCardId.trim() !== ""
+        ? bill.linkedCreditCardId.trim()
+        : undefined;
+
     const newBill: Bill = {
       id: generateId("b"),
       name: bill.name,
@@ -478,6 +484,7 @@ export function useBillActions({
       dueDay: bill.dueDay,
       type: bill.type,
       wallet: bill.wallet,
+      ...(linkedCardId ? { linkedCreditCardId: linkedCardId } : {}),
       startMonth: isLoan ? bill.startMonth : selectedMonth,
       endMonth: isLoan ? bill.endMonth : ""
     };

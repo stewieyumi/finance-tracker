@@ -3,17 +3,21 @@ import { PH_WALLET_QUICK_PRESETS, WALLET_NAME_SUGGESTIONS } from "../constants/p
 import { WalletNameInput } from "./WalletNameInput";
 import React, { useState, useId, useEffect, useRef } from 'react';
 import { Plus, Archive, Edit2, CreditCard, Info, ArrowRightLeft, PiggyBank, FileText, Share2, X } from 'lucide-react';
-import { UnifiedFinanceData, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
+import { FinanceTransitionCommitter, UnifiedFinanceData, WalletMutationHandler, WalletMutationOutcome } from '../types/finance';
 import { Modal } from './ui/Modal';
 import { entryDialogStyles } from './ui/dialogStyles';
 import { formatMoney, getCurrencySymbol } from '../utils/currency';
 import { getWalletForBill, reconcileWalletBalances, getSafeWalletBalance, parseWalletBalance, validateActiveWalletAssignment } from '../utils/financeHelpers';
 import { enabledSavingsWalletIds, readWalletSavings, walletSavingsTotals } from "../utils/walletSavings";
 import { WalletGrid } from './WalletGrid';
+import { CreditCardsSection } from './CreditCardsSection';
 
 interface WalletsTabProps {
   globalData: UnifiedFinanceData;
+  selectedMonth?: string;
   setGlobalData: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
+  commitTransition?: FinanceTransitionCommitter;
+  showToast?: (msg: string) => void;
   onCommit: WalletMutationHandler;
   onIncrement: WalletMutationHandler;
   onSaveSavings?: (id: string, amount: number, expected: { balance: unknown; savings: unknown }) => WalletMutationOutcome | void;
@@ -33,8 +37,9 @@ const COLORS = [
 
 const COLOR_NAMES = ["Rose", "Amber", "Emerald", "Cyan", "Indigo", "Purple", "Pink", "Neutral", "Blue"];
 
-export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalData, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses, onViewWalletHistory, onImportNotes, onExportNotes }) => {
+export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, selectedMonth, setGlobalData, commitTransition, showToast, onCommit, onIncrement, onSaveSavings, onOpenSettings, onTransfer, onNavigateToExpenses, onViewWalletHistory, onImportNotes, onExportNotes }) => {
   const [showAdd, setShowAdd] = useState(false);
+  const [openAddCardSignal, setOpenAddCardSignal] = useState(0);
   const formId = useId();
   const returnFocusId = useRef<string | null>(null);
   const firstBalanceButtonRef = useRef<HTMLButtonElement>(null);
@@ -407,6 +412,15 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
         </details>
       )}
       <WalletGrid enabledSavingsIds={savingsEnabledIds} savings={globalData.settings?.walletSavings} onSaveSavings={onSaveSavings} firstBalanceButtonRef={firstBalanceButtonRef} wallets={globalData.wallets} milestoneWallet={globalData.settings?.milestoneWallet} savingsWallet={globalData.settings?.savingsWallet} customWallets={customWallets} onCommit={onCommit} onIncrement={onIncrement} onViewWalletHistory={onViewWalletHistory} />
+      <CreditCardsSection
+        globalData={globalData}
+        selectedMonth={selectedMonth}
+        setGlobalData={setGlobalData}
+        commitTransition={commitTransition}
+        showToast={showToast}
+        onViewHistory={onViewWalletHistory}
+        openAddSignal={openAddCardSignal}
+      />
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-subtle bg-surface-elevated px-4 py-2.5 shadow-sm"><p className="min-w-0 flex-1 text-xs leading-snug text-muted">Manage savings wallets</p>{onOpenSettings && <button type="button" onClick={onOpenSettings} className="min-h-11 shrink-0 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong">Savings settings</button>}</div>
       <div className="rounded-2xl bg-surface p-3 sm:p-4">
         <div className="flex items-center justify-between mb-3"><h2 data-guide-target="accounts" className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"><CreditCard size={14} className="text-emerald-400" /> Account Management</h2></div>
@@ -503,6 +517,9 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, setGlobalDat
         ) : (
           <div className="flex flex-col gap-2 sm:flex-row">
             <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
+            <button type="button" onClick={() => setOpenAddCardSignal(n => n + 1)} className="min-h-11 px-3.5 py-2.5 border border-dashed border-inverse/[0.15] hover:border-blue-500/50 hover:bg-blue-500/10 text-muted hover:text-blue-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 sm:shrink-0">
+              <CreditCard size={14} aria-hidden="true" /> + Credit Card
+            </button>
             {(onImportNotes || onExportNotes) && (
               <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
                 {onImportNotes && (

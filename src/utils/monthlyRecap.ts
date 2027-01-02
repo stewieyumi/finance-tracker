@@ -195,6 +195,7 @@ function resolveWalletLabel(data: UnifiedFinanceData, walletId?: string | null):
   return (
     data.settings?.customWallets?.find(w => w.id === walletId)?.label ??
     data.settings?.archivedWallets?.find(w => w.id === walletId)?.label ??
+    data.library?.creditCards?.find(c => c.id === walletId)?.label ??
     data.settings?.walletLabels?.[walletId] ??
     walletId
   );

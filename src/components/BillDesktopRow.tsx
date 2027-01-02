@@ -1,6 +1,6 @@
 import React from "react";
-import { Check, Circle, Edit2 } from "lucide-react";
-import { BillViewModel, CustomWallet } from "../types/finance";
+import { Check, Circle, CreditCard, Edit2 } from "lucide-react";
+import { BillViewModel, CreditCardAccount, CustomWallet } from "../types/finance";
 import { formatMoney } from "../utils/currency";
 import { formatDaysRemaining } from "../utils/dateHelpers";
 import { LoanProgressBadge } from "./LoanProgressBadge";
@@ -9,6 +9,7 @@ interface BillDesktopRowProps {
   bill: BillViewModel;
   selectedMonth: string;
   customWallets?: CustomWallet[];
+  creditCards?: CreditCardAccount[];
   highlightOverdue: boolean;
   onToggleStatus: (bill: BillViewModel) => void;
   onEdit: (bill: BillViewModel) => void;
@@ -18,10 +19,15 @@ export const BillDesktopRow: React.FC<BillDesktopRowProps> = ({
   bill,
   selectedMonth,
   customWallets,
+  creditCards,
   highlightOverdue,
   onToggleStatus,
   onEdit,
-}) => (
+}) => {
+  const linkedCardLabel = bill.linkedCreditCardId
+    ? creditCards?.find(card => card.id === bill.linkedCreditCardId)?.label
+    : undefined;
+  return (
     <tr key={bill.id} data-commitment-id={bill.id} tabIndex={-1} onClick={bill.paid ? undefined : () => onToggleStatus(bill)} className={`group transition-all duration-150 ${bill.paid ? "" : "cursor-pointer"} ${bill.paid ? "opacity-40 hover:opacity-70" : "hover:bg-inverse/[0.02]"} ${highlightOverdue && (bill.daysLeft ?? 0) < 0 && !bill.paid ? 'bg-amber-500/10' : ''}`}>
       <td className="py-2.5 px-2 align-top pt-3">
         <button type="button" onClick={(e) => { e.stopPropagation(); onToggleStatus(bill); }} aria-label={bill.paid ? `Mark ${bill.name} as pending` : `Mark ${bill.name} as paid`} className="flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg">
@@ -47,8 +53,9 @@ export const BillDesktopRow: React.FC<BillDesktopRowProps> = ({
       <td className="py-2.5 px-2 align-top text-muted text-[11px]">
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${bill.type === "Subscription" ? "chip-purple" : bill.type === "Loan / Installment" ? "chip-amber" : "chip-blue"}`}>{bill.type}</span>
+            <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${bill.type === "Subscription" ? "chip-purple" : bill.type === "Loan / Installment" ? "chip-amber" : bill.type === "Credit Card" ? "chip-cyan" : "chip-blue"}`}>{bill.type}</span>
             {bill.wallet && <span className="chip-wallet px-1.5 py-0.5 rounded font-semibold tracking-wider text-[9px] uppercase">{customWallets?.find(cw => cw.id === bill.wallet)?.label || bill.wallet}</span>}
+            {linkedCardLabel && <span className="inline-flex items-center gap-1 chip-cyan px-1.5 py-0.5 rounded text-[9px] font-semibold"><CreditCard size={9} aria-hidden="true" />{linkedCardLabel}</span>}
             {bill.dueDay && <span className="text-[11px] text-muted font-mono">Day {bill.dueDay}</span>}
             {bill.paid ? (
               <span className="px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide chip-emerald">Settled</span>
@@ -71,3 +78,4 @@ export const BillDesktopRow: React.FC<BillDesktopRowProps> = ({
       </td>
     </tr>
   );
+};

@@ -20,6 +20,7 @@ import {
   ShootCategory,
   ShootStatus,
   EditFormData,
+  CreditCardAccount,
   CustomWallet,
   MonthLog,
 } from "../types/finance";
@@ -52,6 +53,7 @@ interface OperationsTabProps {
     startMonth: string;
     endMonth: string;
     wallet?: string;
+    linkedCreditCardId?: string;
     monthlyOverrides?: Record<string, number>;
   }) => Bill | null;
   onDeleteBill: (id: string) => void;
@@ -100,6 +102,7 @@ interface OperationsTabProps {
   setEditForm: React.Dispatch<React.SetStateAction<EditFormData>>;
 
   customWallets?: CustomWallet[];
+  creditCards?: CreditCardAccount[];
   defaultWallet?: string;
   inflowsLabel?: string;
   inflowCategories?: string[];
@@ -154,6 +157,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
   setEditForm,
 
   customWallets,
+  creditCards,
   defaultWallet,
   inflowsLabel,
   inflowCategories,
@@ -226,6 +230,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
               editForm={editForm}
               setEditForm={setEditForm}
               customWallets={customWallets}
+              creditCards={creditCards}
               defaultWallet={defaultWallet}
               highlightOverdue={highlightOverdue}
               onImportNotes={onImportNotes ? () => onImportNotes("bills") : undefined}

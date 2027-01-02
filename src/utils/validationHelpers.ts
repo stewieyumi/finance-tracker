@@ -1,6 +1,7 @@
 import { isEmergencyFundGoal } from "./financialCheckup";
 import { isSavingsWalletIds, isWalletSavingsMap } from "./walletSavings";
 import { isMonthlyBudgetMap } from "./budgeting";
+import { isValidCreditCardAccount } from "./creditCards";
 import { isInflowMonth } from "./noDateInflows";
 import { expenseCents } from "./expenseChanges";
 import { UnifiedFinanceData } from "../types/finance";
@@ -112,19 +113,26 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     (data.budgetDistributionIds === undefined || (Array.isArray(data.budgetDistributionIds) && data.budgetDistributionIds.every(id => typeof id === 'string' && id.trim() !== '') && new Set(data.budgetDistributionIds).size === data.budgetDistributionIds.length)) &&
     Object.values(data.wallets).every(isMoney) &&
     Object.values(data.logs).every(isRecord) &&
-    data.library.bills.every(bill => isIdentifiedRecord(bill) && isMoney(bill.amount)) &&
+    data.library.bills.every(bill => isIdentifiedRecord(bill) && isMoney(bill.amount) &&
+      (bill.linkedCreditCardId === undefined || typeof bill.linkedCreditCardId === "string")) &&
     data.library.receivables.every(receivable => isIdentifiedRecord(receivable) && isMoney(receivable.amount) &&
       (receivable.endMonth === undefined || receivable.endMonth === "" || isInflowMonth(receivable.endMonth)) &&
       (receivable.linkedShootId === undefined || typeof receivable.linkedShootId === "string") &&
       (receivable.linkedExpenseId === undefined || typeof receivable.linkedExpenseId === "string")) &&
     data.library.shoots.every(isIdentifiedRecord) &&
+    (data.library.creditCards === undefined || (Array.isArray(data.library.creditCards) &&
+      data.library.creditCards.every(isValidCreditCardAccount))) &&
     (data.library.expenses === undefined || (Array.isArray(data.library.expenses) &&
       data.library.expenses.every(expense => isIdentifiedRecord(expense) && isMoney(expense.amount) &&
+        (expense.creditCardId === undefined || typeof expense.creditCardId === "string") &&
+        (expense.creditChargedAmount === undefined || expenseCents(expense.creditChargedAmount) !== null) &&
         (expense.reimbursableAmount === undefined || expenseCents(expense.reimbursableAmount) !== null) &&
         (expense.reimbursableFrom === undefined || typeof expense.reimbursableFrom === "string") &&
         (expense.linkedReceivableId === undefined || typeof expense.linkedReceivableId === "string")))) &&
     (data.library.manualTransactions === undefined || (Array.isArray(data.library.manualTransactions) &&
       data.library.manualTransactions.every(entry => isIdentifiedRecord(entry) && isMoney(entry.amount) &&
+        (entry.destinationCreditCardId === undefined || typeof entry.destinationCreditCardId === "string") &&
+        (entry.cardNonReservedDelta === undefined || expenseCents(entry.cardNonReservedDelta) !== null) &&
         (entry.transferFee === undefined || (entry.type === 'transfer' && isMoney(entry.transferFee) && entry.transferFee >= 0 &&
           Number.isSafeInteger(Math.round(entry.transferFee * 100)) && Math.abs(entry.transferFee * 100 - Math.round(entry.transferFee * 100)) <= 1e-6)))));
 }

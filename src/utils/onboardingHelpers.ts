@@ -11,6 +11,7 @@ export function hasFinancialData(data: UnifiedFinanceData): boolean {
     if (Array.isArray(lib.expenses) && lib.expenses.length > 0) return true;
     if (Array.isArray(lib.shoots) && lib.shoots.length > 0) return true;
     if (Array.isArray(lib.manualTransactions) && lib.manualTransactions.length > 0) return true;
+    if (Array.isArray(lib.creditCards) && lib.creditCards.length > 0) return true;
   }
 
   // Payday executions

@@ -55,6 +55,7 @@ import {
 } from "../utils/monthlyRecap";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
+import { computeCreditCardTotals } from "../utils/creditCards";
 
 const PaydayModal = deferredScreen(() => import("./PaydayModal")
   .then(module => ({ default: module.PaydayModal })), "Budget Plan");
@@ -82,6 +83,7 @@ interface DashboardTabProps {
   // Execution Flow
   priorityUnpaidSum: number;
   totalUnpaidCommitments: number;
+  totalCardReserve?: number;
   overdueBills: BillViewModel[];
   overdueSum: number;
   paydayAllocations: Record<string, number>;
@@ -131,6 +133,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   priorityUnpaidSum,
   totalUnpaidCommitments,
+  totalCardReserve,
   overdueBills = [],
   overdueSum = 0,
   paydayAllocations = {},
@@ -183,7 +186,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       ? (resolveYearRecapAvailability(priorYearStr, referenceDate) === "full" ? priorYearStr : null)
       : null;
   const savingsTotals = useMemo(() => walletSavingsTotals(globalData), [globalData]);
-  const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
+  const cardReserve = useMemo(
+    () => totalCardReserve ?? computeCreditCardTotals(globalData, selectedMonth).totalCardReserve,
+    [totalCardReserve, globalData, selectedMonth]
+  );
+  const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments + cardReserve);
   const reconciled = useMemo(() => reconcileWalletBalances(globalData), [globalData]);
   const { goal: featuredGoal, allGoals, reason: featuredReason } = useMemo(
     () => selectDashboardFeaturedGoal(globalData, targetMilestoneFund),
@@ -657,7 +664,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       {formatMoney(safeToSpend)}
                     </div>
                     <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
-                      Cash after savings minus all remaining unpaid commitments
+                      {cardReserve > 0
+                        ? "Cash after savings minus unpaid commitments & card swipes"
+                        : "Cash after savings minus all remaining unpaid commitments"}
                     </p>
                   </div>
 
@@ -668,6 +677,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <span className="font-mono">
                       Commitments: {formatMoney(totalUnpaidCommitments)}
                     </span>
+                    {cardReserve > 0 && (
+                      <span className="font-mono">
+                        Cards: {formatMoney(cardReserve)}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

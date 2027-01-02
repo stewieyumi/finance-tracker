@@ -157,13 +157,14 @@ export function buildTransactionHistory(
       txs.push({
         isTransfer: true,
         id: mt.id + "_dest",
-        title: mt.title + " (Receive)",
+        title: mt.destinationCreditCardId ? mt.title : mt.title + " (Receive)",
         amount: mt.amount,
         date: mt.date,
         ...(transactionTimestamp(mt.createdAt) !== undefined ? { loggedAt: new Date(mt.createdAt).toISOString() } : {}),
         type: "inflow",
         wallet: mt.destinationWallet,
-        category: mt.category || mt.type
+        category: mt.category || mt.type,
+        ...(mt.note ? { note: mt.note } : {})
       });
     }
     if (mt.type === "transfer" && typeof mt.transferFee === "number" && Number.isFinite(mt.transferFee) && mt.transferFee > 0) {

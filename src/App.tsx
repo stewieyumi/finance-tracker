@@ -767,6 +767,7 @@ const { saveShootEdit } = useShootSaveActions({
     monthIncomeCollected,
     incomeReport,
     totalUnpaidCommitments,
+    totalCardReserve,
     priorityUnpaidSum,
     overdueBills,
     overdueSum,
@@ -780,13 +781,17 @@ const { saveShootEdit } = useShootSaveActions({
   } = useFinanceCalculations(globalData, selectedMonth);
 
   const globalSettings = globalData?.settings;
+  const globalCreditCards = globalData?.library?.creditCards;
   const walletDisplayLabels = useMemo(() => {
     const map: Record<string, string> = { ...globalSettings?.walletLabels };
     [...(globalSettings?.archivedWallets ?? []), ...(globalSettings?.customWallets ?? [])].forEach(w => {
       map[w.id] = w.label;
     });
+    (globalCreditCards ?? []).forEach(c => {
+      map[c.id] = c.label;
+    });
     return map;
-  }, [globalSettings]);
+  }, [globalSettings, globalCreditCards]);
 
   const dashboardGlobalData = useMemo(() => {
     if (!globalData?.settings) return globalData;
@@ -1269,7 +1274,7 @@ const copySummaryToClipboard = async () => {
         {cashShortfall > 0 && (
           <div className="warning-material text-xs rounded-2xl px-4 py-3 flex items-center gap-2.5 leading-relaxed">
             <AlertTriangle size={14} className="shrink-0" />
-            <span>Cash available after savings is <strong className="font-mono font-semibold">{formatMoney(cashShortfall)}</strong> short of covering unpaid commitments{overdueBills.length > 0 ? ` (including ${overdueBills.length} overdue)` : ""}.</span>
+            <span>Cash available after savings is <strong className="font-mono font-semibold">{formatMoney(cashShortfall)}</strong> short of covering unpaid {totalCardReserve > 0 ? "commitments & card balances" : "commitments"}{overdueBills.length > 0 ? ` (including ${overdueBills.length} overdue)` : ""}.</span>
           </div>
         )}
 
@@ -1597,6 +1602,7 @@ const copySummaryToClipboard = async () => {
             selectedMonth={selectedMonth}
             priorityUnpaidSum={priorityUnpaidSum}
             totalUnpaidCommitments={totalUnpaidCommitments}
+            totalCardReserve={totalCardReserve}
             overdueBills={overdueBills}
             overdueSum={overdueSum}
             paydayAllocations={paydayAllocations}
@@ -1668,6 +1674,7 @@ const copySummaryToClipboard = async () => {
             editForm={editForm}
             setEditForm={setEditForm}
             customWallets={globalData?.settings?.customWallets}
+            creditCards={globalData?.library?.creditCards}
             defaultWallet={globalData?.settings?.defaultWallet}
             inflowsLabel={globalData?.settings?.inflowsLabel}
             inflowCategories={globalData?.settings?.inflowCategories}
@@ -1679,7 +1686,7 @@ const copySummaryToClipboard = async () => {
           />
         )}
 
-        {activeTab === "wallets" && <WalletsTab key={dataOwnerSub} onSaveSavings={setWalletSavings} onNavigateToExpenses={() => setActiveTab("expenses")} onViewWalletHistory={walletId => openTransactionHistory(walletId)} onTransfer={() => openLedger('transfer')} onImportNotes={() => openNotesImport("wallets")} onExportNotes={() => openNotesExport("wallets")} globalData={globalData} setGlobalData={syncedSetGlobalData} onCommit={commitWallet} onIncrement={incrementWallet} onOpenSettings={() => { setSettingsInitialTab("wallets"); setShowSettingsModal(true); }} />}
+        {activeTab === "wallets" && <WalletsTab key={dataOwnerSub} selectedMonth={selectedMonth} commitTransition={syncedCommitTransition} showToast={showToast} onSaveSavings={setWalletSavings} onNavigateToExpenses={() => setActiveTab("expenses")} onViewWalletHistory={walletId => openTransactionHistory(walletId)} onTransfer={() => openLedger('transfer')} onImportNotes={() => openNotesImport("wallets")} onExportNotes={() => openNotesExport("wallets")} globalData={globalData} setGlobalData={syncedSetGlobalData} onCommit={commitWallet} onIncrement={incrementWallet} onOpenSettings={() => { setSettingsInitialTab("wallets"); setShowSettingsModal(true); }} />}
         {activeTab === "expenses" && (
           <ErrorBoundary>
             <Suspense fallback={<p role="status" className="p-4 text-sm text-muted">Loading expenses…</p>}>
