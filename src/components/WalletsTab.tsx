@@ -319,6 +319,14 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, selectedMont
   const hasFundedWallet = reconciled.activeWallets.some(wallet => wallet.balance > 0 &&
     validateActiveWalletAssignment(wallet.id, globalData.settings, globalData.wallets).ok);
 
+  const closeAddModal = () => {
+    setShowAdd(false);
+    setEditingId(null);
+    setWalletName("");
+    setWalletUseForSavings(false);
+    setNameError("");
+  };
+
   return (
     <div data-guide-screen="wallets" className="space-y-5 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]">
       <GuideButton screen="wallets" name="Wallets" inPageHeader />
@@ -425,7 +433,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, selectedMont
       <div className="rounded-2xl bg-surface p-3 sm:p-4">
         <div className="flex items-center justify-between mb-3"><h2 data-guide-target="accounts" className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2"><CreditCard size={14} className="text-emerald-400" /> Account Management</h2></div>
         <p id={`${formId}-help`} className="mb-3 text-xs text-muted">Add cash, bank, or e-wallet accounts.</p>
-        {customWallets.length > 0 && !showAdd && (
+        {customWallets.length > 0 && (
           <div className="mb-4 overflow-hidden rounded-xl bg-surface-low divide-y divide-subtle">
             {customWallets.map(w => (
               <div key={w.id} className="flex min-h-12 items-center justify-between px-3 py-2">
@@ -449,94 +457,129 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, selectedMont
             ))}
           </details>
         )}
-        {showAdd ? (
-          <form aria-label={editingId ? "Edit wallet" : "Add wallet"} aria-describedby={`${formId}-help`} onSubmit={handleAddOrEdit} className="bg-surface border border-subtle rounded-xl p-4 space-y-4 shadow-inner">
-            <div>
-              <label htmlFor={`${formId}-name`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Account Name</label>
-              <WalletNameInput id={`${formId}-name`} ref={nameInputRef} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : `${formId}-balance-help`} type="text" suggestions={WALLET_NAME_SUGGESTIONS} placeholder="e.g., BPI, GCash, Vault..." value={walletName} onValueChange={value => { setWalletName(value); setNameError(''); }} autoFocus className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-base text-strong outline-none focus:border-emerald-500 sm:text-xs" required />
-              {!editingId && (() => {
-                const existingLower = new Set((globalData.settings?.customWallets || []).map(w => w.label.trim().toLowerCase()));
-                const available = PH_WALLET_QUICK_PRESETS.filter(p => !existingLower.has(p.label.toLowerCase()));
-                if (available.length === 0) return null;
-                return (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Quick PH wallet presets">
-                    <span className="text-[10px] font-medium text-faint mr-0.5">Quick pick:</span>
-                    {available.map(preset => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          setWalletName(preset.label);
-                          setWalletColor(preset.color);
-                          setNameError('');
-                        }}
-                        className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition ${
-                          walletName.trim().toLowerCase() === preset.label.toLowerCase()
-                            ? "border-emerald-500/50 bg-emerald-500/10 text-strong"
-                            : "border-subtle bg-surface-sunken text-muted hover:border-default hover:text-primary"
-                        }`}
-                      >
-                        <span aria-hidden="true" className={`size-2 rounded-full bg-current ${preset.color}`} />
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                );
-              })()}
-              <p id={`${formId}-balance-help`} className="mt-1 text-xs text-muted">{editingId ? 'Updating the name or color keeps the current balance.' : `New wallets start at ${getCurrencySymbol()}0. Set the current balance from the wallet list after saving.`}</p>
-              {nameError && <p id={`${formId}-name-error`} role="alert" className="mt-1 text-xs text-negative">{nameError}</p>}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
+          <button type="button" onClick={() => setOpenAddCardSignal(n => n + 1)} className="min-h-11 px-3.5 py-2.5 border border-dashed border-inverse/[0.15] hover:border-blue-500/50 hover:bg-blue-500/10 text-muted hover:text-blue-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 sm:shrink-0">
+            <CreditCard size={14} aria-hidden="true" /> + Card / Pay-Later
+          </button>
+          {(onImportNotes || onExportNotes) && (
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+              {onImportNotes && (
+                <button type="button" onClick={onImportNotes} aria-label="Import wallets from Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                  <FileText size={13} aria-hidden="true" /> Import Notes
+                </button>
+              )}
+              {onExportNotes && (
+                <button type="button" onClick={onExportNotes} aria-label="Export wallets to Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                  <Share2 size={13} aria-hidden="true" /> Export Notes
+                </button>
+              )}
             </div>
-            <div><p id={`${formId}-colors`} className="text-[10px] text-faint uppercase font-semibold mb-2 block">Accent Color</p>
-              <div role="group" aria-labelledby={`${formId}-colors`} className="flex items-center flex-wrap gap-1">{COLORS.map((c, index) => <button type="button" key={c} aria-label={`${COLOR_NAMES[index]} accent`} aria-pressed={walletColor === c} onClick={() => setWalletColor(c)} className="grid size-11 place-items-center rounded-xl hover:bg-fill"><span aria-hidden="true" className={`size-6 rounded-full bg-current ${c} border-2 transition-all duration-300 ${walletColor === c ? 'border-strong scale-110 shadow-[0_0_12px_currentColor]' : 'border-transparent opacity-40'}`} /></button>)}</div>
-            </div>
-            <label className={`flex items-start gap-3 rounded-xl border border-subtle bg-surface-sunken p-3 ${editingReservedSavings > 0 ? "opacity-80 cursor-not-allowed" : "cursor-pointer"}`}>
-              <input
-                type="checkbox"
-                checked={walletUseForSavings || editingReservedSavings > 0}
-                disabled={editingReservedSavings > 0}
-                onChange={event => setWalletUseForSavings(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                  <PiggyBank size={13} className="text-emerald-400 shrink-0" aria-hidden="true" />
-                  Use this wallet for Savings
-                </span>
-                <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                  {editingReservedSavings > 0
-                    ? "Release this wallet’s Savings in Wallets before turning this off."
-                    : "Lets you set aside a Savings reserve inside this wallet without moving money."}
-                </span>
-              </span>
-            </label>
-            <div className="flex items-center gap-2 pt-2 border-t border-inverse/[0.04]">
-              <button type="button" onClick={() => { setShowAdd(false); setEditingId(null); setWalletName(""); setWalletUseForSavings(false); }} className="min-h-11 flex-1 py-2.5 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold rounded-xl transition">Cancel</button>
-              <button type="submit" className="min-h-11 flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-emerald-900/20 transition">{editingId ? "Update" : "Save"} Account</button>
-            </div>
-          </form>
-        ) : (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
-            <button type="button" onClick={() => setOpenAddCardSignal(n => n + 1)} className="min-h-11 px-3.5 py-2.5 border border-dashed border-inverse/[0.15] hover:border-blue-500/50 hover:bg-blue-500/10 text-muted hover:text-blue-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 sm:shrink-0">
-              <CreditCard size={14} aria-hidden="true" /> + Card / Pay-Later
-            </button>
-            {(onImportNotes || onExportNotes) && (
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-                {onImportNotes && (
-                  <button type="button" onClick={onImportNotes} aria-label="Import wallets from Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
-                    <FileText size={13} aria-hidden="true" /> Import Notes
-                  </button>
-                )}
-                {onExportNotes && (
-                  <button type="button" onClick={onExportNotes} aria-label="Export wallets to Notes" className="min-h-11 px-3 py-2.5 border border-subtle bg-fill hover:bg-fill-strong text-primary text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
-                    <Share2 size={13} aria-hidden="true" /> Export Notes
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {showAdd && (
+        <Modal
+          isOpen
+          onClose={closeAddModal}
+          variant="floating"
+          ariaLabel={editingId ? "Edit Account" : "Add New Account"}
+          manageFocus
+          initialFocusRef={nameInputRef}
+        >
+          <div className={`${entryDialogStyles.card} max-w-md mx-auto`}>
+            <div className={entryDialogStyles.header}>
+              <div className="flex items-center gap-3">
+                <div className={entryDialogStyles.icon}>
+                  <Plus size={18} aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-strong leading-tight">
+                    {editingId ? "Edit Account" : "Add New Account"}
+                  </h3>
+                  <p className="text-[11px] text-muted">
+                    Cash, bank, or e-wallet account
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close account form"
+                onClick={closeAddModal}
+                className={entryDialogStyles.close}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <form aria-label={editingId ? "Edit wallet" : "Add wallet"} aria-describedby={`${formId}-help`} onSubmit={handleAddOrEdit} className="space-y-4">
+              <div>
+                <label htmlFor={`${formId}-name`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Account Name</label>
+                <WalletNameInput id={`${formId}-name`} ref={nameInputRef} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : `${formId}-balance-help`} type="text" suggestions={WALLET_NAME_SUGGESTIONS} placeholder="e.g., BPI, GCash, Vault..." value={walletName} onValueChange={value => { setWalletName(value); setNameError(''); }} autoFocus className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-base text-strong outline-none focus:border-emerald-500 sm:text-xs" required />
+                {!editingId && (() => {
+                  const existingLower = new Set((globalData.settings?.customWallets || []).map(w => w.label.trim().toLowerCase()));
+                  const available = PH_WALLET_QUICK_PRESETS.filter(p => !existingLower.has(p.label.toLowerCase()));
+                  if (available.length === 0) return null;
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Quick PH wallet presets">
+                      <span className="text-[10px] font-medium text-faint mr-0.5">Quick pick:</span>
+                      {available.map(preset => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setWalletName(preset.label);
+                            setWalletColor(preset.color);
+                            setNameError('');
+                          }}
+                          className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition ${
+                            walletName.trim().toLowerCase() === preset.label.toLowerCase()
+                              ? "border-emerald-500/50 bg-emerald-500/10 text-strong"
+                              : "border-subtle bg-surface-sunken text-muted hover:border-default hover:text-primary"
+                          }`}
+                        >
+                          <span aria-hidden="true" className={`size-2 rounded-full bg-current ${preset.color}`} />
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+                <p id={`${formId}-balance-help`} className="mt-1 text-xs text-muted">{editingId ? 'Updating the name or color keeps the current balance.' : `New wallets start at ${getCurrencySymbol()}0. Set the current balance from the wallet list after saving.`}</p>
+                {nameError && <p id={`${formId}-name-error`} role="alert" className="mt-1 text-xs text-negative">{nameError}</p>}
+              </div>
+              <div><p id={`${formId}-colors`} className="text-[10px] text-faint uppercase font-semibold mb-2 block">Accent Color</p>
+                <div role="group" aria-labelledby={`${formId}-colors`} className="flex items-center flex-wrap gap-1">{COLORS.map((c, index) => <button type="button" key={c} aria-label={`${COLOR_NAMES[index]} accent`} aria-pressed={walletColor === c} onClick={() => setWalletColor(c)} className="grid size-11 place-items-center rounded-xl hover:bg-fill"><span aria-hidden="true" className={`size-6 rounded-full bg-current ${c} border-2 transition-all duration-300 ${walletColor === c ? 'border-strong scale-110 shadow-[0_0_12px_currentColor]' : 'border-transparent opacity-40'}`} /></button>)}</div>
+              </div>
+              <label className={`flex items-start gap-3 rounded-xl border border-subtle bg-surface-sunken p-3 ${editingReservedSavings > 0 ? "opacity-80 cursor-not-allowed" : "cursor-pointer"}`}>
+                <input
+                  type="checkbox"
+                  checked={walletUseForSavings || editingReservedSavings > 0}
+                  disabled={editingReservedSavings > 0}
+                  onChange={event => setWalletUseForSavings(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                    <PiggyBank size={13} className="text-emerald-400 shrink-0" aria-hidden="true" />
+                    Use this wallet for Savings
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                    {editingReservedSavings > 0
+                      ? "Release this wallet’s Savings in Wallets before turning this off."
+                      : "Lets you set aside a Savings reserve inside this wallet without moving money."}
+                  </span>
+                </span>
+              </label>
+              <div className="flex items-center gap-2 pt-2 border-t border-inverse/[0.04]">
+                <button type="button" onClick={closeAddModal} className="min-h-11 flex-1 py-2.5 bg-inverse/[0.05] hover:bg-inverse/[0.1] text-xs font-semibold rounded-xl transition">Cancel</button>
+                <button type="submit" className="min-h-11 flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-emerald-900/20 transition">{editingId ? "Update" : "Save"} Account</button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
 
       {archiveReassign && (
         <Modal
