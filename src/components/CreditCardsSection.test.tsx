@@ -147,8 +147,9 @@ describe("BillAddModal Credit Card & Installment helpers", () => {
 
     // Linked Card selector stays hidden when user has no credit cards
     expect(screen.queryByLabelText(/Linked Card/i)).toBeNull();
-    // Simple "Credit Card" bill type option is available
+    // Simple "Credit Card" and "Pay-Later" bill type options are available
     expect(screen.getByRole("option", { name: "Credit Card" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Pay-Later" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/Total Price/i), { target: { value: "78000" } });
     fireEvent.click(screen.getByRole("button", { name: "12m" }));

@@ -278,8 +278,15 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const milestoneBalance = goal.amount;
 
   const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
+  const creditCardTotals = useMemo(
+    () => computeCreditCardTotals(globalData, selectedMonth, debt),
+    [globalData, selectedMonth, debt]
+  );
   const debtLoans = debt.activeLoans;
   const totalDebtPrincipal = debt.remainingScheduled;
+  const cardDebtOwed = creditCardTotals.totalBalanceOwed;
+  const activeCardDebtCount = creditCardTotals.cards.filter(item => item.balanceOwed > 0).length;
+  const combinedActiveDebt = Math.round((totalDebtPrincipal + cardDebtOwed) * 100) / 100;
 
   const unpaidCount = useMemo(() => {
     if (activeBills && activeBills.length > 0) {
@@ -824,22 +831,32 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       </h2>
                     </div>
                     <span className="text-[10px] text-faint font-mono">
-                      {debt.isComplete ? `${debtLoans.length} ${debtLoans.length === 1 ? "Active Loan" : "Active Loans"}` : "Review loan history"}
+                      {!debt.isComplete
+                        ? "Review loan history"
+                        : cardDebtOwed > 0 && debtLoans.length > 0
+                          ? `${debtLoans.length} ${debtLoans.length === 1 ? "Loan" : "Loans"} · ${activeCardDebtCount} ${activeCardDebtCount === 1 ? "Card" : "Cards"}`
+                          : cardDebtOwed > 0
+                            ? `${activeCardDebtCount} ${activeCardDebtCount === 1 ? "Active Card" : "Active Cards"}`
+                            : `${debtLoans.length} ${debtLoans.length === 1 ? "Active Loan" : "Active Loans"}`}
                     </span>
                   </div>
 
                   <div className="my-auto">
                     <div className="text-2xl sm:text-3xl font-bold font-mono text-strong tracking-tight">
-                      {!debt.isComplete ? "Review needed" : debtLoans.length > 0
-                        ? formatMoney(totalDebtPrincipal)
+                      {!debt.isComplete ? "Review needed" : (debtLoans.length > 0 || cardDebtOwed > 0)
+                        ? formatMoney(combinedActiveDebt)
                         : formatMoney(0)}
                     </div>
                     <p className="text-xs text-muted mt-0.5 sm:mt-1 font-medium">
-                      {!debt.isComplete ? "Some records need review before calculating debt" : debtLoans.length > 0
-                        ? debt.upcomingLoans.length > 0
-                          ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatMoney(debt.upcomingScheduled) : "review needed"})`
-                          : "Remaining scheduled payments, including archived debt"
-                        : debt.upcomingLoans.length > 0 ? `${debt.upcomingLoans.length} upcoming plans tracked separately` : "No active installment debt obligations"}
+                      {!debt.isComplete ? "Some records need review before calculating debt" : debtLoans.length > 0 && cardDebtOwed > 0
+                        ? `Installments ${formatMoney(totalDebtPrincipal)} · Cards ${formatMoney(cardDebtOwed)}`
+                        : debtLoans.length > 0
+                          ? debt.upcomingLoans.length > 0
+                            ? `Active remaining · +${debt.upcomingLoans.length} upcoming (${debt.upcomingScheduled !== null ? formatMoney(debt.upcomingScheduled) : "review needed"})`
+                            : "Remaining scheduled payments, including archived debt"
+                          : cardDebtOwed > 0
+                            ? "Regular credit card & Pay-Later balances owed"
+                            : debt.upcomingLoans.length > 0 ? `${debt.upcomingLoans.length} upcoming plans tracked separately` : "No active installment debt obligations"}
                     </p>
                   </div>
 

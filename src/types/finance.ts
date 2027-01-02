@@ -1,4 +1,4 @@
-export type BillType = "Bill" | "Subscription" | "Loan / Installment" | "Credit Card";
+export type BillType = "Bill" | "Subscription" | "Loan / Installment" | "Credit Card" | "Pay-Later";
 export type CreditCardKind = "credit_card" | "pay_later";
 export type CreditStartingBalanceMode = "pay_in_full" | "pay_over_time";
 
@@ -427,7 +427,7 @@ export interface AppNotification {
   message: string;
   amount?: number;
   date?: string;
-  actionRoute?: "operations/bills" | "operations/inflows" | "expenses" | "budget/distribute" | "settings/quick-expense";
+  actionRoute?: "operations/bills" | "operations/inflows" | "expenses" | "wallets" | "budget/distribute" | "settings/quick-expense";
   incomeReceipt?: ReceivedIncomeDraft;
   targetId?: string;
   isGroup?: boolean;

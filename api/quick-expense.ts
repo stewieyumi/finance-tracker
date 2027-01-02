@@ -26,14 +26,39 @@ function finance(raw: unknown) {
       !object(data.library) || !Array.isArray(data.library.bills) || !Array.isArray(data.library.receivables) ||
       !Array.isArray(data.library.shoots) || !object(data.settings) || !object(data.logs) ||
       (data.library.expenses !== undefined && !Array.isArray(data.library.expenses)) ||
-      (data.library.manualTransactions !== undefined && !Array.isArray(data.library.manualTransactions))) return null;
+      (data.library.manualTransactions !== undefined && !Array.isArray(data.library.manualTransactions)) ||
+      (data.library.creditCards !== undefined && !Array.isArray(data.library.creditCards))) return null;
   return { data, revision };
 }
 function usableWallet(data: Record<string, any>, id: string) {
   return Number.isFinite(data.wallets[id]) && !data.settings.archivedWallets?.some((wallet: { id: string }) => wallet.id === id);
 }
+function findActiveCreditCard(data: Record<string, any>, id: string) {
+  if (!Array.isArray(data.library?.creditCards)) return undefined;
+  const card = data.library.creditCards.find((entry: Record<string, any>) => object(entry) && entry.id === id && !entry.archived);
+  if (!card) return undefined;
+  const owed = exactBalanceCents(card.balanceOwed);
+  return owed !== null && owed >= 0 ? card : undefined;
+}
+function usableAccount(data: Record<string, any>, id: string) {
+  return usableWallet(data, id) || Boolean(findActiveCreditCard(data, id));
+}
+function activeAccountIds(data: Record<string, any>): string[] {
+  const cashIds = Object.keys(data.wallets).filter(id => usableWallet(data, id));
+  const cardIds = Array.isArray(data.library?.creditCards)
+    ? data.library.creditCards
+        .filter((card: Record<string, any>) => object(card) && typeof card.id === "string" && Boolean(findActiveCreditCard(data, card.id)))
+        .map((card: Record<string, any>) => card.id as string)
+    : [];
+  return [...cashIds, ...cardIds];
+}
 function label(data: Record<string, any>, id: string) {
-  return String(data.settings.customWallets?.find((wallet: { id: string }) => wallet.id === id)?.label ?? data.settings.walletLabels?.[id] ?? id).slice(0, 120);
+  return String(
+    data.settings.customWallets?.find((wallet: { id: string }) => wallet.id === id)?.label ??
+    data.library?.creditCards?.find((card: { id: string }) => card.id === id)?.label ??
+    data.settings.walletLabels?.[id] ??
+    id
+  ).slice(0, 120);
 }
 function validDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -142,10 +167,10 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         if (!digest || !existing || existing.expiresAt <= Date.now()) return fail(409, "Create a shortcut connection first.");
         const record = finance(await redis.get(`finance_data_g_${profile.sub}`));
         if (!record) return fail(409, "Sync your app before refreshing a shortcut.");
-        const activeIds = Object.keys(record.data.wallets).filter(id => usableWallet(record.data, id));
-        const preferredWalletId = typeof body.walletId === "string" && usableWallet(record.data, body.walletId)
+        const activeIds = activeAccountIds(record.data);
+        const preferredWalletId = typeof body.walletId === "string" && usableAccount(record.data, body.walletId)
           ? body.walletId
-          : usableWallet(record.data, existing.walletId) ? existing.walletId : activeIds[0];
+          : usableAccount(record.data, existing.walletId) ? existing.walletId : activeIds[0];
         if (!preferredWalletId) return fail(400, "Choose an active, synced wallet.");
         const updated: Connection = {
           id: existing.id,
@@ -163,11 +188,11 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       if (body.action === "connect") {
         const record = finance(await redis.get(`finance_data_g_${profile.sub}`));
         if (!record) return fail(409, "Sync your app before connecting a shortcut.");
-        if (typeof body.walletId !== "string" || !usableWallet(record.data, body.walletId)) return fail(400, "Choose an active, synced wallet.");
+        if (typeof body.walletId !== "string" || !usableAccount(record.data, body.walletId)) return fail(400, "Choose an active, synced wallet.");
         const token = "ftqe_" + randomBytes(32).toString("hex");
         const digest = hash(token);
         const connection: Connection = { id: randomUUID(), sub: profile.sub, walletId: body.walletId, walletLabel: label(record.data, body.walletId), expiresAt: Date.now() + CONNECTION_TTL * 1000,
-          ...(body.walletSelection === "each-run" ? { walletIds: Object.keys(record.data.wallets).filter(id => usableWallet(record.data, id)) } : {}) };
+          ...(body.walletSelection === "each-run" ? { walletIds: activeAccountIds(record.data) } : {}) };
         if (await redis.eval(REPLACE_CONNECTION, [ownerKey, PREFIX + digest, accountEpochKey(profile.sub)], [PREFIX, digest, JSON.stringify(connection), CONNECTION_TTL, profile.accountEpoch ?? ""]) === "revoked") return fail(401, "Account changed. Reconnect in the app.");
         return res.status(200).json({ connected: true, token, walletId: connection.walletId, walletLabel: connection.walletLabel, walletSelection: connection.walletIds ? "each-run" : "fixed", expiresAt: connection.expiresAt });
       }
@@ -202,7 +227,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     if (action === "wallets") {
       const record = finance(await redis.get(`finance_data_g_${connection.sub}`));
       if (!record) return fail(409, "Sync your app before choosing a wallet.");
-      const ids = [connection.walletId, ...allowedWallets.filter(id => id !== connection.walletId)].filter(id => allowedWallets.includes(id) && usableWallet(record.data, id));
+      const ids = [connection.walletId, ...allowedWallets.filter(id => id !== connection.walletId)].filter(id => allowedWallets.includes(id) && usableAccount(record.data, id));
       if (!ids.length) return fail(409, "No connected wallets are available. Replace the connection in Settings.");
       const walletChoices = new Map<string, string>();
       for (const id of ids) {
@@ -245,38 +270,89 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         if (!record || typeof raw !== "string") return fail(409, "Sync your app before saving shortcut transfers.");
         const { data, revision } = record;
         if (revision >= Number.MAX_SAFE_INTEGER) return fail(503, "Sync needs attention. Open Finance Tracker.");
-        if (!usableWallet(data, fromWalletId) || !usableWallet(data, toWalletId)) return fail(409, "A selected wallet is missing or archived. Refresh your connection in Settings.");
+        if (!usableWallet(data, fromWalletId)) return fail(409, "Transfers must start from an active cash wallet.");
+        const targetCard = findActiveCreditCard(data, toWalletId);
+        if (!targetCard && !usableWallet(data, toWalletId)) return fail(409, "A selected wallet is missing or archived. Refresh your connection in Settings.");
         if (data.library.manualTransactions?.some((entry: { id: string }) => entry.id === txId)) return fail(409, "This transfer is already recorded. Check History before trying again.");
         const amountCents = Math.round(amount * 100);
         const feeCents = Math.round(transferFee * 100);
         const fromBalanceCents = exactBalanceCents(data.wallets[fromWalletId]);
-        const toBalanceCents = exactBalanceCents(data.wallets[toWalletId]);
-        if (fromBalanceCents === null || toBalanceCents === null) return fail(409, "A connected wallet balance needs review in the app.");
+        if (fromBalanceCents === null) return fail(409, "A connected wallet balance needs review in the app.");
         if (fromBalanceCents < amountCents + feeCents) return fail(409, "Insufficient balance in the source wallet.");
-        const nextToCents = toBalanceCents + amountCents;
-        if (!Number.isSafeInteger(nextToCents)) return fail(409, "The destination wallet balance would be out of range.");
         const fromLabel = label(data, fromWalletId);
         const toLabel = label(data, toWalletId);
-        const tx = {
-          id: txId,
-          title: rawTitle || `Transfer: ${fromLabel} → ${toLabel}`,
-          amount,
-          ...(transferFee > 0 ? { transferFee } : {}),
-          type: "transfer",
-          wallet: fromWalletId,
-          destinationWallet: toWalletId,
-          category: "Transfer",
-          date: body.date,
-          createdAt: Date.now(),
-          postingMode: "wallet",
-        };
-        const next = {
-          ...data,
-          wallets: { ...data.wallets, [fromWalletId]: (fromBalanceCents - amountCents - feeCents) / 100, [toWalletId]: nextToCents / 100 },
-          library: { ...data.library, manualTransactions: [tx, ...(data.library.manualTransactions ?? [])] },
-          updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
-        };
-        const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Transferred ₱${amount.toFixed(2)} from ${fromLabel} to ${toLabel}${transferFee > 0 ? ` (₱${transferFee.toFixed(2)} fee)` : ""}.` });
+        let next: Record<string, any>;
+        let message: string;
+        if (targetCard) {
+          const owedCents = exactBalanceCents(targetCard.balanceOwed);
+          if (owedCents === null || owedCents < 0) return fail(409, "The selected card balance needs review in the app.");
+          if (owedCents === 0) return fail(409, `${toLabel} already has a zero balance.`);
+          if (amountCents > owedCents) return fail(409, `Payment cannot exceed the current balance owed on ${toLabel}.`);
+          const rawNonReserved = targetCard.nonReservedBalance === undefined ? 0 : (exactBalanceCents(targetCard.nonReservedBalance) ?? 0);
+          const currentNonReservedCents = Math.min(owedCents, Math.max(0, rawNonReserved));
+          const currentReservedCents = Math.max(0, owedCents - currentNonReservedCents);
+          const paidReservedCents = Math.min(amountCents, currentReservedCents);
+          const nonReservedDeltaCents = amountCents - paidReservedCents;
+          const nextNonReservedCents = Math.max(0, currentNonReservedCents - nonReservedDeltaCents);
+          const updatedCard: Record<string, any> = {
+            ...targetCard,
+            balanceOwed: (owedCents - amountCents) / 100,
+          };
+          if (nextNonReservedCents > 0) updatedCard.nonReservedBalance = nextNonReservedCents / 100;
+          else delete updatedCard.nonReservedBalance;
+          const tx = {
+            id: txId,
+            title: rawTitle || `Card Payment · ${toLabel}`,
+            amount,
+            ...(transferFee > 0 ? { transferFee } : {}),
+            type: "transfer",
+            wallet: fromWalletId,
+            destinationWallet: toWalletId,
+            destinationCreditCardId: targetCard.id,
+            ...(nonReservedDeltaCents > 0 ? { cardNonReservedDelta: nonReservedDeltaCents / 100 } : {}),
+            category: "Card Payment",
+            date: body.date,
+            createdAt: Date.now(),
+            postingMode: "wallet",
+          };
+          next = {
+            ...data,
+            wallets: { ...data.wallets, [fromWalletId]: (fromBalanceCents - amountCents - feeCents) / 100 },
+            library: {
+              ...data.library,
+              creditCards: data.library.creditCards.map((entry: Record<string, any>) => entry.id === targetCard.id ? updatedCard : entry),
+              manualTransactions: [tx, ...(data.library.manualTransactions ?? [])],
+            },
+            updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
+          };
+          message = `Paid ₱${amount.toFixed(2)} toward ${toLabel} from ${fromLabel}${transferFee > 0 ? ` (₱${transferFee.toFixed(2)} fee)` : ""}.`;
+        } else {
+          const toBalanceCents = exactBalanceCents(data.wallets[toWalletId]);
+          if (toBalanceCents === null) return fail(409, "A connected wallet balance needs review in the app.");
+          const nextToCents = toBalanceCents + amountCents;
+          if (!Number.isSafeInteger(nextToCents)) return fail(409, "The destination wallet balance would be out of range.");
+          const tx = {
+            id: txId,
+            title: rawTitle || `Transfer: ${fromLabel} → ${toLabel}`,
+            amount,
+            ...(transferFee > 0 ? { transferFee } : {}),
+            type: "transfer",
+            wallet: fromWalletId,
+            destinationWallet: toWalletId,
+            category: "Transfer",
+            date: body.date,
+            createdAt: Date.now(),
+            postingMode: "wallet",
+          };
+          next = {
+            ...data,
+            wallets: { ...data.wallets, [fromWalletId]: (fromBalanceCents - amountCents - feeCents) / 100, [toWalletId]: nextToCents / 100 },
+            library: { ...data.library, manualTransactions: [tx, ...(data.library.manualTransactions ?? [])] },
+            updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
+          };
+          message = `Transferred ₱${amount.toFixed(2)} from ${fromLabel} to ${toLabel}${transferFee > 0 ? ` (₱${transferFee.toFixed(2)} fee)` : ""}.`;
+        }
+        const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message });
         const meta = JSON.stringify({ revision: revision + 1, updatedAt: next.updatedAt });
         const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey, metaKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL, meta]);
         if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");
@@ -308,7 +384,14 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
         if (!record || typeof raw !== "string") return fail(409, "Sync your app before adding money via shortcut.");
         const { data, revision } = record;
         if (revision >= Number.MAX_SAFE_INTEGER) return fail(503, "Sync needs attention. Open Finance Tracker.");
-        if (!usableWallet(data, selectedWallet)) return fail(409, "The connected wallet is missing or archived. Refresh your connection in Settings.");
+        if (!usableWallet(data, selectedWallet)) {
+          return fail(
+            409,
+            findActiveCreditCard(data, selectedWallet)
+              ? "Choose a cash wallet to add money."
+              : "The connected wallet is missing or archived. Refresh your connection in Settings."
+          );
+        }
         if (data.library.manualTransactions?.some((entry: { id: string }) => entry.id === txId)) return fail(409, "This entry is already recorded. Check History before trying again.");
         const amountCents = Math.round(amount * 100);
         const balanceCents = exactBalanceCents(data.wallets[selectedWallet]);
@@ -360,15 +443,44 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       if (!record || typeof raw !== "string") return fail(409, "Sync your app before saving shortcut expenses.");
       const { data, revision } = record;
       if (revision >= Number.MAX_SAFE_INTEGER) return fail(503, "Sync needs attention. Open Finance Tracker.");
-      if (!usableWallet(data, expense.wallet)) return fail(409, "The connected wallet is missing or archived. Reconnect in Settings.");
+      const targetCard = findActiveCreditCard(data, expense.wallet);
+      if (!targetCard && !usableWallet(data, expense.wallet)) return fail(409, "The connected wallet is missing or archived. Reconnect in Settings.");
       // Keep deduplication even if a receipt cache is missing, or a later owner reversal removed the receipt's expense.
       if (data.library.expenses?.some((entry: { id: string }) => entry.id === expense.id)) return fail(409, "This expense is already recorded. Check History before trying again.");
       const cents = Math.round(expense.amount * 100);
-      const balanceCents = exactBalanceCents(data.wallets[expense.wallet]);
-      if (balanceCents === null) return fail(409, "The connected wallet balance needs review in the app.");
-      if (balanceCents < cents || data.wallets[expense.wallet] < expense.amount) return fail(409, "Insufficient balance in the connected wallet.");
-      const next = { ...data, wallets: { ...data.wallets, [expense.wallet]: (balanceCents - cents) / 100 }, library: { ...data.library, expenses: [expense, ...(data.library.expenses ?? [])] }, updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0) };
-      const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message: `Saved ₱${expense.amount.toFixed(2)} to ${label(data, expense.wallet)}.` });
+      let next: Record<string, any>;
+      let message: string;
+      if (targetCard) {
+        const owedCents = exactBalanceCents(targetCard.balanceOwed);
+        if (owedCents === null || owedCents < 0) return fail(409, "The connected card balance needs review in the app.");
+        const nextOwedCents = owedCents + cents;
+        if (!Number.isSafeInteger(nextOwedCents)) return fail(409, "The updated card balance would be out of range.");
+        const cardExpense = {
+          ...expense,
+          deductedAmount: 0,
+          creditCardId: targetCard.id,
+          creditChargedAmount: expense.amount,
+        };
+        next = {
+          ...data,
+          library: {
+            ...data.library,
+            creditCards: data.library.creditCards.map((entry: Record<string, any>) =>
+              entry.id === targetCard.id ? { ...entry, balanceOwed: nextOwedCents / 100 } : entry
+            ),
+            expenses: [cardExpense, ...(data.library.expenses ?? [])],
+          },
+          updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0),
+        };
+        message = `Saved ₱${expense.amount.toFixed(2)} on ${label(data, targetCard.id)}.`;
+      } else {
+        const balanceCents = exactBalanceCents(data.wallets[expense.wallet]);
+        if (balanceCents === null) return fail(409, "The connected wallet balance needs review in the app.");
+        if (balanceCents < cents || data.wallets[expense.wallet] < expense.amount) return fail(409, "Insufficient balance in the connected wallet.");
+        next = { ...data, wallets: { ...data.wallets, [expense.wallet]: (balanceCents - cents) / 100 }, library: { ...data.library, expenses: [expense, ...(data.library.expenses ?? [])] }, updatedAt: Math.max(Date.now(), Number(data.updatedAt) || 0) };
+        message = `Saved ₱${expense.amount.toFixed(2)} to ${label(data, expense.wallet)}.`;
+      }
+      const receipt = JSON.stringify({ fingerprint, revision: revision + 1, message });
       const meta = JSON.stringify({ revision: revision + 1, updatedAt: next.updatedAt });
       const result = await redis.eval(SAVE_SHORTCUT_EXPENSE, [financeKey, connectionKey, OWNER + connection.sub, receiptKey, metaKey], [rawConnection!, digest, raw, JSON.stringify({ data: next, revision: revision + 1 }), receipt, CONNECTION_TTL, meta]);
       if (result === "revoked") return fail(401, "This shortcut was disconnected. Reconnect in Settings.");

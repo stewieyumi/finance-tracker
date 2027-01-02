@@ -4,6 +4,7 @@ import { useMemo, useState, useEffect } from "react";
 import { AppNotification, UnifiedFinanceData } from "../types/finance";
 import { formatCompactMoney } from "../utils/currency";
 import { getMonthKey, parseMonthKey, parseDateKey, getMonthRange } from "../utils/dateHelpers";
+import { computeCreditCardTotals } from "../utils/creditCards";
 import { transactionDay, transactionTimestamp } from "../utils/transactionDates";
 import { getFinanceAuth } from "../utils/financeAuth";
 import {
@@ -109,6 +110,25 @@ export function deriveNotifications(
       });
     }
   });
+
+  // 1b. Upcoming Credit Card & Pay-Later Statements (due within 3 days)
+  const cardTotals = computeCreditCardTotals(globalData, currentRealMonthKey, undefined, currentDate);
+  for (const summary of cardTotals.cards) {
+    if (!summary.dueSchedule || summary.currentBillDue <= 0) continue;
+    const daysLeft = summary.dueSchedule.daysUntilDue;
+    if (daysLeft <= 3) {
+      const dueText = daysLeft === 0 ? "due today" : daysLeft === 1 ? "due tomorrow" : `due in ${daysLeft} days`;
+      upcomingBills.push({
+        id: `upcoming_card_${summary.card.id}_${summary.dueSchedule.dueMonthKey}`,
+        type: "upcoming_commitment",
+        title: `${summary.card.kind === "pay_later" ? "Pay-Later Due" : "Card Due"}: ${summary.card.label}`,
+        message: `${summary.card.label} (${fmtMoney(summary.currentBillDue)}) is ${dueText}.`,
+        amount: summary.currentBillDue,
+        actionRoute: "wallets",
+        targetId: summary.card.id,
+      });
+    }
+  }
 
   // Decision 7: Overdue commitments remain individually derived
   const activeOverdueBills = overdueBills.filter(n => !dismissed[n.id]);

@@ -15,6 +15,8 @@ import { isValidFinanceBackup } from "./validationHelpers";
 import { applyLedgerDelete, applyLedgerSave } from "../components/HistoricalLedgerModal";
 import { calculateSafeToSpend } from "./financialAnalytics";
 import { walletSavingsTotals } from "./walletSavings";
+import { deriveNotifications } from "../hooks/useNotifications";
+import { applyBillEdit } from "../hooks/useBillSaveActions";
 
 function makeBaseData(): UnifiedFinanceData {
   return {
@@ -423,5 +425,172 @@ describe("creditCards accounting & financial safety", () => {
       },
     ];
     expect(isValidFinanceBackup(badNonReserved)).toBe(false);
+  });
+
+  it("splits Due Now vs Next Cycle using statementDay, combines linked installments, and derives due-date notifications", () => {
+    const created = applyCreditCardSave(makeBaseData(), {
+      label: "BPI Rewards",
+      kind: "credit_card",
+      creditLimit: 100000,
+      statementDay: 25,
+      dueDay: 4,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const cardId = created.card.id;
+
+    // Swipe ₱4,000 BEFORE Dec 25 cutoff and ₱2,000 AFTER Dec 25 cutoff
+    const s1 = applyExpenseSave(
+      created.data,
+      {
+        merchant: "Groceries",
+        amount: "4000",
+        category: "Food & Dining",
+        wallet: cardId,
+        date: "2026-12-20",
+      },
+      "2026-12-20T12:00:00.000Z"
+    );
+    expect(s1.ok).toBe(true);
+    if (!s1.ok) return;
+
+    const s2 = applyExpenseSave(
+      s1.data,
+      {
+        merchant: "Coffee",
+        amount: "2000",
+        category: "Food & Dining",
+        wallet: cardId,
+        date: "2026-12-28",
+      },
+      "2026-12-28T12:00:00.000Z"
+    );
+    expect(s2.ok).toBe(true);
+    if (!s2.ok) return;
+
+    const withInstallment: UnifiedFinanceData = {
+      ...s2.data,
+      library: {
+        ...s2.data.library,
+        bills: [
+          {
+            id: "b_phone",
+            name: "iPhone",
+            amount: 6500,
+            dueDay: "4",
+            type: "Loan / Installment",
+            wallet: "bpi_cash",
+            linkedCreditCardId: cardId,
+            startMonth: "January 2027",
+            endMonth: "December 2027",
+          },
+        ],
+      },
+    };
+
+    const refDate = new Date(2027, 0, 2, 12, 0, 0); // Jan 2, 2027 (2 days before Due Day 4)
+    const totals = computeCreditCardTotals(withInstallment, "January 2027", undefined, refDate);
+    const summary = totals.cards[0];
+    expect(summary.statementCycle).toEqual({
+      lastCutoffDate: "2026-12-25",
+      dueThisCycle: 4000,
+      nextCycle: 2000,
+    });
+    expect(summary.currentBillDue).toBe(4000);
+    expect(summary.linkedMonthInstallmentDue).toBe(6500);
+    expect(summary.combinedMonthStatement).toBe(10500);
+    expect(summary.dueSchedule).toEqual({
+      dueDate: "2027-01-04",
+      dueMonthKey: "January 2027",
+      daysUntilDue: 2,
+    });
+
+    // Notification derived for upcoming card due in 2 days (routes to Wallets)
+    const notifs = deriveNotifications(withInstallment, refDate);
+    const cardNotif = notifs.find(n => n.targetId === cardId);
+    expect(cardNotif).toBeDefined();
+    expect(cardNotif?.title).toBe("Card Due: BPI Rewards");
+    expect(cardNotif?.actionRoute).toBe("wallets");
+    expect(cardNotif?.amount).toBe(4000);
+
+    // Paying ₱4,000 clears current statement while keeping ₱2,000 in Next Cycle & removes due alert
+    const paidStatement = applyCreditCardPayment(withInstallment, {
+      cardId,
+      sourceWalletId: "bpi_cash",
+      amount: 4000,
+      date: "2027-01-02",
+    });
+    expect(paidStatement.ok).toBe(true);
+    if (!paidStatement.ok) return;
+
+    const afterPay = computeCreditCardTotals(paidStatement.data, "January 2027", undefined, refDate).cards[0];
+    expect(afterPay.statementCycle?.dueThisCycle).toBe(0);
+    expect(afterPay.statementCycle?.nextCycle).toBe(2000);
+    expect(afterPay.currentBillDue).toBe(0);
+
+    const notifsAfterPay = deriveNotifications(paidStatement.data, refDate);
+    expect(notifsAfterPay.find(n => n.targetId === cardId)).toBeUndefined();
+  });
+
+  it("connects existing Loan / Installment bills directly from a Pay-Later save and via 1-tap monthOnly bill edit", () => {
+    const base = makeBaseData();
+    base.library.bills = [
+      {
+        id: "b_spay",
+        name: "Shopee Order",
+        amount: 1500,
+        dueDay: "5",
+        type: "Loan / Installment",
+        wallet: "bpi_cash",
+        startMonth: "January 2027",
+        endMonth: "April 2027",
+      },
+      {
+        id: "b_tiktok",
+        name: "TikTok Gadget",
+        amount: 1000,
+        dueDay: "10",
+        type: "Loan / Installment",
+        wallet: "bpi_cash",
+        startMonth: "January 2027",
+        endMonth: "March 2027",
+      },
+    ];
+
+    // Add SPayLater and connect existing "b_spay" installment right in the card save
+    const saved = applyCreditCardSave(base, {
+      label: "SPayLater",
+      kind: "pay_later",
+      creditLimit: 20000,
+      dueDay: 4,
+      startingBalance: 500,
+      startingBalanceMode: "pay_in_full",
+      linkedBillIds: ["b_spay"],
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    expect(saved.data.library.bills.find(b => b.id === "b_spay")?.linkedCreditCardId).toBe(saved.card.id);
+    expect(saved.data.library.bills.find(b => b.id === "b_tiktok")?.linkedCreditCardId).toBeUndefined();
+    const totals = computeCreditCardTotals(saved.data, "January 2027", undefined, new Date(2027, 0, 2, 12));
+    expect(totals.cards[0].installmentHold).toBe(6000); // 1,500 * 4m
+
+    // Pay-Later due notification uses "Pay-Later Due:" prefix
+    const notifs = deriveNotifications(saved.data, new Date(2027, 0, 2, 12));
+    expect(notifs.find(n => n.targetId === saved.card.id)?.title).toBe("Pay-Later Due: SPayLater");
+
+    // 1-tap linking in BillEditModal works even under default "monthOnly" scope
+    const edited = applyBillEdit(
+      saved.data,
+      "b_tiktok",
+      { amount: 1000, linkedCreditCardId: saved.card.id },
+      "January 2027",
+      "monthOnly"
+    );
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.data.library.bills.find(b => b.id === "b_tiktok")?.linkedCreditCardId).toBe(saved.card.id);
+    const updatedTotals = computeCreditCardTotals(edited.data, "January 2027", undefined, new Date(2027, 0, 2, 12));
+    expect(updatedTotals.cards[0].installmentHold).toBe(9000); // 6,000 + 3,000
   });
 });

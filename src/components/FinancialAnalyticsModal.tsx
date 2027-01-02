@@ -78,6 +78,10 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   const monthlyDepositNeeded = calculateMonthlyDepositNeeded(targetFund, goalBalance, goalMonths);
 
   const debt = useMemo(() => reconcileDebt(globalData, selectedMonth), [globalData, selectedMonth]);
+  const creditCardTotals = useMemo(
+    () => computeCreditCardTotals(globalData, selectedMonth, debt),
+    [globalData, selectedMonth, debt]
+  );
   const debtPeriods = readDebtPeriodBreakdown(globalData, selectedMonth, selectedDebtYear, undefined, debt);
   const debtLoans = debt.activeLoans;
   // Keep the breakdown's balance order; only the runway list uses installments left.
@@ -549,6 +553,55 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                   {debt.approximate && " Includes legacy timing estimates."}
                   {!debt.isComplete && " Some schedules or payment history need review."}
                 </p>
+                {creditCardTotals.hasActiveCards && (creditCardTotals.totalBalanceOwed > 0 || creditCardTotals.totalInstallmentHold > 0) && (
+                  <section aria-label="Credit card balances" className="rounded-2xl border border-subtle bg-surface-sunken p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <CreditCard size={14} className="text-blue-400" aria-hidden="true" />
+                        Credit Cards &amp; Pay-Later
+                      </span>
+                      <span className="privacy-blur font-mono text-xs font-semibold text-strong">
+                        {formatMoney(creditCardTotals.totalBalanceOwed)} owed
+                      </span>
+                    </div>
+                    <ul className="space-y-2">
+                      {creditCardTotals.cards.map(summary => {
+                        const barTone =
+                          summary.utilizationTone === "rose"
+                            ? "bg-rose-500"
+                            : summary.utilizationTone === "amber"
+                              ? "bg-amber-500"
+                              : "bg-emerald-500";
+                        return (
+                          <li key={summary.card.id} className="rounded-xl border border-subtle bg-surface p-3 space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="privacy-blur font-semibold text-strong truncate">{summary.card.label}</span>
+                              <span className="privacy-blur font-mono font-semibold text-primary shrink-0">
+                                {formatMoney(summary.balanceOwed)}
+                              </span>
+                            </div>
+                            <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-fill">
+                              <div
+                                className={`h-full rounded-full ${barTone}`}
+                                style={{ width: `${Math.min(100, summary.utilizationPercent)}%` }}
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-faint font-mono">
+                              <span>{summary.utilizationPercent}% of {formatMoney(summary.card.creditLimit)}</span>
+                              {summary.installmentHold > 0 ? (
+                                <span>+{formatMoney(summary.installmentHold)} held (in runway below)</span>
+                              ) : summary.statementCycle && summary.balanceOwed > 0 ? (
+                                <span>Due now {formatMoney(summary.statementCycle.dueThisCycle)}</span>
+                              ) : (
+                                <span>Avail {formatMoney(summary.availableCredit)}</span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
                 {debt.upcomingLoans.length > 0 && (
                   <div className="rounded-xl bg-surface-sunken p-3 text-xs text-muted space-y-1">
                     <p>

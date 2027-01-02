@@ -6,7 +6,7 @@ import type {
   UnifiedFinanceData,
 } from "../types/finance";
 import { roundMoney } from "./currency";
-import { isValidDateKey } from "./dateHelpers";
+import { getLocalDateKey, getMonthKey, isValidDateKey, parseMonthKey } from "./dateHelpers";
 import { reconcileDebt, type DebtReconciliation } from "./debtReconciliation";
 import { expenseCents } from "./expenseChanges";
 import { parseWalletBalance, validateActiveWalletAssignment } from "./financeHelpers";
@@ -25,9 +25,29 @@ export const PH_CREDIT_CARD_PRESETS: CreditCardPreset[] = [
   { label: "Metrobank Card", kind: "credit_card", color: "text-indigo-400" },
   { label: "RCBC Card", kind: "credit_card", color: "text-cyan-400" },
   { label: "SPayLater", kind: "pay_later", color: "text-orange-400" },
+  { label: "TikTok PayLater", kind: "pay_later", color: "text-pink-400" },
   { label: "Atome", kind: "pay_later", color: "text-emerald-400" },
   { label: "GGives", kind: "pay_later", color: "text-sky-400" },
+  { label: "BillEase", kind: "pay_later", color: "text-violet-400" },
 ];
+
+export interface CreditCardStatementCycle {
+  /** Most recent statement cut-off date on or before referenceDate (YYYY-MM-DD). */
+  lastCutoffDate: string;
+  /** Regular swipes owed from on or before the last cut-off date. */
+  dueThisCycle: number;
+  /** Regular swipes logged after the last cut-off date (billed on next statement). */
+  nextCycle: number;
+}
+
+export interface CreditCardDueSchedule {
+  /** Next payment due date (YYYY-MM-DD). */
+  dueDate: string;
+  /** Month key of the next payment due date (e.g. "January 2027"). */
+  dueMonthKey: string;
+  /** Whole days from referenceDate until dueDate (0 = today). */
+  daysUntilDue: number;
+}
 
 export interface CreditCardSummary {
   card: CreditCardAccount;
@@ -36,6 +56,14 @@ export interface CreditCardSummary {
   reservedForSafeToSpend: number;
   installmentHold: number;
   linkedInstallmentCount: number;
+  /** Unpaid linked installment amount due in selectedMonth (already in Commitments). */
+  linkedMonthInstallmentDue: number;
+  /** Swipe balance due for the current statement (or full balanceOwed when no statementDay is set). */
+  currentBillDue: number;
+  /** Combined current statement estimate: currentBillDue + linkedMonthInstallmentDue. */
+  combinedMonthStatement: number;
+  statementCycle: CreditCardStatementCycle | null;
+  dueSchedule: CreditCardDueSchedule | null;
   totalUsed: number;
   availableCredit: number;
   overLimitBy: number;
@@ -64,6 +92,8 @@ export interface CreditCardSaveInput {
   statementDay?: number;
   dueDay?: number;
   color?: string;
+  /** Optional Loan / Installment bill IDs to link to this card/Pay-Later account. */
+  linkedBillIds?: string[];
 }
 
 export type CreditCardTransitionResult =
@@ -150,10 +180,85 @@ export function getCardSafeToSpendReserve(card: Pick<CreditCardAccount, "balance
   return Math.max(0, owedCents - clampedNonReserved) / 100;
 }
 
+function clampedDateInMonth(year: number, monthIndex: number, dayOfMonth: number): Date {
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+  return new Date(year, monthIndex, Math.min(Math.max(1, dayOfMonth), lastDay));
+}
+
+export function computeCreditCardStatementCycle(
+  card: CreditCardAccount,
+  data: UnifiedFinanceData,
+  referenceDate: Date = new Date()
+): CreditCardStatementCycle | null {
+  if (!card.statementDay || !Number.isInteger(card.statementDay) || card.statementDay < 1 || card.statementDay > 31) {
+    return null;
+  }
+  const owedCents = expenseCents(card.balanceOwed) ?? 0;
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth();
+  const todayMidnight = new Date(year, month, referenceDate.getDate());
+  const cutoffThisMonth = clampedDateInMonth(year, month, card.statementDay);
+  const lastCutoff =
+    todayMidnight.getTime() >= cutoffThisMonth.getTime()
+      ? cutoffThisMonth
+      : clampedDateInMonth(year, month - 1, card.statementDay);
+  const lastCutoffDate = getLocalDateKey(lastCutoff);
+
+  let postCutoffCents = 0;
+  for (const exp of data.library?.expenses ?? []) {
+    if (!exp || exp.creditCardId !== card.id) continue;
+    const charged = expenseCents(exp.creditChargedAmount ?? exp.amount);
+    if (charged === null || charged <= 0) continue;
+    const day = typeof exp.date === "string" ? exp.date.slice(0, 10) : "";
+    if (!isValidDateKey(day)) continue;
+    if (day > lastCutoffDate) {
+      if (Number.isSafeInteger(postCutoffCents + charged)) {
+        postCutoffCents += charged;
+      }
+    }
+  }
+
+  const nextCycleCents = Math.min(owedCents, postCutoffCents);
+  const dueThisCycleCents = Math.max(0, owedCents - nextCycleCents);
+  return {
+    lastCutoffDate,
+    dueThisCycle: dueThisCycleCents / 100,
+    nextCycle: nextCycleCents / 100,
+  };
+}
+
+export function computeCreditCardDueSchedule(
+  card: CreditCardAccount,
+  referenceDate: Date = new Date()
+): CreditCardDueSchedule | null {
+  if (!card.dueDay || !Number.isInteger(card.dueDay) || card.dueDay < 1 || card.dueDay > 31) {
+    return null;
+  }
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth();
+  const todayMidnight = new Date(year, month, referenceDate.getDate());
+  const dueThisMonth = clampedDateInMonth(year, month, card.dueDay);
+  const nextDue =
+    todayMidnight.getTime() <= dueThisMonth.getTime()
+      ? dueThisMonth
+      : clampedDateInMonth(year, month + 1, card.dueDay);
+  const daysUntilDue = Math.max(
+    0,
+    Math.round((nextDue.getTime() - todayMidnight.getTime()) / 86_400_000)
+  );
+  return {
+    dueDate: getLocalDateKey(nextDue),
+    dueMonthKey: getMonthKey(nextDue),
+    daysUntilDue,
+  };
+}
+
 export function computeCreditCardSummary(
   card: CreditCardAccount,
   data: UnifiedFinanceData,
-  debt: DebtReconciliation
+  debt: DebtReconciliation,
+  selectedMonth?: string,
+  referenceDate: Date = new Date()
 ): CreditCardSummary {
   const owedCents = expenseCents(card.balanceOwed) ?? 0;
   const rawNonReserved = card.nonReservedBalance === undefined ? 0 : (expenseCents(card.nonReservedBalance) ?? 0);
@@ -165,8 +270,10 @@ export function computeCreditCardSummary(
     bill => bill.type === "Loan / Installment" && bill.linkedCreditCardId === card.id
   );
 
+  const selectedDate = selectedMonth ? parseMonthKey(selectedMonth) : null;
   let holdCents = 0;
   let linkedInstallmentCount = 0;
+  let linkedMonthDueCents = 0;
   for (const bill of linkedBills) {
     const loan = debt.loans.find(item => item.id === bill.id);
     if (!loan || loan.status === "completed") continue;
@@ -178,7 +285,27 @@ export function computeCreditCardSummary(
         linkedInstallmentCount++;
       }
     }
+
+    if (selectedMonth && selectedDate) {
+      const startOk = !bill.startMonth || selectedDate >= parseMonthKey(bill.startMonth);
+      const endOk = !bill.endMonth || selectedDate <= parseMonthKey(bill.endMonth);
+      const isPaid = Boolean(data.logs?.[selectedMonth]?.billsPaid?.includes(bill.id));
+      if (startOk && endOk && !isPaid) {
+        const rawMonthly = data.logs?.[selectedMonth]?.billOverrides?.[bill.id] ?? bill.amount;
+        const monthlyCents = expenseCents(rawMonthly);
+        if (monthlyCents !== null && Number.isSafeInteger(linkedMonthDueCents + monthlyCents)) {
+          linkedMonthDueCents += monthlyCents;
+        }
+      }
+    }
   }
+
+  const statementCycle = computeCreditCardStatementCycle(card, data, referenceDate);
+  const dueSchedule = computeCreditCardDueSchedule(card, referenceDate);
+  const currentBillDueCents = statementCycle
+    ? Math.round(statementCycle.dueThisCycle * 100)
+    : owedCents;
+  const combinedMonthStatementCents = currentBillDueCents + linkedMonthDueCents;
 
   const totalUsedCents = owedCents + holdCents;
   const availableCents = Math.max(0, limitCents - totalUsedCents);
@@ -194,6 +321,11 @@ export function computeCreditCardSummary(
     reservedForSafeToSpend: reservedCents / 100,
     installmentHold: holdCents / 100,
     linkedInstallmentCount,
+    linkedMonthInstallmentDue: linkedMonthDueCents / 100,
+    currentBillDue: currentBillDueCents / 100,
+    combinedMonthStatement: combinedMonthStatementCents / 100,
+    statementCycle,
+    dueSchedule,
     totalUsed: totalUsedCents / 100,
     availableCredit: availableCents / 100,
     overLimitBy: overLimitCents / 100,
@@ -205,7 +337,8 @@ export function computeCreditCardSummary(
 export function computeCreditCardTotals(
   data: UnifiedFinanceData,
   selectedMonth: string,
-  precomputedDebt?: DebtReconciliation
+  precomputedDebt?: DebtReconciliation,
+  referenceDate: Date = new Date()
 ): CreditCardTotals {
   const active = getActiveCreditCards(data);
   const archivedCards = getArchivedCreditCards(data);
@@ -222,8 +355,8 @@ export function computeCreditCardTotals(
     };
   }
 
-  const debt = precomputedDebt ?? reconcileDebt(data, selectedMonth);
-  const cards = active.map(card => computeCreditCardSummary(card, data, debt));
+  const debt = precomputedDebt ?? reconcileDebt(data, selectedMonth, referenceDate);
+  const cards = active.map(card => computeCreditCardSummary(card, data, debt, selectedMonth, referenceDate));
 
   let owedCents = 0;
   let holdCents = 0;
@@ -325,6 +458,25 @@ export function applyCreditCardSave(
     ? existingCards.map(c => (c.id === existing.id ? nextCard : c))
     : [...existingCards, nextCard];
 
+  let nextBills = prev.library.bills;
+  if (input.linkedBillIds !== undefined) {
+    const selectedSet = new Set(input.linkedBillIds);
+    nextBills = prev.library.bills.map(bill => {
+      if (bill.type !== "Loan / Installment") return bill;
+      if (selectedSet.has(bill.id)) {
+        return bill.linkedCreditCardId === nextCard.id
+          ? bill
+          : { ...bill, linkedCreditCardId: nextCard.id };
+      }
+      if (bill.linkedCreditCardId === nextCard.id) {
+        const updated = { ...bill };
+        delete updated.linkedCreditCardId;
+        return updated;
+      }
+      return bill;
+    });
+  }
+
   return {
     ok: true,
     card: nextCard,
@@ -332,6 +484,7 @@ export function applyCreditCardSave(
       ...prev,
       library: {
         ...prev.library,
+        bills: nextBills,
         creditCards: nextCards,
       },
       updatedAt: Math.max(Date.now(), (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1),

@@ -24,8 +24,8 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
   onToggleStatus,
   onEdit,
 }) => {
-  const linkedCardLabel = bill.linkedCreditCardId
-    ? creditCards?.find(card => card.id === bill.linkedCreditCardId)?.label
+  const linkedCard = bill.linkedCreditCardId
+    ? creditCards?.find(card => card.id === bill.linkedCreditCardId)
     : undefined;
   return (
   <div
@@ -97,7 +97,9 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
                     ? "chip-amber"
                     : bill.type === "Credit Card"
                       ? "chip-cyan"
-                      : "chip-blue"
+                      : bill.type === "Pay-Later"
+                        ? "chip-orange"
+                        : "chip-blue"
               }`}
             >
               {bill.type}
@@ -110,10 +112,10 @@ export const BillMobileRow: React.FC<BillMobileRowProps> = ({
               </span>
             )}
 
-            {linkedCardLabel && (
-              <span className="inline-flex items-center gap-1 chip-cyan px-1.5 py-0.5 rounded text-[9px] font-semibold">
+            {linkedCard && (
+              <span className={`inline-flex items-center gap-1 ${linkedCard.kind === "pay_later" ? "chip-orange" : "chip-cyan"} px-1.5 py-0.5 rounded text-[9px] font-semibold`}>
                 <CreditCard size={9} aria-hidden="true" />
-                {linkedCardLabel}
+                {linkedCard.label}
               </span>
             )}
 
