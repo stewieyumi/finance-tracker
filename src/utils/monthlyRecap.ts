@@ -126,7 +126,7 @@ export interface MonthlyRecap {
 }
 
 const DISMISSED_RECAP_KEY = "ft_dismissed_recap_v1";
-const DISMISSED_YEAR_RECAP_KEY = "ft_dismissed_year_recap_v1";
+const DISMISSED_YEAR_RECAP_KEY = "ft_dismissed_year_recap_v2";
 
 function readDismissedList(storageKey: string): string[] {
   try {

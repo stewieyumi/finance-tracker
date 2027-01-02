@@ -27,6 +27,7 @@ interface MonthlyRecapModalProps {
   recap: MonthlyRecap | null;
   onClose: () => void;
   onReviewHistory?: () => void;
+  onReplayStory?: () => void;
   showCardsReminder?: boolean;
   reminderText?: string;
 }
@@ -45,6 +46,7 @@ export const MonthlyRecapModal: React.FC<MonthlyRecapModalProps> = ({
   recap,
   onClose,
   onReviewHistory,
+  onReplayStory,
   showCardsReminder = false,
   reminderText,
 }) => {
@@ -539,22 +541,35 @@ export const MonthlyRecapModal: React.FC<MonthlyRecapModalProps> = ({
               </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {onReviewHistory ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveDetail(null);
-                    onReviewHistory();
-                  }}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3.5 text-xs font-semibold text-primary transition hover:bg-fill-strong"
-                >
-                  <History size={14} className="text-purple-400" aria-hidden="true" />
-                  <span>Review History</span>
-                  <ArrowRight size={12} aria-hidden="true" />
-                </button>
-              ) : (
-                <span />
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {onReviewHistory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDetail(null);
+                      onReviewHistory();
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-fill px-3.5 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+                  >
+                    <History size={14} className="text-purple-400" aria-hidden="true" />
+                    <span>Review History</span>
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </button>
+                )}
+                {isYear && !isYearToDate && onReplayStory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDetail(null);
+                      onReplayStory();
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 text-xs font-semibold text-primary transition hover:bg-amber-500/15"
+                  >
+                    <Sparkles size={13} className="text-amber-400" aria-hidden="true" />
+                    <span>Replay Story</span>
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleCloseAll}

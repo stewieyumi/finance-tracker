@@ -253,4 +253,42 @@ describe("YearlyOverviewModal", () => {
       vi.useRealTimers();
     }
   });
+
+  it("shows 'See Your 2027 Wrapped' story CTA during December 2027 and turns into 'View 2027 Full Year Recap' in 2028", async () => {
+    vi.useFakeTimers();
+    try {
+      const data = createMockData();
+      data.library.expenses = [
+        { id: "e-2027", merchant: "Holiday Dinner", amount: 1500, category: "Food & Dining", wallet: "main", date: "2027-12-05" },
+      ];
+
+      // In December 2027 -> "See Your 2027 Wrapped" opens Wrapped Story
+      vi.setSystemTime(new Date(2027, 11, 10, 12, 0));
+      const decView = render(
+        <YearlyOverviewModal isOpen={true} onClose={vi.fn()} globalData={data} selectedYear="2027" />
+      );
+      const wrappedBtn = screen.getByRole("button", { name: /See Your 2027 Wrapped/i });
+      expect(wrappedBtn).toBeInTheDocument();
+      fireEvent.click(wrappedBtn);
+      vi.useRealTimers();
+      expect(await screen.findByRole("dialog", { name: "2027 Wrapped Story" })).toBeInTheDocument();
+      decView.unmount();
+
+      // After December (in Jan 2028) -> turns into regular "View 2027 Full Year Recap" with Replay Story option
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2028, 0, 5, 12, 0));
+      render(
+        <YearlyOverviewModal isOpen={true} onClose={vi.fn()} globalData={data} selectedYear="2027" />
+      );
+      const fullBtn = screen.getByRole("button", { name: /View 2027 Full Year Recap/i });
+      expect(fullBtn).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /See Your 2027 Wrapped/i })).not.toBeInTheDocument();
+      fireEvent.click(fullBtn);
+      vi.useRealTimers();
+      const fullDialog = await screen.findByRole("dialog", { name: "2027 Year Recap" });
+      expect(fullDialog).toHaveTextContent("Replay Story");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

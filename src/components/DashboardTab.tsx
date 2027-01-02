@@ -1143,6 +1143,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           recap={activeRecap}
           onClose={handleCloseRecapModal}
           showCardsReminder={recapOpenedFromBanner}
+          onReplayStory={
+            activeRecapScope === "year" && yearlyRecap
+              ? () => {
+                  setActiveRecapScope(null);
+                  setShowYearWrappedStory(true);
+                }
+              : undefined
+          }
           onReviewHistory={
             onOpenLedger
               ? () => {
