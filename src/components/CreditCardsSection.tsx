@@ -3,6 +3,8 @@ import {
   Archive,
   ArrowRightLeft,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Edit2,
   History,
@@ -57,6 +59,10 @@ const CARD_COLOR_NAMES = [
   "Purple",
 ];
 
+const CARD_DECK_INSET = 28;
+const CARD_DECK_BACK_SCALE = 0.89;
+const CARD_DECK_OVERLAP_PX = 40;
+
 interface CreditCardsSectionProps {
   globalData: UnifiedFinanceData;
   selectedMonth?: string;
@@ -107,6 +113,126 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
 
   // Pay Card modal state
   const [payingSummary, setPayingSummary] = useState<CreditCardSummary | null>(null);
+
+  // Mobile rolling card deck state (mirrors WalletGrid)
+  const cardStackRef = useRef<HTMLDivElement>(null);
+  const cardStepRef = useRef(0);
+  const activeIndexRef = useRef(0);
+  const frameRef = useRef(0);
+  const [stackIndex, setStackIndex] = useState(0);
+  const [stackReady, setStackReady] = useState(false);
+
+  const browseCard = (index: number) => {
+    const stack = cardStackRef.current;
+    const step = cardStepRef.current;
+    if (!stack || !step) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    stack.scrollTo({ left: index * step, behavior: reduced ? "instant" : "smooth" });
+  };
+
+  useEffect(() => {
+    const stack = cardStackRef.current;
+    if (!stack || typeof window.matchMedia !== "function") return;
+    const mobile = window.matchMedia("(max-width: 639px)");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const slots = Array.from(stack.querySelectorAll<HTMLElement>(".wallet-snap-slot"));
+    const cards = Array.from(stack.querySelectorAll<HTMLElement>(".wallet-account-card"));
+    const reset = () => {
+      delete stack.dataset.rollingStack;
+      stack.style.removeProperty("--wallet-card-width");
+      cardStepRef.current = 0;
+      activeIndexRef.current = 0;
+      slots.forEach(slot => slot.style.removeProperty("z-index"));
+      cards.forEach(card => {
+        delete card.dataset.deckPos;
+        card.style.removeProperty("transform");
+        card.style.removeProperty("opacity");
+        card.inert = false;
+        card.removeAttribute("aria-hidden");
+      });
+    };
+    const applyDeckState = (selected: number) => {
+      activeIndexRef.current = selected;
+      setStackIndex(selected);
+      cards.forEach((card, index) => {
+        const active = index === selected;
+        card.dataset.deckPos = active ? "active" : index < selected ? "prev" : "next";
+        card.inert = !active;
+        card.setAttribute("aria-hidden", String(!active));
+      });
+    };
+    const paintCards = (position: number, selected: number) => {
+      const cardWidth = cardStepRef.current;
+      const shrinkEdge = ((1 - CARD_DECK_BACK_SCALE) / 2) * cardWidth;
+      cards.forEach((card, index) => {
+        const signed = index - position;
+        const absDist = Math.abs(signed);
+        const slot = slots[index];
+        if (slot) slot.style.zIndex = String(Math.max(1, Math.round(30 - absDist * 10)));
+        if (reduced.matches) {
+          card.style.removeProperty("transform");
+          card.style.opacity = index === selected ? "1" : "0.55";
+          return;
+        }
+        const clamped = Math.max(-1.25, Math.min(1.25, signed));
+        const unit = Math.max(-1, Math.min(1, signed));
+        const t = Math.min(1, absDist);
+        const tuckX = -clamped * (shrinkEdge + CARD_DECK_OVERLAP_PX);
+        const scale = Math.max(0.84, 1 - Math.min(1.4, absDist) * (1 - CARD_DECK_BACK_SCALE));
+        const rotateY = -unit * 6 - Math.sign(signed) * Math.sin(Math.PI * t) * 8;
+        const opacity = Math.max(0.18, 1 - t * 0.48);
+        card.style.transform = `perspective(1100px) translate3d(${tuckX.toFixed(1)}px, 0, 0) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg)`;
+        card.style.opacity = opacity.toFixed(3);
+      });
+    };
+    const syncScroll = () => {
+      frameRef.current = 0;
+      const step = cardStepRef.current;
+      if (!step) return;
+      const position = Math.max(0, Math.min(cards.length - 1, stack.scrollLeft / step));
+      const selected = Math.round(position);
+      if (selected !== activeIndexRef.current) applyDeckState(selected);
+      paintCards(position, selected);
+    };
+    const syncSize = () => {
+      if (!mobile.matches || cards.length < 2) {
+        reset();
+        setStackReady(false);
+        setStackIndex(0);
+        return;
+      }
+      stack.dataset.rollingStack = "true";
+      const cardWidth = Math.max(0, stack.clientWidth - CARD_DECK_INSET * 2);
+      cardStepRef.current = cardWidth;
+      stack.style.setProperty("--wallet-card-width", `${cardWidth}px`);
+      setStackReady(true);
+      const selected = Math.max(0, Math.min(cards.length - 1, activeIndexRef.current));
+      applyDeckState(selected);
+      if (cardWidth && Math.abs(stack.scrollLeft - selected * cardWidth) > 1) {
+        stack.scrollLeft = selected * cardWidth;
+      }
+      paintCards(selected, selected);
+    };
+    const onScroll = () => {
+      if (!frameRef.current) frameRef.current = requestAnimationFrame(syncScroll);
+    };
+    stack.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", syncSize);
+    window.visualViewport?.addEventListener("resize", syncSize);
+    mobile.addEventListener("change", syncSize);
+    reduced.addEventListener("change", onScroll);
+    syncSize();
+    return () => {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+      reset();
+      stack.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", syncSize);
+      window.visualViewport?.removeEventListener("resize", syncSize);
+      mobile.removeEventListener("change", syncSize);
+      reduced.removeEventListener("change", onScroll);
+    };
+  }, [totals.cards.length]);
 
   const reconciled = useMemo(() => reconcileWalletBalances(globalData), [globalData]);
   const activeCashWallets = reconciled.activeWallets;
@@ -261,12 +387,11 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
           aria-labelledby="credit-cards-heading"
           className="space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 min-w-0">
-              <CreditCard size={15} className="shrink-0 text-blue-400" aria-hidden="true" />
               <h2
                 id="credit-cards-heading"
-                className="text-xs font-bold uppercase tracking-wider text-primary"
+                className="text-sm font-semibold text-primary"
               >
                 Credit Cards &amp; Pay-Later
               </h2>
@@ -276,17 +401,51 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={openAddCardModal}
-              className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong"
-            >
-              <Plus size={13} aria-hidden="true" /> Add Card
-            </button>
+            <div className="flex items-center gap-1.5">
+              {stackReady && (
+                <div className="flex items-center gap-1 text-xs text-muted sm:hidden">
+                  <span aria-live="polite" className="mr-1">
+                    {stackIndex + 1} / {totals.cards.length}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Previous card"
+                    disabled={stackIndex === 0}
+                    onClick={() => browseCard(stackIndex - 1)}
+                    className="grid size-9 place-items-center rounded-xl bg-fill text-primary disabled:opacity-30"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next card"
+                    disabled={stackIndex === totals.cards.length - 1}
+                    onClick={() => browseCard(stackIndex + 1)}
+                    className="grid size-9 place-items-center rounded-xl bg-fill text-primary disabled:opacity-30"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={openAddCardModal}
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-fill px-3 text-xs font-semibold text-primary transition hover:bg-fill-strong"
+              >
+                <Plus size={13} aria-hidden="true" /> Add Card
+              </button>
+            </div>
           </div>
 
           {totals.hasActiveCards && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div
+              ref={cardStackRef}
+              role="region"
+              aria-label="Credit and Pay-Later cards"
+              tabIndex={0}
+              className="wallet-card-stack grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+            >
+              <div className="wallet-stack-track">
               {totals.cards.map(summary => {
                 const { card } = summary;
                 const barToneClass =
@@ -303,168 +462,180 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
                       : "chip-emerald";
 
                 return (
+                  <div key={card.id} className="wallet-snap-slot">
                   <article
-                    key={card.id}
                     aria-label={card.label}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-surface-elevated p-4 shadow-sm"
+                    className="wallet-account-card dashboard-material relative flex min-h-[208px] min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-subtle"
                   >
-                    <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full bg-current ${card.color || "text-blue-400"} shadow-[0_0_8px_currentColor]`}
-                          />
-                          <div className="min-w-0">
-                            <h3 className="privacy-blur truncate text-sm font-semibold text-strong">
-                              {card.label}
-                            </h3>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                                  card.kind === "pay_later" ? "chip-orange" : "chip-cyan"
-                                }`}
-                              >
-                                {card.kind === "pay_later" ? "Pay-Later" : "Credit Card"}
-                              </span>
-                              {card.dueDay && (
-                                summary.dueSchedule && summary.currentBillDue > 0 && summary.dueSchedule.daysUntilDue <= 3 ? (
-                                  <span className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${summary.dueSchedule.daysUntilDue === 0 ? "chip-rose" : "chip-amber"}`}>
-                                    {summary.dueSchedule.daysUntilDue === 0 ? "Due today" : `Due in ${summary.dueSchedule.daysUntilDue}d`}
-                                  </span>
-                                ) : (
-                                  <span className="font-mono text-[10px] text-muted">
-                                    Due Day {card.dueDay}
-                                  </span>
-                                )
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                    <span
+                      aria-hidden="true"
+                      className={`wallet-card-art pointer-events-none absolute inset-0 ${card.color || "text-blue-400"}`}
+                    />
 
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          {onViewHistory && (
-                            <button
-                              type="button"
-                              onClick={() => onViewHistory(card.id)}
-                              aria-label={`View ${card.label} history`}
-                              className="grid min-h-9 min-w-9 place-items-center rounded-lg text-faint transition hover:bg-fill hover:text-primary"
-                            >
-                              <History size={14} aria-hidden="true" />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openEditCardModal(card)}
-                            aria-label={`Edit ${card.label}`}
-                            className="grid min-h-9 min-w-9 place-items-center rounded-lg text-faint transition hover:bg-amber-500/10 hover:text-amber-400"
-                          >
-                            <Edit2 size={14} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleArchiveCard(card)}
-                            aria-label={`Archive ${card.label}`}
-                            className="grid min-h-9 min-w-9 place-items-center rounded-lg text-faint transition hover:bg-rose-500/10 hover:text-rose-400"
-                          >
-                            <Archive size={14} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-2">
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-faint">
-                            Balance Owed
-                          </p>
-                          <p className="privacy-blur font-mono text-xl font-bold text-strong">
-                            {formatMoney(summary.balanceOwed)}
-                          </p>
-                        </div>
-                        <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${chipToneClass}`}>
-                          {summary.utilizationPercent}% used
+                    <div className="relative flex flex-1 flex-col justify-between gap-3.5 px-4 pt-4 pb-3 sm:px-5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-current/15 bg-fill ${card.color || "text-blue-400"}`}
+                        >
+                          <CreditCard size={17} />
                         </span>
-                      </div>
-
-                      <div
-                        aria-hidden="true"
-                        className="h-1.5 w-full overflow-hidden rounded-full bg-fill"
-                      >
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${barToneClass}`}
-                          style={{ width: `${Math.min(100, summary.utilizationPercent)}%` }}
-                        />
-                      </div>
-
-                      <div className="space-y-0.5 text-[11px] text-muted">
-                        <div className="flex items-center justify-between gap-2">
-                          <span>
-                            {summary.overLimitBy > 0 ? "Over limit" : "Available credit"}
-                          </span>
-                          <span
-                            className={`privacy-blur font-mono font-semibold ${
-                              summary.overLimitBy > 0 ? "text-negative" : "text-primary"
-                            }`}
-                          >
-                            {summary.overLimitBy > 0
-                              ? formatMoney(summary.overLimitBy)
-                              : formatMoney(summary.availableCredit)}{" "}
-                            <span className="font-normal text-faint">
-                              / {formatMoney(card.creditLimit)}
+                        <div className="min-w-0 flex-1">
+                          <h3 className="privacy-blur truncate text-sm font-semibold leading-snug text-primary">
+                            {card.label}
+                          </h3>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                card.kind === "pay_later" ? "chip-orange" : "chip-cyan"
+                              }`}
+                            >
+                              {card.kind === "pay_later" ? "Pay-Later" : "Credit"}
                             </span>
-                          </span>
-                        </div>
-                        {summary.statementCycle && summary.balanceOwed > 0 && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-low px-2.5 py-1.5 text-[10px]">
-                            <span className="text-muted">
-                              Due now:{" "}
-                              <span className="privacy-blur font-mono font-semibold text-primary">
-                                {formatMoney(summary.statementCycle.dueThisCycle)}
-                              </span>
-                            </span>
-                            {summary.statementCycle.nextCycle > 0 && (
-                              <span className="text-faint">
-                                Next cycle:{" "}
-                                <span className="privacy-blur font-mono font-semibold text-secondary">
-                                  {formatMoney(summary.statementCycle.nextCycle)}
+                            {card.dueDay && (
+                              summary.dueSchedule && summary.currentBillDue > 0 && summary.dueSchedule.daysUntilDue <= 3 ? (
+                                <span className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-semibold ${summary.dueSchedule.daysUntilDue === 0 ? "chip-rose" : "chip-amber"}`}>
+                                  {summary.dueSchedule.daysUntilDue === 0 ? "Due today" : `Due in ${summary.dueSchedule.daysUntilDue}d`}
                                 </span>
-                              </span>
+                              ) : (
+                                <span className="font-mono text-[10px] text-muted">
+                                  Day {card.dueDay}
+                                </span>
+                              )
                             )}
                           </div>
-                        )}
-                        {summary.installmentHold > 0 && (
-                          <div className="flex items-center justify-between gap-2 text-[10px] text-faint">
+                        </div>
+                        <span aria-hidden="true" className="wallet-card-chip ml-auto shrink-0" />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-end justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-medium uppercase tracking-wider text-muted">
+                              Balance owed
+                            </p>
+                            <p className="privacy-blur mt-0.5 break-all font-mono text-2xl font-bold tracking-tight text-strong">
+                              {formatMoney(summary.balanceOwed)}
+                            </p>
+                          </div>
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${chipToneClass}`}>
+                            {summary.utilizationPercent}% used
+                          </span>
+                        </div>
+
+                        <div
+                          aria-hidden="true"
+                          className="h-1.5 w-full overflow-hidden rounded-full bg-fill"
+                        >
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${barToneClass}`}
+                            style={{ width: `${Math.min(100, summary.utilizationPercent)}%` }}
+                          />
+                        </div>
+
+                        <div className="space-y-1 text-[11px] text-muted">
+                          <div className="flex items-center justify-between gap-2">
                             <span>
-                              Installments held ({summary.linkedInstallmentCount})
+                              {summary.overLimitBy > 0 ? "Over limit" : "Available"}
                             </span>
-                            <span className="privacy-blur font-mono">
-                              {formatMoney(summary.installmentHold)}
+                            <span
+                              className={`privacy-blur font-mono font-semibold ${
+                                summary.overLimitBy > 0 ? "text-negative" : "text-primary"
+                              }`}
+                            >
+                              {summary.overLimitBy > 0
+                                ? formatMoney(summary.overLimitBy)
+                                : formatMoney(summary.availableCredit)}{" "}
+                              <span className="font-normal text-faint">
+                                / {formatMoney(card.creditLimit)}
+                              </span>
                             </span>
                           </div>
-                        )}
+                          {summary.statementCycle && summary.balanceOwed > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                              <span className="text-muted">
+                                Due now:{" "}
+                                <span className="privacy-blur font-mono font-semibold text-primary">
+                                  {formatMoney(summary.statementCycle.dueThisCycle)}
+                                </span>
+                              </span>
+                              {summary.statementCycle.nextCycle > 0 && (
+                                <span className="text-faint">
+                                  Next:{" "}
+                                  <span className="privacy-blur font-mono font-semibold text-secondary">
+                                    {formatMoney(summary.statementCycle.nextCycle)}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {summary.installmentHold > 0 && (
+                            <div className="flex items-center justify-between gap-2 text-[10px] text-faint">
+                              <span>
+                                Installments held ({summary.linkedInstallmentCount})
+                              </span>
+                              <span className="privacy-blur font-mono">
+                                {formatMoney(summary.installmentHold)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={summary.balanceOwed <= 0 || activeCashWallets.length === 0}
-                      onClick={() => openPayModal(summary)}
-                      className={`flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
-                        summary.balanceOwed > 0 && activeCashWallets.length > 0
-                          ? "bg-blue-600 text-white hover:bg-blue-500"
-                          : "bg-fill text-muted disabled:cursor-not-allowed disabled:opacity-60"
-                      }`}
-                    >
-                      <ArrowRightLeft size={13} aria-hidden="true" />
-                      {summary.balanceOwed > 0
-                        ? card.kind === "pay_later"
-                          ? "Pay Balance"
-                          : "Pay Card"
-                        : "Paid up"}
-                    </button>
+                    <div className="relative mx-4 mb-3 flex items-center justify-between gap-2 border-t border-subtle pt-2.5 sm:mx-5">
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {onViewHistory && (
+                          <button
+                            type="button"
+                            onClick={() => onViewHistory(card.id)}
+                            aria-label={`View ${card.label} history`}
+                            className="grid min-h-9 min-w-9 place-items-center rounded-xl text-faint transition hover:bg-fill hover:text-primary"
+                          >
+                            <History size={14} aria-hidden="true" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditCardModal(card)}
+                          aria-label={`Edit ${card.label}`}
+                          className="grid min-h-9 min-w-9 place-items-center rounded-xl text-faint transition hover:bg-amber-500/10 hover:text-amber-400"
+                        >
+                          <Edit2 size={14} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleArchiveCard(card)}
+                          aria-label={`Archive ${card.label}`}
+                          className="grid min-h-9 min-w-9 place-items-center rounded-xl text-faint transition hover:bg-rose-500/10 hover:text-rose-400"
+                        >
+                          <Archive size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={summary.balanceOwed <= 0 || activeCashWallets.length === 0}
+                        onClick={() => openPayModal(summary)}
+                        className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                          summary.balanceOwed > 0 && activeCashWallets.length > 0
+                            ? "bg-blue-600 text-white hover:bg-blue-500"
+                            : "bg-fill text-muted disabled:cursor-not-allowed disabled:opacity-60"
+                        }`}
+                      >
+                        <ArrowRightLeft size={12} aria-hidden="true" />
+                        {summary.balanceOwed > 0
+                          ? card.kind === "pay_later"
+                            ? "Pay Balance"
+                            : "Pay Card"
+                          : "Paid up"}
+                      </button>
+                    </div>
                   </article>
+                  </div>
                 );
               })}
+              </div>
             </div>
           )}
 
