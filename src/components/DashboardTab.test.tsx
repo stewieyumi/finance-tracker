@@ -561,9 +561,22 @@ describe("DashboardTab", () => {
         />
       );
 
-      // In January 2027, both the 2026 Year Recap and December 2026 Recap banners appear once
+      // In January 2027, clicking the 2026 Year Recap banner launches the Spotify-Wrapped style Story modal once
       expect(screen.getByRole("region", { name: "2026 Year Recap" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Open 2026 year recap" }));
+
+      const storyDialog = await screen.findByRole("dialog", { name: "2026 Wrapped Story" });
+      expect(within(storyDialog).getByText("Your money story, wrapped.")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "2026 Year Recap" })).not.toBeInTheDocument();
+
+      // Advance through the story slides to the closing summary card and jump to Full Breakdown
+      let safety = 10;
+      while (!within(storyDialog).queryByRole("button", { name: /View Full Breakdown/i }) && safety > 0) {
+        fireEvent.click(within(storyDialog).getByRole("button", { name: "Next slide" }));
+        safety--;
+      }
+      expect(within(storyDialog).getByText("2026 Summary")).toBeInTheDocument();
+      fireEvent.click(within(storyDialog).getByRole("button", { name: /View Full Breakdown/i }));
 
       const yearDialog = await screen.findByRole("dialog", { name: "2026 Year Recap" });
       expect(within(yearDialog).getByText("Month by Month")).toBeInTheDocument();
@@ -592,6 +605,36 @@ describe("DashboardTab", () => {
       fireEvent.click(within(yearDialog).getByRole("button", { name: "Done" }));
       expect(onBudgetMessage).toHaveBeenCalledWith(expect.stringMatching(/Yearly Overview/i));
       expect(screen.queryByRole("region", { name: "2026 Year Recap" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows the current year's Year Recap banner in December once December arrives, and not early", async () => {
+    await withMemoryStorage(() => {
+      const data = structuredClone(INITIAL_UNIFIED_DATA);
+      data.wallets = { main: 10000 };
+      data.library.expenses = [
+        { id: "e-2027-dec", merchant: "Gift Shop", amount: 1200, category: "Shopping", wallet: "main", date: "2027-12-03" },
+      ];
+
+      vi.useFakeTimers();
+      try {
+        // In January 2027, browsing to December 2027 does NOT prematurely pop 2027 Year Recap
+        vi.setSystemTime(new Date(2027, 0, 15, 12, 0));
+        const earlyView = render(
+          <DashboardTab {...defaultProps} selectedMonth="December 2027" globalData={data} />
+        );
+        expect(screen.queryByRole("region", { name: "2027 Year Recap" })).not.toBeInTheDocument();
+        earlyView.unmount();
+
+        // Once December 2027 actually arrives, 2027 Year Recap banner appears once
+        vi.setSystemTime(new Date(2027, 11, 5, 12, 0));
+        render(
+          <DashboardTab {...defaultProps} selectedMonth="December 2027" globalData={data} />
+        );
+        expect(screen.getByRole("region", { name: "2027 Year Recap" })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

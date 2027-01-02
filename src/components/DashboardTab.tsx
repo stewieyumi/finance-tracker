@@ -51,6 +51,7 @@ import {
   dismissYearRecap,
   isRecapMonthDismissed,
   isYearRecapDismissed,
+  resolveYearRecapAvailability,
 } from "../utils/monthlyRecap";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
@@ -59,6 +60,8 @@ const PaydayModal = deferredScreen(() => import("./PaydayModal")
   .then(module => ({ default: module.PaydayModal })), "Budget Plan");
 const MonthlyRecapModal = deferredScreen(() => import("./MonthlyRecapModal")
   .then(module => ({ default: module.MonthlyRecapModal })), "Monthly Recap");
+const YearWrappedStoryModal = deferredScreen(() => import("./YearWrappedStoryModal")
+  .then(module => ({ default: module.YearWrappedStoryModal })), "Year Wrapped");
 
 const carouselSlideClass = "flex w-full shrink-0 snap-center";
 
@@ -162,15 +165,23 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
   const [activeRecapScope, setActiveRecapScope] = useState<"month" | "year" | null>(null);
+  const [showYearWrappedStory, setShowYearWrappedStory] = useState(false);
   const [recapOpenedFromBanner, setRecapOpenedFromBanner] = useState(false);
   const [dismissedRecapMonths, setDismissedRecapMonths] = useState<string[]>([]);
   const [dismissedRecapYears, setDismissedRecapYears] = useState<string[]>([]);
+  const [referenceDate] = useState(() => new Date());
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const selectedYear = selectedMonth.split(" ")[1] || "2026";
+  const isDecemberMonth = selectedMonth.startsWith("December ");
   const isNewYearMonth = selectedMonth.startsWith("January ");
   const priorYearStr = String(Math.max(2000, (Number(selectedYear) || 2026) - 1));
+  const yearRecapBannerCandidate = isDecemberMonth
+    ? (resolveYearRecapAvailability(selectedYear, referenceDate) === "full" ? selectedYear : null)
+    : isNewYearMonth
+      ? (resolveYearRecapAvailability(priorYearStr, referenceDate) === "full" ? priorYearStr : null)
+      : null;
   const savingsTotals = useMemo(() => walletSavingsTotals(globalData), [globalData]);
   const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
   const reconciled = useMemo(() => reconcileWalletBalances(globalData), [globalData]);
@@ -183,8 +194,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     [globalData, selectedMonth]
   );
   const yearlyRecap = useMemo(
-    () => (isNewYearMonth ? buildYearlyRecap(globalData, priorYearStr) : null),
-    [globalData, isNewYearMonth, priorYearStr]
+    () => (yearRecapBannerCandidate ? buildYearlyRecap(globalData, yearRecapBannerCandidate, { referenceDate }) : null),
+    [globalData, yearRecapBannerCandidate, referenceDate]
   );
   const showMonthlyRecapSlide = Boolean(monthlyRecap);
   const showYearRecapBanner = Boolean(
@@ -221,6 +232,17 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     if (!yearlyRecap) return;
     handleDismissYearRecap(yearlyRecap.month);
     setRecapOpenedFromBanner(true);
+    setShowYearWrappedStory(true);
+  };
+  const handleCloseYearWrappedStory = () => {
+    setShowYearWrappedStory(false);
+    if (recapOpenedFromBanner) {
+      setRecapOpenedFromBanner(false);
+      onBudgetMessage?.("Year recap can still be viewed anytime in Yearly Overview.");
+    }
+  };
+  const handleOpenYearBreakdownFromStory = () => {
+    setShowYearWrappedStory(false);
     setActiveRecapScope("year");
   };
   const handleOpenRecapFromCard = () => {
@@ -1104,6 +1126,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <Copy size={14} /> Copy Summary
       </button>
 
+      {/* ONE-TIME YEAR WRAPPED STORY MODAL */}
+      {showYearWrappedStory && yearlyRecap && (
+        <YearWrappedStoryModal
+          isOpen
+          recap={yearlyRecap}
+          onClose={handleCloseYearWrappedStory}
+          onOpenFullBreakdown={handleOpenYearBreakdownFromStory}
+        />
+      )}
+
       {/* MONTHLY / YEARLY RECAP MODAL */}
       {activeRecapScope !== null && (
         <MonthlyRecapModal
@@ -1111,6 +1143,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           recap={activeRecap}
           onClose={handleCloseRecapModal}
           showCardsReminder={recapOpenedFromBanner}
+          onReplayStory={
+            activeRecapScope === "year" && yearlyRecap
+              ? () => {
+                  setActiveRecapScope(null);
+                  setShowYearWrappedStory(true);
+                }
+              : undefined
+          }
           onReviewHistory={
             onOpenLedger
               ? () => {

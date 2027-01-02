@@ -7,12 +7,14 @@ import { MONTH_LIST, YEAR_LIST } from "../constants/config";
 import { parseMonthKey, parseDateKey, getMonthKey } from "../utils/dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
 import { formatMoney } from "../utils/currency";
-import { buildYearlyRecap } from "../utils/monthlyRecap";
+import { buildYearlyRecap, resolveYearRecapAvailability } from "../utils/monthlyRecap";
 import { deferredScreen } from "./ui/deferredScreen";
 import { Modal } from "./ui/Modal";
 
 const MonthlyRecapModal = deferredScreen(() => import("./MonthlyRecapModal")
   .then(module => ({ default: module.MonthlyRecapModal })), "Year Recap");
+const YearWrappedStoryModal = deferredScreen(() => import("./YearWrappedStoryModal")
+  .then(module => ({ default: module.YearWrappedStoryModal })), "Year Wrapped");
 
 interface YearlyOverviewModalProps {
   isOpen: boolean;
@@ -30,14 +32,19 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
   const [yearOverride, setYearOverride] = useState<{ base: string; value: string } | null>(null);
   const activeYear = yearOverride?.base === selectedYear ? yearOverride.value : selectedYear;
   const setActiveYear = (value: string) => setYearOverride({ base: selectedYear, value });
+  const [referenceDate] = useState(() => new Date());
   const [fallbackStartMonth] = useState(() => getMonthKey(new Date()));
   const [showYearDropdown, setShowYearDropdown] = useState(false);
   const [showFullYearRecap, setShowFullYearRecap] = useState(false);
+  const [showWrappedStory, setShowWrappedStory] = useState(false);
   const yearDropdownRef = useRef<HTMLDivElement>(null);
 
+  const yearRecapAvailability = resolveYearRecapAvailability(activeYear, referenceDate);
+  const isDecemberWrappedSeason =
+    Number(activeYear) === referenceDate.getFullYear() && referenceDate.getMonth() === 11;
   const yearlyRecap = useMemo(
-    () => buildYearlyRecap(globalData, activeYear),
-    [globalData, activeYear]
+    () => buildYearlyRecap(globalData, activeYear, { referenceDate, allowYearToDate: true }),
+    [globalData, activeYear, referenceDate]
   );
 
   useEffect(() => {
@@ -119,7 +126,13 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
     <>
       <Modal
         isOpen={isOpen}
-        onClose={showFullYearRecap ? () => setShowFullYearRecap(false) : onClose}
+        onClose={
+          showWrappedStory
+            ? () => setShowWrappedStory(false)
+            : showFullYearRecap
+              ? () => setShowFullYearRecap(false)
+              : onClose
+        }
         variant="floating"
         ariaLabel="Yearly Overview Modal"
       >
@@ -210,7 +223,20 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
           </div>
         </div>
 
-        {yearlyRecap && (
+        {yearRecapAvailability === "full" && yearlyRecap && isDecemberWrappedSeason && (
+          <button
+            type="button"
+            onClick={() => setShowWrappedStory(true)}
+            className="w-full min-h-11 rounded-xl border border-amber-500/40 bg-gradient-to-r from-amber-500/20 via-purple-500/15 to-blue-500/20 hover:brightness-110 px-4 text-xs font-bold text-strong transition flex items-center justify-between gap-2"
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles size={14} className="text-amber-400 shrink-0" aria-hidden="true" />
+              <span>See Your {activeYear} Wrapped</span>
+            </span>
+            <ArrowRight size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
+          </button>
+        )}
+        {yearRecapAvailability === "full" && yearlyRecap && !isDecemberWrappedSeason && (
           <button
             type="button"
             onClick={() => setShowFullYearRecap(true)}
@@ -223,6 +249,27 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
             <ArrowRight size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
           </button>
         )}
+        {yearRecapAvailability === "ytd" && yearlyRecap && (
+          <button
+            type="button"
+            onClick={() => setShowFullYearRecap(true)}
+            className="w-full min-h-11 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 px-4 py-2 text-xs font-semibold text-strong transition flex items-center justify-between gap-2"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Sparkles size={14} className="text-blue-400 shrink-0" aria-hidden="true" />
+              <span className="truncate">View {activeYear} Recap (So Far)</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-muted">
+              <span>Full in Dec</span>
+              <ArrowRight size={13} className="text-blue-400 shrink-0" aria-hidden="true" />
+            </span>
+          </button>
+        )}
+        {yearRecapAvailability === "locked" && (
+          <p className="text-center text-[11px] text-faint">
+            {activeYear} Year Recap unlocks in December {activeYear}.
+          </p>
+        )}
 
         <button
           onClick={onClose}
@@ -233,11 +280,27 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
       </div>
       </Modal>
 
+      {showWrappedStory && yearlyRecap && (
+        <YearWrappedStoryModal
+          isOpen
+          recap={yearlyRecap}
+          onClose={() => setShowWrappedStory(false)}
+          onOpenFullBreakdown={() => {
+            setShowWrappedStory(false);
+            setShowFullYearRecap(true);
+          }}
+        />
+      )}
+
       {showFullYearRecap && (
         <MonthlyRecapModal
           isOpen
           recap={yearlyRecap}
           onClose={() => setShowFullYearRecap(false)}
+          onReplayStory={() => {
+            setShowFullYearRecap(false);
+            setShowWrappedStory(true);
+          }}
         />
       )}
     </>
