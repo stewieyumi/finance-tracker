@@ -121,7 +121,7 @@ export function deriveNotifications(
       upcomingBills.push({
         id: `upcoming_card_${summary.card.id}_${summary.dueSchedule.dueMonthKey}`,
         type: "upcoming_commitment",
-        title: `Card Due: ${summary.card.label}`,
+        title: `${summary.card.kind === "pay_later" ? "Pay-Later Due" : "Card Due"}: ${summary.card.label}`,
         message: `${summary.card.label} (${fmtMoney(summary.currentBillDue)}) is ${dueText}.`,
         amount: summary.currentBillDue,
         actionRoute: "wallets",

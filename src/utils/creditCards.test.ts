@@ -16,6 +16,7 @@ import { applyLedgerDelete, applyLedgerSave } from "../components/HistoricalLedg
 import { calculateSafeToSpend } from "./financialAnalytics";
 import { walletSavingsTotals } from "./walletSavings";
 import { deriveNotifications } from "../hooks/useNotifications";
+import { applyBillEdit } from "../hooks/useBillSaveActions";
 
 function makeBaseData(): UnifiedFinanceData {
   return {
@@ -529,5 +530,67 @@ describe("creditCards accounting & financial safety", () => {
 
     const notifsAfterPay = deriveNotifications(paidStatement.data, refDate);
     expect(notifsAfterPay.find(n => n.targetId === cardId)).toBeUndefined();
+  });
+
+  it("connects existing Loan / Installment bills directly from a Pay-Later save and via 1-tap monthOnly bill edit", () => {
+    const base = makeBaseData();
+    base.library.bills = [
+      {
+        id: "b_spay",
+        name: "Shopee Order",
+        amount: 1500,
+        dueDay: "5",
+        type: "Loan / Installment",
+        wallet: "bpi_cash",
+        startMonth: "January 2027",
+        endMonth: "April 2027",
+      },
+      {
+        id: "b_tiktok",
+        name: "TikTok Gadget",
+        amount: 1000,
+        dueDay: "10",
+        type: "Loan / Installment",
+        wallet: "bpi_cash",
+        startMonth: "January 2027",
+        endMonth: "March 2027",
+      },
+    ];
+
+    // Add SPayLater and connect existing "b_spay" installment right in the card save
+    const saved = applyCreditCardSave(base, {
+      label: "SPayLater",
+      kind: "pay_later",
+      creditLimit: 20000,
+      dueDay: 4,
+      startingBalance: 500,
+      startingBalanceMode: "pay_in_full",
+      linkedBillIds: ["b_spay"],
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    expect(saved.data.library.bills.find(b => b.id === "b_spay")?.linkedCreditCardId).toBe(saved.card.id);
+    expect(saved.data.library.bills.find(b => b.id === "b_tiktok")?.linkedCreditCardId).toBeUndefined();
+    const totals = computeCreditCardTotals(saved.data, "January 2027", undefined, new Date(2027, 0, 2, 12));
+    expect(totals.cards[0].installmentHold).toBe(6000); // 1,500 * 4m
+
+    // Pay-Later due notification uses "Pay-Later Due:" prefix
+    const notifs = deriveNotifications(saved.data, new Date(2027, 0, 2, 12));
+    expect(notifs.find(n => n.targetId === saved.card.id)?.title).toBe("Pay-Later Due: SPayLater");
+
+    // 1-tap linking in BillEditModal works even under default "monthOnly" scope
+    const edited = applyBillEdit(
+      saved.data,
+      "b_tiktok",
+      { amount: 1000, linkedCreditCardId: saved.card.id },
+      "January 2027",
+      "monthOnly"
+    );
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.data.library.bills.find(b => b.id === "b_tiktok")?.linkedCreditCardId).toBe(saved.card.id);
+    const updatedTotals = computeCreditCardTotals(edited.data, "January 2027", undefined, new Date(2027, 0, 2, 12));
+    expect(updatedTotals.cards[0].installmentHold).toBe(9000); // 6,000 + 3,000
   });
 });

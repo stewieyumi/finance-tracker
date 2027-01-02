@@ -225,6 +225,7 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
                 Loan / Installment
               </option>
               <option value="Credit Card">Credit Card</option>
+              <option value="Pay-Later">Pay-Later</option>
             </select>
           </div>
 
@@ -293,7 +294,7 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
             {activeCreditCards.length > 0 && (
               <div className="sm:col-span-2">
                 <label htmlFor={`${formId}-linked-card`} className="mb-1.5 block text-[10px] font-semibold uppercase text-faint">
-                  Linked Card (optional)
+                  Linked Card / Pay-Later (optional)
                 </label>
                 <select
                   id={`${formId}-linked-card`}
@@ -309,13 +310,13 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
                   <option value="">None (standalone loan)</option>
                   {activeCreditCards.map(card => (
                     <option key={card.id} value={card.id}>
-                      {card.label}
+                      {card.label}{card.kind === "pay_later" ? " (Pay-Later)" : ""}
                     </option>
                   ))}
                 </select>
                 {newBill.linkedCreditCardId && (
                   <p className="mt-1 text-[11px] text-muted">
-                    Holds remaining amount on card limit · only this month counts in Safe to Spend.
+                    Holds remaining amount on credit limit · only this month counts in Safe to Spend.
                   </p>
                 )}
               </div>

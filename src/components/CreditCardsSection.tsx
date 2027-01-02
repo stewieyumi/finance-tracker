@@ -96,8 +96,14 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
   const [dueDay, setDueDay] = useState("");
   const [color, setColor] = useState(CARD_COLORS[5]);
   const [adjustBalance, setAdjustBalance] = useState("");
+  const [selectedBillIds, setSelectedBillIds] = useState<string[]>([]);
   const [cardError, setCardError] = useState("");
   const nameRef = useRef<HTMLInputElement>(null);
+
+  const installmentBills = useMemo(
+    () => (globalData.library?.bills ?? []).filter(bill => bill.type === "Loan / Installment"),
+    [globalData.library?.bills]
+  );
 
   // Pay Card modal state
   const [payingSummary, setPayingSummary] = useState<CreditCardSummary | null>(null);
@@ -128,6 +134,7 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
     setDueDay("");
     setColor(CARD_COLORS[5]);
     setAdjustBalance("");
+    setSelectedBillIds([]);
     setCardError("");
     setShowCardModal(true);
   };
@@ -143,6 +150,11 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
     setDueDay(card.dueDay ? String(card.dueDay) : "");
     setColor(card.color || CARD_COLORS[5]);
     setAdjustBalance(String(card.balanceOwed));
+    setSelectedBillIds(
+      (globalData.library?.bills ?? [])
+        .filter(bill => bill.type === "Loan / Installment" && bill.linkedCreditCardId === card.id)
+        .map(bill => bill.id)
+    );
     setCardError("");
     setShowCardModal(true);
   };
@@ -179,6 +191,7 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
         statementDay: parsedStatementDay,
         dueDay: parsedDueDay,
         color,
+        ...(installmentBills.length > 0 ? { linkedBillIds: selectedBillIds } : {}),
       })
     );
 
@@ -443,7 +456,11 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
                       }`}
                     >
                       <ArrowRightLeft size={13} aria-hidden="true" />
-                      {summary.balanceOwed > 0 ? "Pay Card" : "Paid up"}
+                      {summary.balanceOwed > 0
+                        ? card.kind === "pay_later"
+                          ? "Pay Balance"
+                          : "Pay Card"
+                        : "Paid up"}
                     </button>
                   </article>
                 );
@@ -746,6 +763,56 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
                   </select>
                 </div>
               </div>
+
+              {installmentBills.length > 0 && (
+                <fieldset className="rounded-xl border border-subtle bg-surface-low p-3 space-y-2">
+                  <legend className="text-[10px] font-semibold uppercase text-faint">
+                    Connect existing installments (optional)
+                  </legend>
+                  <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                    {installmentBills.map(bill => {
+                      const checked = selectedBillIds.includes(bill.id);
+                      const otherCard =
+                        bill.linkedCreditCardId && bill.linkedCreditCardId !== editingCard?.id
+                          ? (globalData.library?.creditCards ?? []).find(c => c.id === bill.linkedCreditCardId)
+                          : undefined;
+                      return (
+                        <label
+                          key={bill.id}
+                          className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-fill cursor-pointer"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={e => {
+                                const isChecked = e.target.checked;
+                                setSelectedBillIds(prev =>
+                                  isChecked
+                                    ? prev.includes(bill.id) ? prev : [...prev, bill.id]
+                                    : prev.filter(id => id !== bill.id)
+                                );
+                              }}
+                              className="h-4 w-4 shrink-0 accent-blue-600"
+                            />
+                            <span className="privacy-blur truncate font-medium text-primary">
+                              {bill.name}
+                            </span>
+                            {otherCard && (
+                              <span className="shrink-0 text-[10px] text-faint">
+                                (on {otherCard.label})
+                              </span>
+                            )}
+                          </span>
+                          <span className="privacy-blur shrink-0 font-mono text-[11px] text-muted">
+                            {formatMoney(bill.amount)}/mo
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
 
               <div>
                 <p id={`${formId}-card-colors`} className="mb-2 block text-[10px] font-semibold uppercase text-faint">

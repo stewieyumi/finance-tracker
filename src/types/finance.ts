@@ -1,4 +1,4 @@
-export type BillType = "Bill" | "Subscription" | "Loan / Installment" | "Credit Card";
+export type BillType = "Bill" | "Subscription" | "Loan / Installment" | "Credit Card" | "Pay-Later";
 export type CreditCardKind = "credit_card" | "pay_later";
 export type CreditStartingBalanceMode = "pay_in_full" | "pay_over_time";
 

@@ -236,12 +236,16 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
       )}
 
       {opsTab === "bills" && cardStatements.length > 0 && (
-        <section aria-label="Credit card statements" className="rounded-2xl border border-subtle bg-surface p-4 shadow-sm space-y-3">
+        <section aria-label="Cards and Pay-Later statements" className="rounded-2xl border border-subtle bg-surface p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <CreditCard size={14} className="shrink-0 text-blue-400" aria-hidden="true" />
               <h2 className="text-xs font-bold uppercase tracking-wider text-primary truncate">
-                Credit Card Statements
+                {cardStatements.every(item => item.card.kind === "pay_later")
+                  ? "Pay-Later Statements"
+                  : cardStatements.every(item => item.card.kind === "credit_card")
+                    ? "Credit Card Statements"
+                    : "Cards & Pay-Later"}
               </h2>
             </div>
             {onNavigateToWallets && (
@@ -299,7 +303,7 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
                       onClick={() => setPayingCardSummary(summary)}
                       className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition hover:bg-blue-500"
                     >
-                      <ArrowRightLeft size={12} aria-hidden="true" /> Pay Card
+                      <ArrowRightLeft size={12} aria-hidden="true" /> {card.kind === "pay_later" ? "Pay Balance" : "Pay Card"}
                     </button>
                   ) : null}
                 </div>

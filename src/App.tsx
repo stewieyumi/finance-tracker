@@ -972,7 +972,7 @@ const { saveShootEdit } = useShootSaveActions({
         daysLeft: summary.dueSchedule.daysUntilDue,
         amount: summary.currentBillDue,
         dueDay: summary.card.dueDay ? String(summary.card.dueDay) : undefined,
-        type: "Credit Card" as const,
+        type: (summary.card.kind === "pay_later" ? "Pay-Later" : "Credit Card") as "Pay-Later" | "Credit Card",
         isCreditCard: true,
       }];
     });

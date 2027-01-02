@@ -25,8 +25,10 @@ export const PH_CREDIT_CARD_PRESETS: CreditCardPreset[] = [
   { label: "Metrobank Card", kind: "credit_card", color: "text-indigo-400" },
   { label: "RCBC Card", kind: "credit_card", color: "text-cyan-400" },
   { label: "SPayLater", kind: "pay_later", color: "text-orange-400" },
+  { label: "TikTok PayLater", kind: "pay_later", color: "text-pink-400" },
   { label: "Atome", kind: "pay_later", color: "text-emerald-400" },
   { label: "GGives", kind: "pay_later", color: "text-sky-400" },
+  { label: "BillEase", kind: "pay_later", color: "text-violet-400" },
 ];
 
 export interface CreditCardStatementCycle {
@@ -90,6 +92,8 @@ export interface CreditCardSaveInput {
   statementDay?: number;
   dueDay?: number;
   color?: string;
+  /** Optional Loan / Installment bill IDs to link to this card/Pay-Later account. */
+  linkedBillIds?: string[];
 }
 
 export type CreditCardTransitionResult =
@@ -454,6 +458,25 @@ export function applyCreditCardSave(
     ? existingCards.map(c => (c.id === existing.id ? nextCard : c))
     : [...existingCards, nextCard];
 
+  let nextBills = prev.library.bills;
+  if (input.linkedBillIds !== undefined) {
+    const selectedSet = new Set(input.linkedBillIds);
+    nextBills = prev.library.bills.map(bill => {
+      if (bill.type !== "Loan / Installment") return bill;
+      if (selectedSet.has(bill.id)) {
+        return bill.linkedCreditCardId === nextCard.id
+          ? bill
+          : { ...bill, linkedCreditCardId: nextCard.id };
+      }
+      if (bill.linkedCreditCardId === nextCard.id) {
+        const updated = { ...bill };
+        delete updated.linkedCreditCardId;
+        return updated;
+      }
+      return bill;
+    });
+  }
+
   return {
     ok: true,
     card: nextCard,
@@ -461,6 +484,7 @@ export function applyCreditCardSave(
       ...prev,
       library: {
         ...prev.library,
+        bills: nextBills,
         creditCards: nextCards,
       },
       updatedAt: Math.max(Date.now(), (Number.isFinite(prev.updatedAt) ? prev.updatedAt! : 0) + 1),

@@ -209,7 +209,7 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
                 <div>
                   <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Type</label>
                   <select value={editForm.type || "Bill"} onChange={(e) => setEditForm({ ...editForm, type: e.target.value as BillType })} disabled={editScope === "monthOnly"} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-blue-500 disabled:opacity-50">
-                    <option value="Bill">Bill</option><option value="Subscription">Subscription</option><option value="Loan / Installment">Loan / Installment</option><option value="Credit Card">Credit Card</option>
+                    <option value="Bill">Bill</option><option value="Subscription">Subscription</option><option value="Loan / Installment">Loan / Installment</option><option value="Credit Card">Credit Card</option><option value="Pay-Later">Pay-Later</option>
                   </select>
                 </div>
                 <div>
@@ -244,18 +244,19 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
                   {(activeCreditCards.length > 0 || editForm.linkedCreditCardId) && (
                     <div className="sm:col-span-2">
                       <label htmlFor={`${formId}-linked-card`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
-                        Linked Card (optional)
+                        Linked Card / Pay-Later (optional)
                       </label>
                       <select
                         id={`${formId}-linked-card`}
                         value={editForm.linkedCreditCardId || ""}
                         onChange={(e) => setEditForm({ ...editForm, linkedCreditCardId: e.target.value || "" })}
-                        disabled={editScope === "monthOnly"}
-                        className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-primary font-semibold outline-none focus:border-blue-500 disabled:opacity-50"
+                        className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-primary font-semibold outline-none focus:border-blue-500"
                       >
                         <option value="">None (standalone loan)</option>
                         {activeCreditCards.map(card => (
-                          <option key={card.id} value={card.id}>{card.label}</option>
+                          <option key={card.id} value={card.id}>
+                            {card.label}{card.kind === "pay_later" ? " (Pay-Later)" : ""}
+                          </option>
                         ))}
                         {editForm.linkedCreditCardId && !activeCreditCards.some(card => card.id === editForm.linkedCreditCardId) && (
                           <option value={editForm.linkedCreditCardId}>

@@ -518,7 +518,7 @@ export const WalletsTab: React.FC<WalletsTabProps> = ({ globalData, selectedMont
           <div className="flex flex-col gap-2 sm:flex-row">
             <button ref={addWalletButtonRef} data-guide-interactive="open" data-guide-target="add-wallet" id={`${formId}-add`} type="button" onClick={() => { returnFocusId.current = `${formId}-add`; setNameError(''); setShowAdd(true); setEditingId(null); setWalletName(""); setWalletColor(COLORS[2]); setWalletUseForSavings(false); }} className="flex-1 py-3.5 border border-dashed border-inverse/[0.15] hover:border-emerald-500/50 hover:bg-emerald-500/10 text-muted hover:text-emerald-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2"><Plus size={15} /> Add New Account</button>
             <button type="button" onClick={() => setOpenAddCardSignal(n => n + 1)} className="min-h-11 px-3.5 py-2.5 border border-dashed border-inverse/[0.15] hover:border-blue-500/50 hover:bg-blue-500/10 text-muted hover:text-blue-400 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 sm:shrink-0">
-              <CreditCard size={14} aria-hidden="true" /> + Credit Card
+              <CreditCard size={14} aria-hidden="true" /> + Card / Pay-Later
             </button>
             {(onImportNotes || onExportNotes) && (
               <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">

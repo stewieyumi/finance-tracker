@@ -153,6 +153,10 @@ export function applyBillEdit(
   }
 
   let nextBills = prev.library.bills;
+  const linkedCardChanged =
+    existingBill.type === "Loan / Installment" &&
+    editForm.linkedCreditCardId !== undefined &&
+    (editForm.linkedCreditCardId.trim() || undefined) !== (existingBill.linkedCreditCardId || undefined);
   if (scope === "monthOnly") {
     const monthLog = nextLogs[selectedMonth] || {
       billsPaid: [],
@@ -166,10 +170,20 @@ export function applyBillEdit(
         [editingId]: inputAmount,
       },
     };
-    if (walletChanged) {
-      nextBills = prev.library.bills.map(item =>
-        item.id === editingId ? { ...item, wallet: nextWallet } : item
-      );
+    if (walletChanged || linkedCardChanged) {
+      nextBills = prev.library.bills.map(item => {
+        if (item.id !== editingId) return item;
+        const updated: Bill = {
+          ...item,
+          ...(walletChanged ? { wallet: nextWallet } : {}),
+        };
+        if (linkedCardChanged) {
+          const nextLinked = editForm.linkedCreditCardId?.trim() || undefined;
+          if (nextLinked) updated.linkedCreditCardId = nextLinked;
+          else delete updated.linkedCreditCardId;
+        }
+        return updated;
+      });
     }
   } else {
     nextBills = prev.library.bills.map(item => {

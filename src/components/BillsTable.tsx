@@ -10,7 +10,7 @@ import { filterBills, sortBills, groupBillsByHalf, BillSortOption } from "../uti
 import { PayPeriodFilter } from "./BillsList";
 import { exportMonthBillsToCalendar } from "../utils/calendarExport";
 
-const BILL_TYPES = ["All", "Bill", "Subscription", "Loan / Installment", "Credit Card"];
+const BILL_TYPES = ["All", "Bill", "Subscription", "Loan / Installment", "Credit Card", "Pay-Later"];
 
 interface BillsTableProps {
   activeBills: BillViewModel[];
