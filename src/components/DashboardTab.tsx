@@ -51,6 +51,7 @@ import {
   dismissYearRecap,
   isRecapMonthDismissed,
   isYearRecapDismissed,
+  resolveYearRecapAvailability,
 } from "../utils/monthlyRecap";
 
 import { reconcileDebt } from "../utils/debtReconciliation";
@@ -165,12 +166,19 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [recapOpenedFromBanner, setRecapOpenedFromBanner] = useState(false);
   const [dismissedRecapMonths, setDismissedRecapMonths] = useState<string[]>([]);
   const [dismissedRecapYears, setDismissedRecapYears] = useState<string[]>([]);
+  const [referenceDate] = useState(() => new Date());
   const carouselRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const selectedYear = selectedMonth.split(" ")[1] || "2026";
+  const isDecemberMonth = selectedMonth.startsWith("December ");
   const isNewYearMonth = selectedMonth.startsWith("January ");
   const priorYearStr = String(Math.max(2000, (Number(selectedYear) || 2026) - 1));
+  const yearRecapBannerCandidate = isDecemberMonth
+    ? (resolveYearRecapAvailability(selectedYear, referenceDate) === "full" ? selectedYear : null)
+    : isNewYearMonth
+      ? (resolveYearRecapAvailability(priorYearStr, referenceDate) === "full" ? priorYearStr : null)
+      : null;
   const savingsTotals = useMemo(() => walletSavingsTotals(globalData), [globalData]);
   const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
   const reconciled = useMemo(() => reconcileWalletBalances(globalData), [globalData]);
@@ -183,8 +191,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     [globalData, selectedMonth]
   );
   const yearlyRecap = useMemo(
-    () => (isNewYearMonth ? buildYearlyRecap(globalData, priorYearStr) : null),
-    [globalData, isNewYearMonth, priorYearStr]
+    () => (yearRecapBannerCandidate ? buildYearlyRecap(globalData, yearRecapBannerCandidate, { referenceDate }) : null),
+    [globalData, yearRecapBannerCandidate, referenceDate]
   );
   const showMonthlyRecapSlide = Boolean(monthlyRecap);
   const showYearRecapBanner = Boolean(

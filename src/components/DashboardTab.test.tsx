@@ -595,4 +595,34 @@ describe("DashboardTab", () => {
     });
   });
 
+  it("shows the current year's Year Recap banner in December once December arrives, and not early", async () => {
+    await withMemoryStorage(() => {
+      const data = structuredClone(INITIAL_UNIFIED_DATA);
+      data.wallets = { main: 10000 };
+      data.library.expenses = [
+        { id: "e-2027-dec", merchant: "Gift Shop", amount: 1200, category: "Shopping", wallet: "main", date: "2027-12-03" },
+      ];
+
+      vi.useFakeTimers();
+      try {
+        // In January 2027, browsing to December 2027 does NOT prematurely pop 2027 Year Recap
+        vi.setSystemTime(new Date(2027, 0, 15, 12, 0));
+        const earlyView = render(
+          <DashboardTab {...defaultProps} selectedMonth="December 2027" globalData={data} />
+        );
+        expect(screen.queryByRole("region", { name: "2027 Year Recap" })).not.toBeInTheDocument();
+        earlyView.unmount();
+
+        // Once December 2027 actually arrives, 2027 Year Recap banner appears once
+        vi.setSystemTime(new Date(2027, 11, 5, 12, 0));
+        render(
+          <DashboardTab {...defaultProps} selectedMonth="December 2027" globalData={data} />
+        );
+        expect(screen.getByRole("region", { name: "2027 Year Recap" })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
 });

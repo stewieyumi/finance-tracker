@@ -7,7 +7,7 @@ import { MONTH_LIST, YEAR_LIST } from "../constants/config";
 import { parseMonthKey, parseDateKey, getMonthKey } from "../utils/dateHelpers";
 import { UnifiedFinanceData } from "../types/finance";
 import { formatMoney } from "../utils/currency";
-import { buildYearlyRecap } from "../utils/monthlyRecap";
+import { buildYearlyRecap, resolveYearRecapAvailability } from "../utils/monthlyRecap";
 import { deferredScreen } from "./ui/deferredScreen";
 import { Modal } from "./ui/Modal";
 
@@ -30,14 +30,16 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
   const [yearOverride, setYearOverride] = useState<{ base: string; value: string } | null>(null);
   const activeYear = yearOverride?.base === selectedYear ? yearOverride.value : selectedYear;
   const setActiveYear = (value: string) => setYearOverride({ base: selectedYear, value });
+  const [referenceDate] = useState(() => new Date());
   const [fallbackStartMonth] = useState(() => getMonthKey(new Date()));
   const [showYearDropdown, setShowYearDropdown] = useState(false);
   const [showFullYearRecap, setShowFullYearRecap] = useState(false);
   const yearDropdownRef = useRef<HTMLDivElement>(null);
 
+  const yearRecapAvailability = resolveYearRecapAvailability(activeYear, referenceDate);
   const yearlyRecap = useMemo(
-    () => buildYearlyRecap(globalData, activeYear),
-    [globalData, activeYear]
+    () => buildYearlyRecap(globalData, activeYear, { referenceDate, allowYearToDate: true }),
+    [globalData, activeYear, referenceDate]
   );
 
   useEffect(() => {
@@ -210,7 +212,7 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
           </div>
         </div>
 
-        {yearlyRecap && (
+        {yearRecapAvailability === "full" && yearlyRecap && (
           <button
             type="button"
             onClick={() => setShowFullYearRecap(true)}
@@ -222,6 +224,27 @@ export const YearlyOverviewModal: React.FC<YearlyOverviewModalProps> = ({
             </span>
             <ArrowRight size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
           </button>
+        )}
+        {yearRecapAvailability === "ytd" && yearlyRecap && (
+          <button
+            type="button"
+            onClick={() => setShowFullYearRecap(true)}
+            className="w-full min-h-11 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 px-4 py-2 text-xs font-semibold text-strong transition flex items-center justify-between gap-2"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Sparkles size={14} className="text-blue-400 shrink-0" aria-hidden="true" />
+              <span className="truncate">View {activeYear} Recap (So Far)</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-muted">
+              <span>Full in Dec</span>
+              <ArrowRight size={13} className="text-blue-400 shrink-0" aria-hidden="true" />
+            </span>
+          </button>
+        )}
+        {yearRecapAvailability === "locked" && (
+          <p className="text-center text-[11px] text-faint">
+            {activeYear} Year Recap unlocks in December {activeYear}.
+          </p>
         )}
 
         <button

@@ -8,6 +8,7 @@ import {
   dismissYearRecap,
   isRecapMonthDismissed,
   isYearRecapDismissed,
+  resolveYearRecapAvailability,
 } from "./monthlyRecap";
 
 function seed(): UnifiedFinanceData {
@@ -157,7 +158,7 @@ describe("buildMonthlyRecap", () => {
       },
     };
 
-    const yearRecap = buildYearlyRecap(data, "2026");
+    const yearRecap = buildYearlyRecap(data, "2026", { referenceDate: new Date(2027, 0, 2) });
     expect(yearRecap).not.toBeNull();
     expect(yearRecap).toMatchObject({
       scope: "year",
@@ -209,5 +210,46 @@ describe("buildMonthlyRecap", () => {
         value: originalStorage,
       });
     }
+  });
+
+  it("unlocks full Year Recap in December and following years, and builds Year-to-Date recap while in progress", () => {
+    const jan2027 = new Date(2027, 0, 10);
+    const dec2027 = new Date(2027, 11, 15);
+    const jan2028 = new Date(2028, 0, 2);
+
+    expect(resolveYearRecapAvailability("2026", jan2027)).toBe("full");
+    expect(resolveYearRecapAvailability("2027", jan2027)).toBe("ytd");
+    expect(resolveYearRecapAvailability("2028", jan2027)).toBe("locked");
+    expect(resolveYearRecapAvailability("2027", dec2027)).toBe("full");
+    expect(resolveYearRecapAvailability("2027", jan2028)).toBe("full");
+
+    const data = seed();
+    data.library.expenses = [
+      { id: "e-2027-1", merchant: "Lunch", amount: 1000, category: "Food & Dining", wallet: "main", date: "2027-01-05" },
+    ];
+
+    // Without allowYearToDate, 2027 full recap stays hidden in January 2027
+    expect(buildYearlyRecap(data, "2027", { referenceDate: jan2027 })).toBeNull();
+
+    // With allowYearToDate, 2027 returns an in-progress recap with accurate 10-day average
+    const ytd = buildYearlyRecap(data, "2027", { referenceDate: jan2027, allowYearToDate: true });
+    expect(ytd).toMatchObject({
+      scope: "year",
+      isYearToDate: true,
+      month: "2027",
+      totalSpent: 1000,
+      daysInMonth: 10,
+      dailyAverageSpent: 100,
+      spendingDelta: null,
+    });
+
+    // Once December 2027 arrives, full 2027 recap unlocks
+    const decFull = buildYearlyRecap(data, "2027", { referenceDate: dec2027 });
+    expect(decFull).toMatchObject({
+      scope: "year",
+      month: "2027",
+      totalSpent: 1000,
+    });
+    expect(decFull?.isYearToDate).toBeUndefined();
   });
 });

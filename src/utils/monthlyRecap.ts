@@ -85,8 +85,11 @@ export interface MonthlyRecapTrendPoint {
   income: number;
 }
 
+export type YearRecapAvailability = "full" | "ytd" | "locked";
+
 export interface MonthlyRecap {
   scope: "month" | "year";
+  isYearToDate?: boolean;
   month: string;
   priorMonth: string;
   daysInMonth: number;
@@ -172,6 +175,21 @@ export function dismissYearRecap(year: string): void {
   appendDismissedValue(DISMISSED_YEAR_RECAP_KEY, year);
 }
 
+export function resolveYearRecapAvailability(
+  yearStr: string,
+  referenceDate: Date = new Date()
+): YearRecapAvailability {
+  const targetYear = Number(yearStr);
+  if (!Number.isInteger(targetYear) || targetYear < 2000 || targetYear > 2100) {
+    return "locked";
+  }
+  const refYear = referenceDate.getFullYear();
+  const refMonth = referenceDate.getMonth(); // 0 = Jan, 11 = Dec
+  if (targetYear < refYear) return "full";
+  if (targetYear === refYear) return refMonth === 11 ? "full" : "ytd";
+  return "locked";
+}
+
 function resolveWalletLabel(data: UnifiedFinanceData, walletId?: string | null): string {
   if (!walletId) return "Unassigned";
   return (
@@ -191,6 +209,7 @@ function formatShortCalendarDay(day: string): string {
 
 interface PeriodBuildParams {
   scope: "month" | "year";
+  isYearToDate?: boolean;
   periodLabel: string;
   priorLabel: string;
   datePrefix: string;
@@ -211,6 +230,7 @@ function buildRecapForPeriod(
 ): MonthlyRecap | null {
   const {
     scope,
+    isYearToDate = false,
     periodLabel,
     priorLabel,
     datePrefix,
@@ -555,6 +575,7 @@ function buildRecapForPeriod(
 
   return {
     scope,
+    ...(isYearToDate ? { isYearToDate: true } : {}),
     month: periodLabel,
     priorMonth: priorLabel,
     daysInMonth: daysInPeriod,
@@ -625,26 +646,60 @@ export function buildMonthlyRecap(
 
 export function buildYearlyRecap(
   data: UnifiedFinanceData,
-  yearStr: string
+  yearStr: string,
+  options?: { referenceDate?: Date; allowYearToDate?: boolean }
 ): MonthlyRecap | null {
   const yearNum = Number(yearStr);
   if (!Number.isInteger(yearNum) || yearNum < 2000 || yearNum > 2100) return null;
+
+  const referenceDate = options?.referenceDate ?? new Date();
+  const availability = resolveYearRecapAvailability(yearStr, referenceDate);
+  if (availability === "locked") return null;
+  if (availability === "ytd" && !options?.allowYearToDate) return null;
+
+  const isYearToDate = availability === "ytd";
   const priorYearStr = String(yearNum - 1);
   const isLeap = (yearNum % 4 === 0 && yearNum % 100 !== 0) || yearNum % 400 === 0;
   const daysInYear = isLeap ? 366 : 365;
+  const elapsedDays = isYearToDate
+    ? Math.max(
+        1,
+        Math.min(
+          daysInYear,
+          Math.floor(
+            (Date.UTC(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate()) -
+              Date.UTC(yearNum, 0, 1)) /
+              86400000
+          ) + 1
+        )
+      )
+    : daysInYear;
+  const maxMonthIndex = isYearToDate ? referenceDate.getMonth() : 11;
 
-  const monthKeys = MONTH_LIST.map(m => `${m} ${yearStr}`);
+  const activeMonths = MONTH_LIST.slice(0, maxMonthIndex + 1);
+  const monthKeys = activeMonths.map(m => `${m} ${yearStr}`);
   const byCategory: Record<string, number> = {};
   const byDay: Record<string, { spent: number; commitments: number }> = {};
   let totalSpent = 0;
   let priorSpent = 0;
   const monthlyTrend: MonthlyRecapTrendPoint[] = [];
 
-  for (const monthName of MONTH_LIST) {
+  for (let i = 0; i < MONTH_LIST.length; i++) {
+    const monthName = MONTH_LIST[i];
+    if (i > maxMonthIndex) {
+      monthlyTrend.push({
+        month: monthName,
+        monthShort: monthName.slice(0, 3),
+        spent: 0,
+        income: 0,
+      });
+      continue;
+    }
+
     const mk = `${monthName} ${yearStr}`;
     const priorMk = `${monthName} ${priorYearStr}`;
     const mSpend = readBudgetSpending(data, mk);
-    const pSpend = readBudgetSpending(data, priorMk);
+    const pSpend = isYearToDate ? { spent: 0 } : readBudgetSpending(data, priorMk);
     const mIncome = readInflowIncome(data, mk);
 
     totalSpent = roundMoney(totalSpent + mSpend.spent);
@@ -674,16 +729,19 @@ export function buildYearlyRecap(
     }
   }
 
-  const income = readInflowIncome(data, yearStr);
-  const priorIncomeReport = readInflowIncome(data, priorYearStr);
+  const income = isYearToDate
+    ? { actual: roundMoney(monthlyTrend.reduce((sum, m) => sum + m.income, 0)) }
+    : readInflowIncome(data, yearStr);
+  const priorIncomeReport = isYearToDate ? { actual: 0 } : readInflowIncome(data, priorYearStr);
 
   return buildRecapForPeriod(data, {
     scope: "year",
+    isYearToDate,
     periodLabel: yearStr,
     priorLabel: priorYearStr,
     datePrefix: `${yearStr}-`,
     monthKeys,
-    daysInPeriod: daysInYear,
+    daysInPeriod: elapsedDays,
     totalSpent,
     priorSpent,
     byCategory,
