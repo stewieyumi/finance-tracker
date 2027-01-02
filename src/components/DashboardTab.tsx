@@ -56,6 +56,8 @@ import {
 
 import { reconcileDebt } from "../utils/debtReconciliation";
 import { computeCreditCardTotals } from "../utils/creditCards";
+import { markInsightsViewed } from "../utils/dailyHabit";
+import { DailyHabitCard } from "./DailyHabitCard";
 
 const PaydayModal = deferredScreen(() => import("./PaydayModal")
   .then(module => ({ default: module.PaydayModal })), "Budget Plan");
@@ -115,6 +117,8 @@ interface DashboardTabProps {
   onOpenAnalytics?: (tab?: "overview" | "debt") => void;
   onOpenYearlyModal?: () => void;
   onOpenLedger?: () => void;
+  onOpenQuickExpenseSetup?: () => void;
+  isCloudSignedIn?: boolean;
   onTransfer?: () => void;
   onAddMoney?: () => void;
   activeBills?: BillViewModel[];
@@ -159,6 +163,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenAnalytics,
   onOpenYearlyModal,
   onOpenLedger,
+  onOpenQuickExpenseSetup,
+  isCloudSignedIn,
   onTransfer,
   onAddMoney,
   activeBills
@@ -956,6 +962,30 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           ))}
         </div>
       </div>
+
+      <DailyHabitCard
+        globalData={globalData}
+        totalLiquid={totalLiquid}
+        commitTransition={commitBudgetTransition}
+        onMessage={onBudgetMessage}
+        onLogExpense={onNavigateToExpenses}
+        onNavigateToWallets={onNavigateToWallets}
+        onNavigateToOps={onNavigateToOps}
+        onOpenBudget={() => setShowPaydayModal(true)}
+        onOpenGoals={onOpenAllGoals ?? onConfigureGoal}
+        onOpenAnalytics={
+          onOpenAnalytics
+            ? () => {
+                markInsightsViewed();
+                onOpenAnalytics("overview");
+              }
+            : undefined
+        }
+        onOpenShortcutSetup={onOpenQuickExpenseSetup ?? (() => onOpenSettings("general"))}
+        onOpenBackupSync={() => onOpenSettings("sync")}
+        isCloudSignedIn={isCloudSignedIn}
+        referenceDate={referenceDate}
+      />
 
       <button
         type="button"

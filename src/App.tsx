@@ -1646,6 +1646,8 @@ const copySummaryToClipboard = async () => {
             onOpenAnalytics={(tab = "overview") => setShowAnalyticsModal(tab)}
             onOpenYearlyModal={() => setShowYearlyModal(true)}
             onOpenLedger={() => openTransactionHistory()}
+            onOpenQuickExpenseSetup={() => { setSettingsInitialTab("general"); setHighlightQuickExpense(true); setShowSettingsModal(true); }}
+            isCloudSignedIn={Boolean(googleUser && !isGuestActive)}
             onTransfer={() => openLedger("transfer")}
             onAddMoney={() => openLedger("income")}
             activeBills={activeBills}
