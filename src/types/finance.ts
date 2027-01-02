@@ -331,6 +331,8 @@ export interface AppSettings {
   customWallets?: CustomWallet[];
   archivedWallets?: CustomWallet[];
   dismissedNotifications?: Record<string, number>;
+  /** Local YYYY-MM-DD dates when the user explicitly checked in (e.g. no-spend day) for streak tracking. */
+  checkInDays?: string[];
 }
 
 export interface PaydayExecution {

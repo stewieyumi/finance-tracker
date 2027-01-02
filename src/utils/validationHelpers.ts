@@ -3,6 +3,7 @@ import { isSavingsWalletIds, isWalletSavingsMap } from "./walletSavings";
 import { isMonthlyBudgetMap } from "./budgeting";
 import { isValidCreditCardAccount } from "./creditCards";
 import { isInflowMonth } from "./noDateInflows";
+import { isValidDateKey } from "./dateHelpers";
 import { expenseCents } from "./expenseChanges";
 import { UnifiedFinanceData } from "../types/finance";
 
@@ -110,6 +111,7 @@ export function isValidFinanceBackup(data: unknown): data is UnifiedFinanceData 
     (data.settings.emergencyFundGoal == null || isEmergencyFundGoal(data.settings.emergencyFundGoal)) &&
     (data.settings.walletSavings === undefined || isWalletSavingsMap(data.settings.walletSavings)) &&
     (data.settings.monthlyBudgets === undefined || isMonthlyBudgetMap(data.settings.monthlyBudgets)) &&
+    (data.settings.checkInDays === undefined || (Array.isArray(data.settings.checkInDays) && data.settings.checkInDays.every(day => isValidDateKey(day)))) &&
     (data.budgetDistributionIds === undefined || (Array.isArray(data.budgetDistributionIds) && data.budgetDistributionIds.every(id => typeof id === 'string' && id.trim() !== '') && new Set(data.budgetDistributionIds).size === data.budgetDistributionIds.length)) &&
     Object.values(data.wallets).every(isMoney) &&
     Object.values(data.logs).every(isRecord) &&
