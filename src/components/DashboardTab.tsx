@@ -60,6 +60,8 @@ const PaydayModal = deferredScreen(() => import("./PaydayModal")
   .then(module => ({ default: module.PaydayModal })), "Budget Plan");
 const MonthlyRecapModal = deferredScreen(() => import("./MonthlyRecapModal")
   .then(module => ({ default: module.MonthlyRecapModal })), "Monthly Recap");
+const YearWrappedStoryModal = deferredScreen(() => import("./YearWrappedStoryModal")
+  .then(module => ({ default: module.YearWrappedStoryModal })), "Year Wrapped");
 
 const carouselSlideClass = "flex w-full shrink-0 snap-center";
 
@@ -163,6 +165,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const [showUpcomingModal, setShowUpcomingModal] = useState(false);
   const [showGettingStarted, setShowGettingStarted] = useState(false);
   const [activeRecapScope, setActiveRecapScope] = useState<"month" | "year" | null>(null);
+  const [showYearWrappedStory, setShowYearWrappedStory] = useState(false);
   const [recapOpenedFromBanner, setRecapOpenedFromBanner] = useState(false);
   const [dismissedRecapMonths, setDismissedRecapMonths] = useState<string[]>([]);
   const [dismissedRecapYears, setDismissedRecapYears] = useState<string[]>([]);
@@ -229,6 +232,17 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     if (!yearlyRecap) return;
     handleDismissYearRecap(yearlyRecap.month);
     setRecapOpenedFromBanner(true);
+    setShowYearWrappedStory(true);
+  };
+  const handleCloseYearWrappedStory = () => {
+    setShowYearWrappedStory(false);
+    if (recapOpenedFromBanner) {
+      setRecapOpenedFromBanner(false);
+      onBudgetMessage?.("Year recap can still be viewed anytime in Yearly Overview.");
+    }
+  };
+  const handleOpenYearBreakdownFromStory = () => {
+    setShowYearWrappedStory(false);
     setActiveRecapScope("year");
   };
   const handleOpenRecapFromCard = () => {
@@ -1111,6 +1125,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       <button onClick={onCopySummary} className="w-full bg-surface-elevated/90 hover:bg-inverse/[0.06] border border-subtle text-primary font-semibold py-3 px-4 rounded-2xl flex items-center justify-center gap-2 transition text-xs shadow-md">
         <Copy size={14} /> Copy Summary
       </button>
+
+      {/* ONE-TIME YEAR WRAPPED STORY MODAL */}
+      {showYearWrappedStory && yearlyRecap && (
+        <YearWrappedStoryModal
+          isOpen
+          recap={yearlyRecap}
+          onClose={handleCloseYearWrappedStory}
+          onOpenFullBreakdown={handleOpenYearBreakdownFromStory}
+        />
+      )}
 
       {/* MONTHLY / YEARLY RECAP MODAL */}
       {activeRecapScope !== null && (
