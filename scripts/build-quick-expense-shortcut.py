@@ -17,7 +17,7 @@ def text(parts):
 def dictionary(items):
  return {'Value':{'WFDictionaryFieldValueItems':[{'WFItemType':0,'WFKey':text([k]),'WFValue':v if isinstance(v,dict) and v.get('WFSerializationType')=='WFTextTokenString' else text([v])} for k,v in items.items()]},'WFSerializationType':'WFDictionaryFieldValue'}
 key=action('gettext',WFTextActionText='PASTE_YOUR_PRIVATE_CONNECTION_KEY')
-url=action('url',WFURLActionURL='https://financetracker.wyndellgingoyon.com/api/quick-expense')
+url=action('url',WFURLActionURL='https://finance-tracker-one-rust.vercel.app/api/quick-expense')
 mode_items=action('list',WFItems=['Expense','Transfer','Add Money'])
 mode_choice=action('choosefromlist',WFInput=ref(mode_items,'List'),WFChooseFromListActionPrompt='Finance Tracker — Choose action',WFChooseFromListActionSelectMultiple=False)
 wallet_response=action('downloadurl',WFURL=text([ref(url,'URL')]),WFHTTPMethod='POST',WFHTTPBodyType='JSON',WFHTTPHeaders=dictionary({'Authorization':text(['Bearer ',ref(key,'Text')]),'Content-Type':'application/json'}),WFJSONValues=dictionary({'action':'wallets'}))

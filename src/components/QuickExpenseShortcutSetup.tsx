@@ -14,7 +14,7 @@ import {
 } from "../utils/shortcutMeta";
 import { entryDialogStyles } from "./ui/dialogStyles";
 
-const ICLOUD_SHORTCUT_URL = "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618";
+const ICLOUD_SHORTCUT_URL = "https://www.icloud.com/shortcuts/910c30618c434096800f86b87f624028";
 const SHORTCUT_FILE_URL = "/shortcuts/Finance%20Tracker%20Quick%20Expense.shortcut";
 const SHORTCUT_FILENAME = "Finance Tracker Quick Expense.shortcut";
 
@@ -421,7 +421,7 @@ export function QuickExpenseShortcutSetup({
                   <div className="space-y-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
                     <p className="text-xs font-semibold text-primary">Key copied! Keep this private—it is only shown once.</p>
                     <label className="block text-xs font-medium text-primary">Private shortcut key
-                      <input aria-label="Private shortcut key" readOnly type="password" value={token} onFocus={e => e.currentTarget.select()} className="mt-1 block w-full min-w-0 rounded-lg border border-subtle bg-surface-input px-3 py-2" />
+                      <input aria-label="Private shortcut key" readOnly type="password" autoComplete="off" value={token} onFocus={e => e.currentTarget.select()} className="mt-1 block w-full min-w-0 rounded-lg border border-subtle bg-surface-input px-3 py-2" />
                     </label>
                     <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(token); setStatus("Private key copied. Paste it into Apple Shortcuts."); } catch { setStatus("Select and copy the private key above."); } }} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong"><Copy size={14} /> Copy private key</button>
                     <div className="space-y-1.5 border-t border-subtle pt-2.5">

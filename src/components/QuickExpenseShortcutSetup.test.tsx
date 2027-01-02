@@ -26,7 +26,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("offers the official Apple iCloud shortcut link and loads status only when automatic saving is opened", async () => {
   render(<QuickExpenseShortcutSetup globalData={data} />);
-  expect(screen.getByRole("link", { name: "Add to Apple Shortcuts" })).toHaveAttribute("href", "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618");
+  expect(screen.getByRole("link", { name: "Add to Apple Shortcuts" })).toHaveAttribute("href", "https://www.icloud.com/shortcuts/910c30618c434096800f86b87f624028");
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Automatic saving" }));
   expect(await screen.findByRole("button", { name: "Create connection" })).toBeEnabled();
@@ -92,7 +92,7 @@ it("keeps a legacy connection restricted and requires confirmation before enabli
 it("preserves the app context when opening the Apple iCloud shortcut link", () => {
   render(<QuickExpenseShortcutSetup globalData={data} />);
   const link = screen.getByRole("link", { name: "Add to Apple Shortcuts" });
-  expect(link).toHaveAttribute("href", "https://www.icloud.com/shortcuts/c885bafe10c3482ba636edc65c0b4618");
+  expect(link).toHaveAttribute("href", "https://www.icloud.com/shortcuts/910c30618c434096800f86b87f624028");
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
   expect(screen.getByText(/Opens Apple Shortcuts directly/)).toBeVisible();
