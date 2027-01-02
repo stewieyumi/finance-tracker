@@ -488,7 +488,7 @@ const {
   }, [notifications, syncedSetGlobalData]);
 
   const handleNotificationNavigate = useCallback(
-    (route: "operations/bills" | "operations/inflows" | "expenses" | "settings/quick-expense") => {
+    (route: "operations/bills" | "operations/inflows" | "expenses" | "wallets" | "settings/quick-expense") => {
       setShowNotificationModal(false);
       if (route === "operations/bills") {
         setActiveTab("operations");
@@ -498,6 +498,8 @@ const {
         setOpsTab("inflows");
       } else if (route === "expenses") {
         setActiveTab("expenses");
+      } else if (route === "wallets") {
+        setActiveTab("wallets");
       } else if (route === "settings/quick-expense") {
         setSettingsInitialTab("general");
         setHighlightQuickExpense(true);
@@ -767,6 +769,7 @@ const { saveShootEdit } = useShootSaveActions({
     monthIncomeCollected,
     incomeReport,
     totalUnpaidCommitments,
+    creditCardSummary,
     totalCardReserve,
     priorityUnpaidSum,
     overdueBills,
@@ -939,7 +942,7 @@ const { saveShootEdit } = useShootSaveActions({
   const isViewingCurrentMonth = selectedMonth === currentMonth;
   const upcomingBills = useMemo(() => {
     void currentDateKey;
-    return [currentMonth, getAdjacentMonth(currentMonth, 1)].flatMap(month => {
+    const regularUpcoming = [currentMonth, getAdjacentMonth(currentMonth, 1)].flatMap(month => {
       const date = parseMonthKey(month);
       const log = globalData.logs[month];
       return globalData.library.bills.flatMap(bill => {
@@ -958,8 +961,23 @@ const { saveShootEdit } = useShootSaveActions({
           wallet: bill.wallet,
         }];
       });
-    }).sort((a, b) => a.daysLeft - b.daysLeft);
-  }, [currentMonth, currentDateKey, globalData.logs, globalData.library.bills]);
+    });
+    const cardUpcoming = (creditCardSummary?.cards ?? []).flatMap(summary => {
+      if (!summary.dueSchedule || summary.currentBillDue <= 0) return [];
+      if (summary.dueSchedule.daysUntilDue < 0 || summary.dueSchedule.daysUntilDue >= 7) return [];
+      return [{
+        id: summary.card.id,
+        month: summary.dueSchedule.dueMonthKey,
+        name: summary.card.label,
+        daysLeft: summary.dueSchedule.daysUntilDue,
+        amount: summary.currentBillDue,
+        dueDay: summary.card.dueDay ? String(summary.card.dueDay) : undefined,
+        type: "Credit Card" as const,
+        isCreditCard: true,
+      }];
+    });
+    return [...regularUpcoming, ...cardUpcoming].sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [currentMonth, currentDateKey, globalData.logs, globalData.library.bills, creditCardSummary?.cards]);
 
   const {
    handleUndoPaydaySplit,
@@ -1675,6 +1693,11 @@ const copySummaryToClipboard = async () => {
             setEditForm={setEditForm}
             customWallets={globalData?.settings?.customWallets}
             creditCards={globalData?.library?.creditCards}
+            globalData={globalData}
+            setGlobalData={syncedSetGlobalData}
+            commitTransition={syncedCommitTransition}
+            showToast={showToast}
+            onNavigateToWallets={() => setActiveTab("wallets")}
             defaultWallet={globalData?.settings?.defaultWallet}
             inflowsLabel={globalData?.settings?.inflowsLabel}
             inflowCategories={globalData?.settings?.inflowCategories}

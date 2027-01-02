@@ -96,6 +96,8 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({
         return "View Inflows";
       case "expenses":
         return "Log Expenses";
+      case "wallets":
+        return "Open Wallets";
       case "budget/distribute":
         return "Distribute";
       case "settings/quick-expense":

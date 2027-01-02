@@ -15,6 +15,7 @@ export interface UpcomingBill {
   dueDay?: string;
   type?: BillType;
   wallet?: string;
+  isCreditCard?: boolean;
 }
 
 export function UpcomingBillsCard({ bills: upcomingBills, onViewAll, onSelect }: { bills: UpcomingBill[]; onViewAll: () => void; onSelect: (bill: UpcomingBill) => void }) {
@@ -58,7 +59,7 @@ export function UpcomingBillsCard({ bills: upcomingBills, onViewAll, onSelect }:
         <header className={entryDialogStyles.header}><div className="flex min-w-0 items-center gap-3"><span className={entryDialogStyles.icon}><Calendar size={18} aria-hidden="true" /></span><div><h3 ref={modalHeading} tabIndex={-1} className="text-base font-semibold text-primary">Next 7 Days</h3><p className="mt-0.5 text-xs text-muted">Unpaid commitments, nearest due date first</p></div></div><button type="button" aria-label="Close next 7 days" className={entryDialogStyles.close} onClick={() => setOpen(false)}><X size={18} aria-hidden="true" /></button></header>
         {upcomingBills.length ? <ul className="divide-y divide-subtle overflow-hidden rounded-2xl bg-surface-low">
           {upcomingBills.map(bill => <li key={`${bill.id}-${bill.month}`}><button type="button" onClick={() => select(bill)} className="flex min-h-14 w-full items-center justify-between gap-3 px-3 py-3 text-left text-xs transition hover:bg-fill">
-            <span className="min-w-0"><span className="privacy-blur block break-words font-semibold text-primary">{bill.name}</span><span className="mt-1 block text-muted">{bill.daysLeft === 0 ? "Due today" : `Due in ${bill.daysLeft}d`} · {bill.month}</span></span><span className="privacy-blur shrink-0 font-mono font-semibold text-primary">{formatMoney(bill.amount)}</span>
+            <span className="min-w-0"><span className="privacy-blur block break-words font-semibold text-primary">{bill.name}{bill.isCreditCard ? " · Card" : ""}</span><span className="mt-1 block text-muted">{bill.daysLeft === 0 ? "Due today" : `Due in ${bill.daysLeft}d`} · {bill.month}</span></span><span className="privacy-blur shrink-0 font-mono font-semibold text-primary">{formatMoney(bill.amount)}</span>
           </button></li>)}
         </ul> : <p className="rounded-xl bg-surface-low p-4 text-sm text-muted">No unpaid commitments due in the next 7 days.</p>}
         <div className="flex flex-col gap-2 sm:flex-row">

@@ -381,4 +381,89 @@ describe("shortcut transfers, added money, and keyless refresh", () => {
     expect(saved.status).toBe(200);
     expect(cloud().data.wallets.bpi).toBe(1899.75);
   });
+
+  it("supports logging credit card expenses and paying cards via transfer without touching cash on swipe", async () => {
+    const current = cloud();
+    current.data.library.creditCards = [
+      {
+        id: "cc_bpi",
+        label: "BPI Card",
+        kind: "credit_card",
+        creditLimit: 50000,
+        balanceOwed: 0,
+      },
+    ];
+    records.set("finance_data_g_account-a", JSON.stringify(current));
+
+    const token = await picker();
+    const choices = await save(token, { action: "wallets" });
+    expect(choices.status).toBe(200);
+    expect(choices.body.walletChoices).toMatchObject({ Maya: "maya", cash: "cash", "BPI Card": "cc_bpi" });
+
+    // 1. Log expense onto credit card -> increases card balanceOwed, leaves cash wallets unchanged
+    const cardSwipe = await save(token, {
+      ...payload,
+      requestId: "99999999-9999-4999-8999-999999999991",
+      amount: "250.50",
+      merchant: "Starbucks",
+      walletId: "cc_bpi",
+    });
+    expect(cardSwipe.status).toBe(200);
+    expect(cardSwipe.body.message).toBe("Saved ₱250.50 on BPI Card.");
+    expect(cloud().data.wallets).toEqual({ maya: 1000, cash: 500 });
+    expect(cloud().data.library.creditCards[0].balanceOwed).toBe(250.5);
+    expect(cloud().data.library.expenses[0]).toMatchObject({
+      merchant: "Starbucks",
+      amount: 250.5,
+      deductedAmount: 0,
+      creditCardId: "cc_bpi",
+      creditChargedAmount: 250.5,
+      wallet: "cc_bpi",
+    });
+
+    // 2. Reject adding income directly to a credit card
+    const badIncome = await save(token, {
+      action: "income",
+      requestId: "99999999-9999-4999-8999-999999999992",
+      amount: "100",
+      walletId: "cc_bpi",
+      date: "2026-11-06",
+    });
+    expect(badIncome.status).toBe(409);
+
+    // 3. Reject transferring FROM a credit card
+    const badTransferFromCard = await save(token, {
+      action: "transfer",
+      requestId: "99999999-9999-4999-8999-999999999993",
+      amount: "100",
+      fromWalletId: "cc_bpi",
+      toWalletId: "maya",
+      date: "2026-11-06",
+    });
+    expect(badTransferFromCard.status).toBe(409);
+
+    // 4. Pay credit card from Maya cash wallet (+ ₱10 fee) via transfer
+    const payCard = await save(token, {
+      action: "transfer",
+      requestId: "99999999-9999-4999-8999-999999999994",
+      amount: "250.50",
+      fromWalletId: "maya",
+      toWalletId: "cc_bpi",
+      transferFee: "10",
+      date: "2026-11-06",
+    });
+    expect(payCard.status).toBe(200);
+    expect(payCard.body.message).toBe("Paid ₱250.50 toward BPI Card from Maya (₱10.00 fee).");
+    expect(cloud().data.wallets.maya).toBe(739.5);
+    expect(cloud().data.library.creditCards[0].balanceOwed).toBe(0);
+    expect(cloud().data.library.manualTransactions[0]).toMatchObject({
+      type: "transfer",
+      wallet: "maya",
+      destinationWallet: "cc_bpi",
+      destinationCreditCardId: "cc_bpi",
+      category: "Card Payment",
+      transferFee: 10,
+      amount: 250.5,
+    });
+  });
 });

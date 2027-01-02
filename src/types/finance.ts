@@ -427,7 +427,7 @@ export interface AppNotification {
   message: string;
   amount?: number;
   date?: string;
-  actionRoute?: "operations/bills" | "operations/inflows" | "expenses" | "budget/distribute" | "settings/quick-expense";
+  actionRoute?: "operations/bills" | "operations/inflows" | "expenses" | "wallets" | "budget/distribute" | "settings/quick-expense";
   incomeReceipt?: ReceivedIncomeDraft;
   targetId?: string;
   isGroup?: boolean;

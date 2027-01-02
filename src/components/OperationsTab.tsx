@@ -1,7 +1,11 @@
 import { GuideButton } from "./ContextGuideControls";
-import React from "react";
+import React, { useMemo, useState } from "react";
+import { ArrowRight, ArrowRightLeft, CreditCard } from "lucide-react";
 import { UpcomingBillsCard, type UpcomingBill } from "./UpcomingBillsCard";
 import { getMonthKey } from "../utils/dateHelpers";
+import { formatMoney } from "../utils/currency";
+import { computeCreditCardTotals, type CreditCardSummary } from "../utils/creditCards";
+import { CreditCardPayModal } from "./CreditCardsSection";
 import { BillsTable } from "./BillsTable";
 import { ReceivablesTable } from "./ReceivablesTable";
 import { ShootsTable } from "./ShootsTable";
@@ -22,7 +26,9 @@ import {
   EditFormData,
   CreditCardAccount,
   CustomWallet,
+  FinanceTransitionCommitter,
   MonthLog,
+  UnifiedFinanceData,
 } from "../types/finance";
 import type { LinkedInflowDraft } from "../hooks/useShootActions";
 
@@ -103,6 +109,11 @@ interface OperationsTabProps {
 
   customWallets?: CustomWallet[];
   creditCards?: CreditCardAccount[];
+  globalData?: UnifiedFinanceData;
+  setGlobalData?: React.Dispatch<React.SetStateAction<UnifiedFinanceData>>;
+  commitTransition?: FinanceTransitionCommitter;
+  showToast?: (msg: string) => void;
+  onNavigateToWallets?: () => void;
   defaultWallet?: string;
   inflowsLabel?: string;
   inflowCategories?: string[];
@@ -158,6 +169,11 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
 
   customWallets,
   creditCards,
+  globalData,
+  setGlobalData,
+  commitTransition,
+  showToast,
+  onNavigateToWallets,
   defaultWallet,
   inflowsLabel,
   inflowCategories,
@@ -169,6 +185,13 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
 }) => {
   const [billJump, setBillJump] = React.useState<{ id: string; sequence: number }>();
   const [currentMonth] = React.useState(() => getMonthKey(new Date()));
+  const [payingCardSummary, setPayingCardSummary] = useState<CreditCardSummary | null>(null);
+  const cardStatements = useMemo(() => {
+    if (!globalData) return [];
+    return computeCreditCardTotals(globalData, selectedMonth).cards.filter(
+      summary => summary.balanceOwed > 0 || summary.linkedMonthInstallmentDue > 0
+    );
+  }, [globalData, selectedMonth]);
 
   return (
     <div
@@ -199,6 +222,10 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
 
       {opsTab === "bills" && selectedMonth === currentMonth && (
         <UpcomingBillsCard bills={upcomingBills} onSelect={bill => {
+          if (bill.isCreditCard) {
+            onNavigateToWallets?.();
+            return;
+          }
           onSelectMonth(bill.month);
           setBillJump(previous => ({ id: bill.id, sequence: (previous?.sequence ?? 0) + 1 }));
         }} onViewAll={() => {
@@ -206,6 +233,90 @@ export const OperationsTab: React.FC<OperationsTabProps> = ({
           section?.scrollIntoView({ block: "start" });
           section?.focus({ preventScroll: true });
         }} />
+      )}
+
+      {opsTab === "bills" && cardStatements.length > 0 && (
+        <section aria-label="Credit card statements" className="rounded-2xl border border-subtle bg-surface p-4 shadow-sm space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <CreditCard size={14} className="shrink-0 text-blue-400" aria-hidden="true" />
+              <h2 className="text-xs font-bold uppercase tracking-wider text-primary truncate">
+                Credit Card Statements
+              </h2>
+            </div>
+            {onNavigateToWallets && (
+              <button
+                type="button"
+                onClick={onNavigateToWallets}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-400 hover:text-blue-300 transition shrink-0"
+              >
+                Wallets <ArrowRight size={11} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-subtle rounded-xl bg-surface-low overflow-hidden">
+            {cardStatements.map(summary => {
+              const { card } = summary;
+              const dueSoon = summary.dueSchedule && summary.currentBillDue > 0 && summary.dueSchedule.daysUntilDue <= 7;
+              return (
+                <div key={card.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="privacy-blur font-semibold text-strong truncate">{card.label}</span>
+                      {dueSoon && summary.dueSchedule && (
+                        <span className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${summary.dueSchedule.daysUntilDue === 0 ? "chip-rose" : "chip-amber"}`}>
+                          {summary.dueSchedule.daysUntilDue === 0 ? "Due today" : `Due in ${summary.dueSchedule.daysUntilDue}d`}
+                        </span>
+                      )}
+                      {!dueSoon && card.dueDay && (
+                        <span className="font-mono text-[10px] text-faint">Day {card.dueDay}</span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {summary.balanceOwed > 0 && summary.linkedMonthInstallmentDue > 0 ? (
+                        <>
+                          Swipes <span className="privacy-blur font-mono text-primary">{formatMoney(summary.currentBillDue)}</span>
+                          {" + "}Installment <span className="privacy-blur font-mono text-primary">{formatMoney(summary.linkedMonthInstallmentDue)}</span>
+                          {" = "}<span className="privacy-blur font-mono font-semibold text-strong">{formatMoney(summary.combinedMonthStatement)}</span>
+                        </>
+                      ) : summary.statementCycle && summary.balanceOwed > 0 ? (
+                        <>
+                          Due now <span className="privacy-blur font-mono font-semibold text-primary">{formatMoney(summary.statementCycle.dueThisCycle)}</span>
+                          {summary.statementCycle.nextCycle > 0 && (
+                            <> · Next cycle <span className="privacy-blur font-mono">{formatMoney(summary.statementCycle.nextCycle)}</span></>
+                          )}
+                        </>
+                      ) : summary.balanceOwed > 0 ? (
+                        <>Balance owed <span className="privacy-blur font-mono font-semibold text-primary">{formatMoney(summary.balanceOwed)}</span></>
+                      ) : (
+                        <>Installment <span className="privacy-blur font-mono font-semibold text-primary">{formatMoney(summary.linkedMonthInstallmentDue)}</span> (settle in list below)</>
+                      )}
+                    </p>
+                  </div>
+                  {summary.balanceOwed > 0 && globalData && setGlobalData ? (
+                    <button
+                      type="button"
+                      onClick={() => setPayingCardSummary(summary)}
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white transition hover:bg-blue-500"
+                    >
+                      <ArrowRightLeft size={12} aria-hidden="true" /> Pay Card
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          {payingCardSummary && globalData && setGlobalData && (
+            <CreditCardPayModal
+              summary={payingCardSummary}
+              globalData={globalData}
+              setGlobalData={setGlobalData}
+              commitTransition={commitTransition}
+              showToast={showToast}
+              onClose={() => setPayingCardSummary(null)}
+            />
+          )}
+        </section>
       )}
 
       {opsTab === "bills" && (

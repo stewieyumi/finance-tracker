@@ -15,6 +15,7 @@ import { isValidFinanceBackup } from "./validationHelpers";
 import { applyLedgerDelete, applyLedgerSave } from "../components/HistoricalLedgerModal";
 import { calculateSafeToSpend } from "./financialAnalytics";
 import { walletSavingsTotals } from "./walletSavings";
+import { deriveNotifications } from "../hooks/useNotifications";
 
 function makeBaseData(): UnifiedFinanceData {
   return {
@@ -423,5 +424,110 @@ describe("creditCards accounting & financial safety", () => {
       },
     ];
     expect(isValidFinanceBackup(badNonReserved)).toBe(false);
+  });
+
+  it("splits Due Now vs Next Cycle using statementDay, combines linked installments, and derives due-date notifications", () => {
+    const created = applyCreditCardSave(makeBaseData(), {
+      label: "BPI Rewards",
+      kind: "credit_card",
+      creditLimit: 100000,
+      statementDay: 25,
+      dueDay: 4,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const cardId = created.card.id;
+
+    // Swipe ₱4,000 BEFORE Dec 25 cutoff and ₱2,000 AFTER Dec 25 cutoff
+    const s1 = applyExpenseSave(
+      created.data,
+      {
+        merchant: "Groceries",
+        amount: "4000",
+        category: "Food & Dining",
+        wallet: cardId,
+        date: "2026-12-20",
+      },
+      "2026-12-20T12:00:00.000Z"
+    );
+    expect(s1.ok).toBe(true);
+    if (!s1.ok) return;
+
+    const s2 = applyExpenseSave(
+      s1.data,
+      {
+        merchant: "Coffee",
+        amount: "2000",
+        category: "Food & Dining",
+        wallet: cardId,
+        date: "2026-12-28",
+      },
+      "2026-12-28T12:00:00.000Z"
+    );
+    expect(s2.ok).toBe(true);
+    if (!s2.ok) return;
+
+    const withInstallment: UnifiedFinanceData = {
+      ...s2.data,
+      library: {
+        ...s2.data.library,
+        bills: [
+          {
+            id: "b_phone",
+            name: "iPhone",
+            amount: 6500,
+            dueDay: "4",
+            type: "Loan / Installment",
+            wallet: "bpi_cash",
+            linkedCreditCardId: cardId,
+            startMonth: "January 2027",
+            endMonth: "December 2027",
+          },
+        ],
+      },
+    };
+
+    const refDate = new Date(2027, 0, 2, 12, 0, 0); // Jan 2, 2027 (2 days before Due Day 4)
+    const totals = computeCreditCardTotals(withInstallment, "January 2027", undefined, refDate);
+    const summary = totals.cards[0];
+    expect(summary.statementCycle).toEqual({
+      lastCutoffDate: "2026-12-25",
+      dueThisCycle: 4000,
+      nextCycle: 2000,
+    });
+    expect(summary.currentBillDue).toBe(4000);
+    expect(summary.linkedMonthInstallmentDue).toBe(6500);
+    expect(summary.combinedMonthStatement).toBe(10500);
+    expect(summary.dueSchedule).toEqual({
+      dueDate: "2027-01-04",
+      dueMonthKey: "January 2027",
+      daysUntilDue: 2,
+    });
+
+    // Notification derived for upcoming card due in 2 days (routes to Wallets)
+    const notifs = deriveNotifications(withInstallment, refDate);
+    const cardNotif = notifs.find(n => n.targetId === cardId);
+    expect(cardNotif).toBeDefined();
+    expect(cardNotif?.title).toBe("Card Due: BPI Rewards");
+    expect(cardNotif?.actionRoute).toBe("wallets");
+    expect(cardNotif?.amount).toBe(4000);
+
+    // Paying ₱4,000 clears current statement while keeping ₱2,000 in Next Cycle & removes due alert
+    const paidStatement = applyCreditCardPayment(withInstallment, {
+      cardId,
+      sourceWalletId: "bpi_cash",
+      amount: 4000,
+      date: "2027-01-02",
+    });
+    expect(paidStatement.ok).toBe(true);
+    if (!paidStatement.ok) return;
+
+    const afterPay = computeCreditCardTotals(paidStatement.data, "January 2027", undefined, refDate).cards[0];
+    expect(afterPay.statementCycle?.dueThisCycle).toBe(0);
+    expect(afterPay.statementCycle?.nextCycle).toBe(2000);
+    expect(afterPay.currentBillDue).toBe(0);
+
+    const notifsAfterPay = deriveNotifications(paidStatement.data, refDate);
+    expect(notifsAfterPay.find(n => n.targetId === cardId)).toBeUndefined();
   });
 });
