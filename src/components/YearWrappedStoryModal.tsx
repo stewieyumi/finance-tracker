@@ -15,10 +15,12 @@ import {
   Wallet,
   BarChart3,
   ArrowRight,
+  Share2,
 } from "lucide-react";
 import type { MonthlyRecap } from "../utils/monthlyRecap";
 import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
+import { RecapShareModal } from "./RecapShareModal";
 
 interface YearWrappedStoryModalProps {
   isOpen: boolean;
@@ -56,6 +58,7 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
 }) => {
   const [slideIndex, setSlideIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
   const slides = useMemo<StorySlideId[]>(() => {
@@ -80,9 +83,9 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
   const currentSlide = slides[safeIndex];
   const isLastSlide = safeIndex === totalSlides - 1;
 
-  // Auto-advance like IG Stories (respecting Pause & reduced motion, stops on final summary slide)
+  // Auto-advance like IG Stories (respecting Pause, Share modal & reduced motion, stops on final summary slide)
   useEffect(() => {
-    if (!isOpen || !recap || isPaused || isLastSlide || totalSlides <= 1) return;
+    if (!isOpen || !recap || isPaused || showShareModal || isLastSlide || totalSlides <= 1) return;
     if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       return;
     }
@@ -90,11 +93,11 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
       setSlideIndex(prev => Math.min(totalSlides - 1, prev + 1));
     }, SLIDE_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [isOpen, recap, isPaused, isLastSlide, safeIndex, totalSlides]);
+  }, [isOpen, recap, isPaused, showShareModal, isLastSlide, safeIndex, totalSlides]);
 
   // Keyboard arrow navigation
   useEffect(() => {
-    if (!isOpen || !recap) return;
+    if (!isOpen || !recap || showShareModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") {
         e.preventDefault();
@@ -111,7 +114,7 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, recap, totalSlides]);
+  }, [isOpen, recap, showShareModal, totalSlides]);
 
   if (!isOpen || !recap || !currentSlide) return null;
 
@@ -140,13 +143,14 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
   const gradient = SLIDE_GRADIENTS[currentSlide];
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      variant="floating"
-      ariaLabel={`${recap.month} Wrapped Story`}
-      manageFocus
-    >
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={showShareModal ? () => setShowShareModal(false) : onClose}
+        variant="floating"
+        ariaLabel={`${recap.month} Wrapped Story`}
+        manageFocus
+      >
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
@@ -182,6 +186,14 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                aria-label={`Share ${recap.month} wrapped to story`}
+                className="grid min-h-9 min-w-9 place-items-center rounded-full bg-white/10 text-white/90 hover:bg-white/20 hover:text-white transition"
+              >
+                <Share2 size={14} aria-hidden="true" />
+              </button>
               {!isLastSlide && (
                 <button
                   type="button"
@@ -584,6 +596,14 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
               </div>
 
               <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowShareModal(true)}
+                  className="w-full min-h-11 rounded-xl bg-gradient-to-r from-amber-400 via-pink-500 to-indigo-500 hover:brightness-110 text-white font-bold text-xs shadow-lg transition flex items-center justify-center gap-1.5"
+                >
+                  <Share2 size={14} aria-hidden="true" />
+                  <span>Share to Story</span>
+                </button>
                 {onOpenFullBreakdown && (
                   <button
                     type="button"
@@ -639,6 +659,13 @@ export const YearWrappedStoryModal: React.FC<YearWrappedStoryModalProps> = ({
           </footer>
         )}
       </div>
-    </Modal>
+      </Modal>
+
+      <RecapShareModal
+        isOpen={showShareModal}
+        recap={recap}
+        onClose={() => setShowShareModal(false)}
+      />
+    </>
   );
 };
