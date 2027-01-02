@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from "react";
 import { CalendarRange, Edit2, Save, Trash2, RotateCcw, X } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
-import { BillType, BillViewModel, CustomWallet, EditFormData, MonthLog } from "../types/finance";
+import { BillType, BillViewModel, CreditCardAccount, CustomWallet, EditFormData, MonthLog } from "../types/finance";
 import { getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
@@ -24,6 +24,7 @@ interface BillEditModalProps {
   onResetMonthOverride: (billId: string) => void;
   onSaveEdit: (category: "bills", scope?: "monthOnly" | "default") => boolean;
   customWallets?: CustomWallet[];
+  creditCards?: CreditCardAccount[];
   defaultWallet: string;
 }
 
@@ -43,11 +44,16 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
   onResetMonthOverride,
   onSaveEdit,
   customWallets,
+  creditCards,
   defaultWallet,
 }) => {
   const formId = useId();
   const amountRef = useRef<HTMLInputElement>(null);
   const [showSchedule, setShowSchedule] = useState(false);
+  const activeCreditCards = useMemo(
+    () => (creditCards ?? []).filter(card => !card.archived),
+    [creditCards]
+  );
 
   const liveBill = activeBills.find(b => b.id === editingId);
   const settlementMonth = editForm.targetMonthForDue || liveBill?.targetMonthForDue || selectedMonth;
@@ -203,7 +209,7 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
                 <div>
                   <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Type</label>
                   <select value={editForm.type || "Bill"} onChange={(e) => setEditForm({ ...editForm, type: e.target.value as BillType })} disabled={editScope === "monthOnly"} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-blue-500 disabled:opacity-50">
-                    <option value="Bill">Bill</option><option value="Subscription">Subscription</option><option value="Loan / Installment">Loan / Installment</option>
+                    <option value="Bill">Bill</option><option value="Subscription">Subscription</option><option value="Loan / Installment">Loan / Installment</option><option value="Credit Card">Credit Card</option>
                   </select>
                 </div>
                 <div>
@@ -235,6 +241,30 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({
               )}
               {editForm.type === "Loan / Installment" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {(activeCreditCards.length > 0 || editForm.linkedCreditCardId) && (
+                    <div className="sm:col-span-2">
+                      <label htmlFor={`${formId}-linked-card`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
+                        Linked Card (optional)
+                      </label>
+                      <select
+                        id={`${formId}-linked-card`}
+                        value={editForm.linkedCreditCardId || ""}
+                        onChange={(e) => setEditForm({ ...editForm, linkedCreditCardId: e.target.value || "" })}
+                        disabled={editScope === "monthOnly"}
+                        className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-primary font-semibold outline-none focus:border-blue-500 disabled:opacity-50"
+                      >
+                        <option value="">None (standalone loan)</option>
+                        {activeCreditCards.map(card => (
+                          <option key={card.id} value={card.id}>{card.label}</option>
+                        ))}
+                        {editForm.linkedCreditCardId && !activeCreditCards.some(card => card.id === editForm.linkedCreditCardId) && (
+                          <option value={editForm.linkedCreditCardId}>
+                            {creditCards?.find(c => c.id === editForm.linkedCreditCardId)?.label || editForm.linkedCreditCardId} (Archived)
+                          </option>
+                        )}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">Start Month</label>
                     <select value={editForm.startMonth || selectedMonth} onChange={(e) => setEditForm({ ...editForm, startMonth: e.target.value })} disabled={editScope === "monthOnly"} className="w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none disabled:opacity-50">

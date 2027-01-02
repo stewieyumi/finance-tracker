@@ -3,7 +3,8 @@ import { useTransactionListHeight } from "../hooks/useTransactionListHeight";
 import { compareTransactionsNewestFirst, formatTransactionDateTime } from "../utils/transactionDates";
 import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, ChevronDown, BookOpen, History, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users } from "lucide-react";
+import { Camera, ScanLine, Plus, Receipt, Trash2, CheckCircle2, Upload, X, Edit2, Zap, ChevronRight, ChevronDown, BookOpen, History, FileText, Share2, FileSpreadsheet, SlidersHorizontal, AlertTriangle, Users, CreditCard } from "lucide-react";
+import { computeCreditCardTotals, getActiveCreditCards, getAllCreditCards } from "../utils/creditCards";
 import { evaluateCategoryBudgets } from "../utils/categoryBudgets";
 import { getExpenseReimbursementStatus } from "../utils/splitExpense";
 import { SplitExpenseFields } from "./SplitExpenseFields";
@@ -255,9 +256,9 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
       merchant: expense.merchant,
       amount: String(expense.amount),
       category: expense.category,
-      wallet: expense.wallet,
+      wallet: expense.creditCardId || expense.wallet,
       date: expense.date,
-      alreadyInBalance: expense.deductedAmount === 0,
+      alreadyInBalance: isHistoryOnlyExpense(expense),
       isReimbursable: false,
       reimbursableAmount: "",
       reimbursableFrom: "",
@@ -329,15 +330,28 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
   };
 
   const customWallets = globalData.settings?.customWallets || [];
+  const allCreditCards = getAllCreditCards(globalData);
+  const activeCreditCards = getActiveCreditCards(globalData);
+  const creditCardTotals = useMemo(
+    () => computeCreditCardTotals(globalData, selectedMonth),
+    [globalData, selectedMonth]
+  );
 
   const allWallets = customWallets || [];
-  const selectedWalletBalance = form.wallet ? parseWalletBalance(globalData.wallets?.[form.wallet]) : undefined;
+  const selectedCreditSummary = creditCardTotals.cards.find(item => item.card.id === form.wallet);
+  const selectedCardObj = allCreditCards.find(c => c.id === form.wallet);
+  const selectedWalletBalance = !selectedCardObj && form.wallet ? parseWalletBalance(globalData.wallets?.[form.wallet]) : undefined;
+  const resolveAccountLabel = (id: string) =>
+    allWallets.find(wallet => wallet.id === id)?.label ||
+    allCreditCards.find(card => card.id === id)?.label ||
+    globalData.settings?.archivedWallets?.find(wallet => wallet.id === id)?.label ||
+    globalData.settings?.walletLabels?.[id] ||
+    id;
   const moneyLocked = Boolean(editingExpense && expenseMoneyIsLocked(editingExpense));
   const walletLocked = Boolean(editingExpense && expenseWalletIsLocked(editingExpense));
   const editingHistoryOnly = Boolean(editingExpense && isHistoryOnlyExpense(editingExpense));
-  const originalWalletLabel = editingExpense && (allWallets.find(wallet => wallet.id === editingExpense.wallet)?.label
-    || globalData.settings?.archivedWallets?.find(wallet => wallet.id === editingExpense.wallet)?.label
-    || globalData.settings?.walletLabels?.[editingExpense.wallet] || editingExpense.wallet);
+  const originalAccountId = editingExpense ? (editingExpense.creditCardId || editingExpense.wallet) : "";
+  const originalWalletLabel = editingExpense ? resolveAccountLabel(originalAccountId) : "";
 
   const manualTxs = globalData.library.manualTransactions ?? [];
   const manualIdCounts = new Map<string, number>();
@@ -633,14 +647,14 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   <div key={exp.id} className="group flex flex-wrap items-center justify-between px-3 py-2.5 transition-colors hover:bg-surface-high">
                     <div className="flex items-center gap-3.5 overflow-hidden flex-1 pr-2">
                       <div className="w-9 h-9 rounded-full bg-fill border border-strong flex items-center justify-center shrink-0 text-muted">
-                        <Receipt size={15} />
+                        {exp.creditCardId ? <CreditCard size={15} className="text-blue-400" /> : <Receipt size={15} />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="privacy-blur text-[13px] font-semibold text-strong truncate">{exp.merchant}</div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted mt-1">
                           <span className="truncate text-muted">{exp.category}</span>
-                          <span className="privacy-blur truncate text-muted before:mr-1 before:content-['·']">{allWallets.find(w => w.id === exp.wallet)?.label || exp.wallet}</span>
-                          {exp.deductedAmount === 0 && (
+                          <span className="privacy-blur truncate text-muted before:mr-1 before:content-['·']">{resolveAccountLabel(exp.creditCardId || exp.wallet)}</span>
+                          {isHistoryOnlyExpense(exp) && (
                             <span className="rounded-md bg-fill px-1.5 py-0.5 text-[9px] font-medium text-muted">
                               Balance unchanged
                             </span>
@@ -787,7 +801,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   <p className="text-xs font-semibold text-primary">Use a frequent expense</p>
                   <p className="mt-1 text-xs text-muted">Tap to fill, then review before saving.</p>
                   <div className="mt-2 grid grid-cols-2 gap-2">{frequentExpenses.map(expense => {
-                    const walletLabel = allWallets.find(wallet => wallet.id === expense.wallet)?.label || expense.wallet;
+                    const walletLabel = resolveAccountLabel(expense.wallet);
                     return <button key={expense.key} type="button" aria-label={`Use ${expense.merchant}, ${formatMoney(expense.amount)}, ${walletLabel}`} onClick={() => {
                       hasDraft.current = true; categoryTouchedRef.current = true; walletTouchedRef.current = true; setSaveError("");
                       setForm(current => ({ ...current, merchant: expense.merchant, amount: String(expense.amount), category: expense.category, wallet: expense.wallet }));
@@ -845,12 +859,32 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                     </select>
                   </div>
                   <div className="col-span-2 min-w-0">
-                    <label htmlFor={`${expenseFormId}-wallet`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">Deduct From</label>
+                    <label htmlFor={`${expenseFormId}-wallet`} className="text-[10px] text-faint uppercase font-semibold mb-1 block">{activeCreditCards.length > 0 ? "Pay With" : "Deduct From"}</label>
                     <select id={`${expenseFormId}-wallet`} aria-describedby={`${expenseFormId}-wallet-balance`} disabled={walletLocked} value={form.wallet} onChange={e => { walletTouchedRef.current = true; setForm({...form, wallet: e.target.value}); }} className="w-full min-w-0 bg-surface-input border border-strong rounded-xl px-2 py-2.5 text-[11px] text-primary font-semibold uppercase min-h-11 box-border">
-                      {editingExpense && !allWallets.some(wallet => wallet.id === editingExpense.wallet) && <option value={editingExpense.wallet} disabled>{originalWalletLabel}</option>}
-                      {allWallets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
+                      {editingExpense && !allWallets.some(wallet => wallet.id === originalAccountId) && !activeCreditCards.some(card => card.id === originalAccountId) && (
+                        <option value={originalAccountId} disabled>{originalWalletLabel}</option>
+                      )}
+                      {activeCreditCards.length > 0 ? (
+                        <>
+                          <optgroup label="Cash & Wallets">
+                            {allWallets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
+                          </optgroup>
+                          <optgroup label="Credit Cards & Pay-Later">
+                            {activeCreditCards.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                          </optgroup>
+                        </>
+                      ) : (
+                        allWallets.map(w => <option key={w.id} value={w.id}>{w.label}</option>)
+                      )}
                     </select>
-                    <p id={`${expenseFormId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">Current balance: <span className="privacy-blur font-mono font-semibold">{selectedWalletBalance?.isValid ? formatMoney(selectedWalletBalance.balance) : "Unavailable"}</span></p>
+                    {selectedCreditSummary ? (
+                      <p id={`${expenseFormId}-wallet-balance`} aria-live="polite" className={`mt-1 text-xs ${Number(form.amount) > selectedCreditSummary.availableCredit && !form.alreadyInBalance ? "text-warning" : "text-muted"}`}>
+                        Owed <span className="privacy-blur font-mono font-semibold">{formatMoney(selectedCreditSummary.balanceOwed)}</span> · Avail <span className="privacy-blur font-mono font-semibold">{formatMoney(selectedCreditSummary.availableCredit)}</span>
+                        {!form.alreadyInBalance ? " · Reserves from Safe to Spend" : ""}
+                      </p>
+                    ) : (
+                      <p id={`${expenseFormId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">Current balance: <span className="privacy-blur font-mono font-semibold">{selectedWalletBalance?.isValid ? formatMoney(selectedWalletBalance.balance) : "Unavailable"}</span></p>
+                    )}
                   </div>
                 </div>
 
@@ -887,7 +921,7 @@ export const ExpensesTab: React.FC<ExpensesTabProps> = ({
                   Paste receipt text
                 </button>}
                 <button type="submit" disabled={isScanning} className={`${entryDialogStyles.primary} w-full`}>
-                  <CheckCircle2 size={14} /> {editingExpense ? "Save Changes" : form.alreadyInBalance ? "Save Expense" : "Save & Deduct"}
+                  <CheckCircle2 size={14} /> {editingExpense ? "Save Changes" : form.alreadyInBalance ? "Save Expense" : selectedCreditSummary ? "Save on Card" : "Save & Deduct"}
                 </button>
               </fieldset>
             </form>

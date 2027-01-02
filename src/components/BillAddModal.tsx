@@ -1,8 +1,8 @@
 import React, { useId, useMemo, useRef, useState } from "react";
 import { CalendarRange, Plus, X } from "lucide-react";
 import { ALL_MONTH_YEAR_OPTIONS } from "../constants/config";
-import { BillType, CustomWallet } from "../types/finance";
-import { getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
+import { BillType, CreditCardAccount, CustomWallet } from "../types/finance";
+import { getAdjacentMonth, getMonthRange, isValidMonthRange } from "../utils/dateHelpers";
 import { Modal } from "./ui/Modal";
 import { entryDialogStyles } from "./ui/dialogStyles";
 import { formatMoney, getCurrencySymbol } from "../utils/currency";
@@ -16,6 +16,7 @@ export interface NewBillForm {
   startMonth: string;
   endMonth: string;
   wallet: string;
+  linkedCreditCardId?: string;
   monthlyOverrides?: Record<string, number>;
 }
 
@@ -23,20 +24,29 @@ interface BillAddModalProps {
   newBill: NewBillForm;
   setNewBill: React.Dispatch<React.SetStateAction<NewBillForm>>;
   customWallets?: CustomWallet[];
+  creditCards?: CreditCardAccount[];
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
 }
+
+const QUICK_INSTALLMENT_TERMS = [3, 6, 12, 24] as const;
 
 export const BillAddModal: React.FC<BillAddModalProps> = ({
   newBill,
   setNewBill,
   customWallets,
+  creditCards,
   onSubmit,
   onCancel,
 }) => {
   const formId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const [showSchedule, setShowSchedule] = useState(false);
+  const [totalPriceInput, setTotalPriceInput] = useState("");
+  const activeCreditCards = useMemo(
+    () => (creditCards ?? []).filter(card => !card.archived),
+    [creditCards]
+  );
 
   const isLoan = newBill.type === "Loan / Installment";
   const validLoanRange = isLoan && isValidMonthRange(newBill.startMonth, newBill.endMonth);
@@ -60,6 +70,32 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
     }
     return cents / 100;
   }, [loanMonths, activeOverrides, safeBaseAmt]);
+
+  const applyInstallmentTerm = (months: number) => {
+    const candidateEnd = getAdjacentMonth(newBill.startMonth, months - 1);
+    const resolvedEnd = ALL_MONTH_YEAR_OPTIONS.includes(candidateEnd)
+      ? candidateEnd
+      : ALL_MONTH_YEAR_OPTIONS[ALL_MONTH_YEAR_OPTIONS.length - 1];
+    const totalNum = Number(totalPriceInput);
+    const hasTotal = totalPriceInput.trim() !== "" && Number.isFinite(totalNum) && totalNum > 0;
+    const computedMonthly = hasTotal ? Math.round((totalNum / months) * 100) / 100 : null;
+    setNewBill(prev => ({
+      ...prev,
+      endMonth: resolvedEnd,
+      ...(computedMonthly !== null && computedMonthly > 0 ? { amount: String(computedMonthly) } : {}),
+    }));
+  };
+
+  const handleTotalPriceChange = (value: string) => {
+    setTotalPriceInput(value);
+    const totalNum = Number(value);
+    if (value.trim() !== "" && Number.isFinite(totalNum) && totalNum > 0 && loanMonths.length > 0) {
+      const monthly = Math.round((totalNum / loanMonths.length) * 100) / 100;
+      if (monthly > 0) {
+        setNewBill(prev => ({ ...prev, amount: String(monthly) }));
+      }
+    }
+  };
 
   if (showSchedule && validLoanRange) {
     return (
@@ -188,6 +224,7 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
               <option value="Loan / Installment">
                 Loan / Installment
               </option>
+              <option value="Credit Card">Credit Card</option>
             </select>
           </div>
 
@@ -213,18 +250,90 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
 
         {newBill.type === "Loan / Installment" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2 rounded-2xl border border-subtle bg-surface-low p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor={`${formId}-total-price`} className="text-[10px] font-semibold uppercase text-faint">
+                  Total Price (optional)
+                </label>
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Installment term presets">
+                  {QUICK_INSTALLMENT_TERMS.map(term => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => applyInstallmentTerm(term)}
+                      className={`min-h-8 rounded-lg border px-2 text-[11px] font-semibold transition ${
+                        loanMonths.length === term
+                          ? "border-blue-500/50 bg-blue-500/15 text-blue-400"
+                          : "border-subtle bg-surface text-muted hover:text-primary"
+                      }`}
+                    >
+                      {term}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <input
+                id={`${formId}-total-price`}
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={totalPriceInput}
+                onChange={e => handleTotalPriceChange(e.target.value)}
+                placeholder="e.g. 78000 (auto-fills monthly amount)"
+                className="min-h-10 w-full rounded-xl border border-strong bg-surface-input px-3 py-2 font-mono text-xs text-strong outline-none focus:border-blue-500"
+              />
+              {validLoanRange && safeBaseAmt > 0 && (
+                <p className="text-[11px] text-muted">
+                  {loanMonths.length} {loanMonths.length === 1 ? "month" : "months"} · Total <span className="privacy-blur font-mono font-semibold text-primary">{formatMoney(scheduleTotal)}</span>
+                </p>
+              )}
+            </div>
+
+            {activeCreditCards.length > 0 && (
+              <div className="sm:col-span-2">
+                <label htmlFor={`${formId}-linked-card`} className="mb-1.5 block text-[10px] font-semibold uppercase text-faint">
+                  Linked Card (optional)
+                </label>
+                <select
+                  id={`${formId}-linked-card`}
+                  value={newBill.linkedCreditCardId || ""}
+                  onChange={e =>
+                    setNewBill({
+                      ...newBill,
+                      linkedCreditCardId: e.target.value || undefined,
+                    })
+                  }
+                  className="min-h-11 w-full rounded-xl border border-strong bg-surface-input px-3 py-2.5 text-xs font-semibold text-primary outline-none focus:border-blue-500"
+                >
+                  <option value="">None (standalone loan)</option>
+                  {activeCreditCards.map(card => (
+                    <option key={card.id} value={card.id}>
+                      {card.label}
+                    </option>
+                  ))}
+                </select>
+                {newBill.linkedCreditCardId && (
+                  <p className="mt-1 text-[11px] text-muted">
+                    Holds remaining amount on card limit · only this month counts in Safe to Spend.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div>
               <label htmlFor={`${formId}-startMonth`} className="text-[10px] text-faint uppercase font-semibold mb-1.5 block">
                 Start Month
               </label>
               <select id={`${formId}-startMonth`}
                 value={newBill.startMonth}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextStart = e.target.value;
                   setNewBill({
                     ...newBill,
-                    startMonth: e.target.value,
-                  })
-                }
+                    startMonth: nextStart,
+                  });
+                }}
                 className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-blue-500"
               >
                 {ALL_MONTH_YEAR_OPTIONS.map((m) => (
@@ -241,12 +350,23 @@ export const BillAddModal: React.FC<BillAddModalProps> = ({
               </label>
               <select id={`${formId}-endMonth`}
                 value={newBill.endMonth}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextEnd = e.target.value;
+                  const nextRange = isValidMonthRange(newBill.startMonth, nextEnd)
+                    ? getMonthRange(newBill.startMonth, nextEnd)
+                    : [];
+                  const totalNum = Number(totalPriceInput);
+                  const hasTotal = totalPriceInput.trim() !== "" && Number.isFinite(totalNum) && totalNum > 0;
+                  const recomputed =
+                    hasTotal && nextRange.length > 0
+                      ? Math.round((totalNum / nextRange.length) * 100) / 100
+                      : null;
                   setNewBill({
                     ...newBill,
-                    endMonth: e.target.value,
-                  })
-                }
+                    endMonth: nextEnd,
+                    ...(recomputed !== null && recomputed > 0 ? { amount: String(recomputed) } : {}),
+                  });
+                }}
                 className="min-h-11 w-full bg-surface-input border border-strong rounded-xl px-3 py-2.5 text-xs text-strong outline-none focus:border-blue-500"
               >
                 {ALL_MONTH_YEAR_OPTIONS.map((m) => (

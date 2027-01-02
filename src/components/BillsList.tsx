@@ -1,5 +1,5 @@
 import React from "react";
-import { BillViewModel, CustomWallet } from "../types/finance";
+import { BillViewModel, CreditCardAccount, CustomWallet } from "../types/finance";
 import { BillMobileRow } from "./BillMobileRow";
 import { BillDesktopRow } from "./BillDesktopRow";
 
@@ -14,6 +14,7 @@ interface BillsListProps {
   searchQuery: string;
   selectedMonth: string;
   customWallets?: CustomWallet[];
+  creditCards?: CreditCardAccount[];
   highlightOverdue: boolean;
   onToggleStatus: (bill: BillViewModel, skipWalletMutation?: boolean) => void;
   onEdit: (bill: BillViewModel) => void;
@@ -29,6 +30,7 @@ export const BillsList: React.FC<BillsListProps> = ({
   searchQuery,
   selectedMonth,
   customWallets,
+  creditCards,
   highlightOverdue,
   onToggleStatus,
   onEdit,
@@ -45,6 +47,7 @@ export const BillsList: React.FC<BillsListProps> = ({
       bill={bill}
       selectedMonth={selectedMonth}
       customWallets={customWallets}
+      creditCards={creditCards}
       highlightOverdue={highlightOverdue}
       onToggleStatus={onToggleStatus}
       onEdit={onEdit}
@@ -57,6 +60,7 @@ export const BillsList: React.FC<BillsListProps> = ({
       bill={bill}
       selectedMonth={selectedMonth}
       customWallets={customWallets}
+      creditCards={creditCards}
       highlightOverdue={highlightOverdue}
       onToggleStatus={onToggleStatus}
       onEdit={onEdit}

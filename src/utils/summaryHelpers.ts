@@ -82,7 +82,11 @@ export function buildFinancialSummary({
   const savingsTotals = walletSavingsTotals(globalData);
   const walletLabel = (id?: string | null) => {
     if (!id) return "No wallet recorded";
-    return [...reconciled.activeWallets, ...reconciled.archivedWallets, ...reconciled.unlistedWallets].find(wallet => wallet.id === id)?.label || id;
+    return (
+      [...reconciled.activeWallets, ...reconciled.archivedWallets, ...reconciled.unlistedWallets].find(wallet => wallet.id === id)?.label ||
+      globalData.library?.creditCards?.find(card => card.id === id)?.label ||
+      id
+    );
   };
   const walletLines = [
     ...reconciled.activeWallets,

@@ -19,8 +19,10 @@ import {
   hasSufficientWalletBalance,
   parseWalletBalance,
   getSafeWalletBalance,
+  resolveActiveWalletDefault,
   resolveWalletRoutingOrReject
 } from "../utils/financeHelpers";
+import { findCreditCard } from "../utils/creditCards";
 
 interface UseExpenseActionsProps {
   globalData: UnifiedFinanceData;
@@ -76,20 +78,53 @@ export function applyExpenseSave(
     if (trimmedDate) reimbursableDate = trimmedDate;
   }
 
-  const routing = resolveWalletRoutingOrReject(form.wallet, prev.settings, prev.wallets);
-  if (!routing.ok) {
-    return { ok: false, error: routing.message, data: prev };
-  }
-  const walletId = routing.walletId;
+  const targetCard = findCreditCard(prev, form.wallet);
   const skipWalletDeduction = form.alreadyInBalance === true;
+  let walletId: string;
+  let nextWallets = prev.wallets;
+  let nextCreditCards = prev.library.creditCards;
 
-  if (!skipWalletDeduction) {
-    const currentBal = getSafeWalletBalance(prev.wallets?.[walletId], 0);
-    if (!hasSufficientWalletBalance(currentBal, amount)) {
+  if (targetCard) {
+    if (targetCard.archived) {
       return {
         ok: false,
-        error: insufficientExpenseBalanceMessage(prev, walletId, currentBal, amount),
-        data: prev
+        error: `Selected card "${targetCard.label}" is archived. Please select an active card or wallet.`,
+        data: prev,
+      };
+    }
+    const owedCents = expenseCents(targetCard.balanceOwed);
+    if (owedCents === null) {
+      return { ok: false, error: `Balance on ${targetCard.label} needs review before logging.`, data: prev };
+    }
+    const nextOwedCents = skipWalletDeduction ? owedCents : owedCents + amountCents;
+    if (!Number.isSafeInteger(nextOwedCents)) {
+      return { ok: false, error: "The updated card balance would be out of range.", data: prev };
+    }
+    walletId = targetCard.id;
+    if (!skipWalletDeduction) {
+      nextCreditCards = (prev.library.creditCards ?? []).map(card =>
+        card.id === targetCard.id ? { ...card, balanceOwed: nextOwedCents / 100 } : card
+      );
+    }
+  } else {
+    const routing = resolveWalletRoutingOrReject(form.wallet, prev.settings, prev.wallets);
+    if (!routing.ok) {
+      return { ok: false, error: routing.message, data: prev };
+    }
+    walletId = routing.walletId;
+
+    if (!skipWalletDeduction) {
+      const currentBal = getSafeWalletBalance(prev.wallets?.[walletId], 0);
+      if (!hasSufficientWalletBalance(currentBal, amount)) {
+        return {
+          ok: false,
+          error: insufficientExpenseBalanceMessage(prev, walletId, currentBal, amount),
+          data: prev
+        };
+      }
+      nextWallets = {
+        ...prev.wallets,
+        [walletId]: applyWalletTransaction(prev.wallets?.[walletId], -amount),
       };
     }
   }
@@ -101,6 +136,9 @@ export function applyExpenseSave(
     const recName = reimbursableFrom
       ? `${merchantLabel} (${reimbursableFrom})`
       : `Reimbursement: ${merchantLabel}`;
+    const reimbursementWallet = targetCard
+      ? resolveActiveWalletDefault(prev.settings, prev.wallets) || undefined
+      : walletId;
     createdReceivable = {
       id: generateId("rec"),
       name: recName,
@@ -109,7 +147,7 @@ export function applyExpenseSave(
       category: "Reimbursement",
       frequency: reimbursableDate ? "By Date" : "No Specific Date",
       ...(reimbursableDate ? { date: reimbursableDate } : {}),
-      wallet: walletId,
+      ...(reimbursementWallet ? { wallet: reimbursementWallet } : {}),
       linkedExpenseId: expenseId,
     };
   }
@@ -118,7 +156,8 @@ export function applyExpenseSave(
     id: expenseId,
     merchant: form.merchant,
     amount,
-    deductedAmount: skipWalletDeduction ? 0 : amount,
+    deductedAmount: targetCard || skipWalletDeduction ? 0 : amount,
+    ...(targetCard ? { creditCardId: targetCard.id, creditChargedAmount: skipWalletDeduction ? 0 : amount } : {}),
     category: form.category,
     wallet: walletId,
     date: form.date,
@@ -127,14 +166,6 @@ export function applyExpenseSave(
     ...(reimbursableFrom ? { reimbursableFrom } : {}),
     ...(createdReceivable ? { linkedReceivableId: createdReceivable.id } : {}),
   };
-
-  const nextWallets = { ...prev.wallets };
-  if (!skipWalletDeduction) {
-    nextWallets[walletId] = applyWalletTransaction(
-      nextWallets[walletId],
-      -amount
-    );
-  }
 
   const change: ExpenseChange = {
     ...makeExpenseChange(prev, undefined, newExpense, 0),
@@ -152,6 +183,7 @@ export function applyExpenseSave(
         receivables: createdReceivable
           ? [...(prev.library.receivables || []), createdReceivable]
           : prev.library.receivables || [],
+        ...(nextCreditCards !== undefined ? { creditCards: nextCreditCards } : {}),
       },
       updatedAt: Date.now(),
     },
@@ -174,33 +206,68 @@ export function applyExpenseDelete(
   if ((prev.expenseRevisions?.[exp.id] ?? null) !== expectedRevision) return { ok: false, data: prev, error: "This expense has newer history. Review it before deleting." };
   const current = matches[0];
   const fields: Array<keyof Expense> = [
-    "id", "merchant", "amount", "deductedAmount", "wallet", "category", "date", "loggedAt",
+    "id", "merchant", "amount", "deductedAmount", "creditCardId", "creditChargedAmount", "wallet", "category", "date", "loggedAt",
   ];
   if (fields.some(field => !Object.is(current[field], exp[field]))) {
     return { ok: false, error: "This expense changed. Review it before deleting.", data: prev };
   }
-  const refundAmount = current.deductedAmount ?? current.amount;
-  const refundCents = Math.round(refundAmount * 100);
-  if (typeof refundAmount !== "number" || !Number.isFinite(refundAmount) ||
-      refundAmount < 0 || !Number.isSafeInteger(refundCents) ||
-      Math.abs(refundAmount * 100 - refundCents) > 1e-6) {
-    return { ok: false, error: "The recorded expense debit is invalid.", data: prev };
-  }
   const nextWallets = { ...prev.wallets };
+  let nextCreditCards = prev.library.creditCards;
+  let refundAmount: number;
 
-  if (refundCents > 0) {
-    if (!current.wallet) {
-      return { ok: false, error: "The original expense wallet is unavailable.", data: prev };
+  if (current.creditCardId) {
+    const chargedAmount = current.creditChargedAmount ?? current.amount;
+    const chargedCents = expenseCents(chargedAmount);
+    if (chargedCents === null) {
+      return { ok: false, error: "The recorded card charge is invalid.", data: prev };
     }
-    const parsed = parseWalletBalance(nextWallets[current.wallet]);
-    if (!parsed.isValid) {
-      return { ok: false, error: "Original wallet has an invalid balance.", data: prev };
+    refundAmount = chargedAmount;
+    if (chargedCents > 0) {
+      const card = findCreditCard(prev, current.creditCardId);
+      if (!card) {
+        return { ok: false, error: "The original credit card is unavailable.", data: prev };
+      }
+      const owedCents = expenseCents(card.balanceOwed);
+      if (owedCents === null) {
+        return { ok: false, error: "Original card has an invalid balance.", data: prev };
+      }
+      if (owedCents < chargedCents) {
+        return { ok: false, error: "This card’s balance owed is lower than the expense being deleted. Review card payments first.", data: prev };
+      }
+      const nextOwedCents = owedCents - chargedCents;
+      const rawNonReserved = card.nonReservedBalance === undefined ? 0 : (expenseCents(card.nonReservedBalance) ?? 0);
+      const nextNonReserved = Math.min(rawNonReserved, nextOwedCents);
+      nextCreditCards = (prev.library.creditCards ?? []).map(entry => {
+        if (entry.id !== card.id) return entry;
+        const updated = { ...entry, balanceOwed: nextOwedCents / 100 };
+        if (nextNonReserved > 0) updated.nonReservedBalance = nextNonReserved / 100;
+        else delete updated.nonReservedBalance;
+        return updated;
+      });
     }
-    const finalCents = Math.round(parsed.balance * 100) + refundCents;
-    if (!Number.isSafeInteger(finalCents)) {
-      return { ok: false, error: "The refunded wallet balance would be out of range.", data: prev };
+  } else {
+    refundAmount = current.deductedAmount ?? current.amount;
+    const refundCents = Math.round(refundAmount * 100);
+    if (typeof refundAmount !== "number" || !Number.isFinite(refundAmount) ||
+        refundAmount < 0 || !Number.isSafeInteger(refundCents) ||
+        Math.abs(refundAmount * 100 - refundCents) > 1e-6) {
+      return { ok: false, error: "The recorded expense debit is invalid.", data: prev };
     }
-    nextWallets[current.wallet] = finalCents / 100;
+
+    if (refundCents > 0) {
+      if (!current.wallet) {
+        return { ok: false, error: "The original expense wallet is unavailable.", data: prev };
+      }
+      const parsed = parseWalletBalance(nextWallets[current.wallet]);
+      if (!parsed.isValid) {
+        return { ok: false, error: "Original wallet has an invalid balance.", data: prev };
+      }
+      const finalCents = Math.round(parsed.balance * 100) + refundCents;
+      if (!Number.isSafeInteger(finalCents)) {
+        return { ok: false, error: "The refunded wallet balance would be out of range.", data: prev };
+      }
+      nextWallets[current.wallet] = finalCents / 100;
+    }
   }
 
   const linkedReceivable = current.linkedReceivableId
@@ -227,6 +294,7 @@ export function applyExpenseDelete(
         receivables: removableReceivable
           ? (prev.library.receivables || []).filter(r => r.id !== removableReceivable.id)
           : prev.library.receivables || [],
+        ...(nextCreditCards !== undefined ? { creditCards: nextCreditCards } : {}),
       },
       updatedAt: Date.now(),
     },
@@ -301,18 +369,26 @@ export function useExpenseActions({
       const amount = parseFloat(form.amount);
       if (!form.merchant || isNaN(amount) || amount <= 0) return;
 
-      const routing = resolveWalletRoutingOrReject(form.wallet, globalData.settings, globalData.wallets);
-      if (!routing.ok) {
-        onError("⚠️ " + routing.message);
-        return;
-      }
-      const walletId = routing.walletId;
-
-      if (!form.alreadyInBalance) {
-        const currentBal = getSafeWalletBalance(globalData.wallets?.[walletId], 0);
-        if (!hasSufficientWalletBalance(currentBal, amount)) {
-          onError(insufficientExpenseBalanceMessage(globalData, walletId, currentBal, amount));
+      const targetCard = findCreditCard(globalData, form.wallet);
+      if (targetCard) {
+        if (targetCard.archived) {
+          onError(`⚠️ Selected card "${targetCard.label}" is archived. Please select an active card or wallet.`);
           return;
+        }
+      } else {
+        const routing = resolveWalletRoutingOrReject(form.wallet, globalData.settings, globalData.wallets);
+        if (!routing.ok) {
+          onError("⚠️ " + routing.message);
+          return;
+        }
+        const walletId = routing.walletId;
+
+        if (!form.alreadyInBalance) {
+          const currentBal = getSafeWalletBalance(globalData.wallets?.[walletId], 0);
+          if (!hasSufficientWalletBalance(currentBal, amount)) {
+            onError(insufficientExpenseBalanceMessage(globalData, walletId, currentBal, amount));
+            return;
+          }
         }
       }
 
@@ -329,9 +405,13 @@ export function useExpenseActions({
       const budgetWarning = getExpenseBudgetWarningMessage(outcome.data, form.date, form.category);
       const baseToast = outcome.createdReceivable
         ? `Logged ${getCurrencySymbol()}${amount} & created ${formatMoney(outcome.createdReceivable.amount)} reimbursement inflow`
-        : form.alreadyInBalance
-          ? `Logged ${getCurrencySymbol()}${amount} (wallet balance unchanged)`
-          : `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
+        : targetCard
+          ? form.alreadyInBalance
+            ? `Logged ${getCurrencySymbol()}${amount} (${targetCard.label} balance unchanged)`
+            : `Logged ${getCurrencySymbol()}${amount} on ${targetCard.label}`
+          : form.alreadyInBalance
+            ? `Logged ${getCurrencySymbol()}${amount} (wallet balance unchanged)`
+            : `Logged ${getCurrencySymbol()}${amount} & deducted from wallet`;
       showExpenseChange(
         budgetWarning ? `${baseToast} · ${budgetWarning}` : baseToast,
         outcome.change
@@ -345,7 +425,13 @@ export function useExpenseActions({
   const handleDeleteExpense = useCallback(
     (exp: Expense) => {
       const expectedRevision = globalData.expenseRevisions?.[exp.id] ?? null;
-      const refundAmount = exp.deductedAmount ?? exp.amount;
+      const isCardExpense = Boolean(exp.creditCardId);
+      const refundAmount = isCardExpense
+        ? (exp.creditChargedAmount ?? exp.amount)
+        : (exp.deductedAmount ?? exp.amount);
+      const cardLabel = isCardExpense
+        ? (findCreditCard(globalData, exp.creditCardId)?.label || "card")
+        : "";
 
       const hasUncollectedLinkedInflow = Boolean(
         exp.linkedReceivableId &&
@@ -353,13 +439,21 @@ export function useExpenseActions({
           !hasReceivableCollectionActivity(globalData, exp.linkedReceivableId)
       );
 
-      const confirmMsg = refundAmount > 0
-        ? hasUncollectedLinkedInflow
-          ? `Delete ${exp.merchant}, refund ${getCurrencySymbol()}${refundAmount} to your wallet, and remove its uncollected reimbursement inflow?`
-          : `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
-        : hasUncollectedLinkedInflow
-          ? `Delete ${exp.merchant} and remove its uncollected reimbursement inflow? (Your wallet balance won't change.)`
-          : `Delete ${exp.merchant}? (Your wallet balance won't change.)`;
+      const confirmMsg = isCardExpense
+        ? refundAmount > 0
+          ? hasUncollectedLinkedInflow
+            ? `Delete ${exp.merchant}, reduce ${cardLabel} balance by ${getCurrencySymbol()}${refundAmount}, and remove its uncollected reimbursement inflow?`
+            : `Delete ${exp.merchant} and reduce ${cardLabel} balance by ${getCurrencySymbol()}${refundAmount}?`
+          : hasUncollectedLinkedInflow
+            ? `Delete ${exp.merchant} and remove its uncollected reimbursement inflow? (${cardLabel} balance won't change.)`
+            : `Delete ${exp.merchant}? (${cardLabel} balance won't change.)`
+        : refundAmount > 0
+          ? hasUncollectedLinkedInflow
+            ? `Delete ${exp.merchant}, refund ${getCurrencySymbol()}${refundAmount} to your wallet, and remove its uncollected reimbursement inflow?`
+            : `Delete ${exp.merchant} and refund ${getCurrencySymbol()}${refundAmount} back to your wallet?`
+          : hasUncollectedLinkedInflow
+            ? `Delete ${exp.merchant} and remove its uncollected reimbursement inflow? (Your wallet balance won't change.)`
+            : `Delete ${exp.merchant}? (Your wallet balance won't change.)`;
 
       if (!confirm(confirmMsg)) {
         return;
@@ -375,7 +469,11 @@ export function useExpenseActions({
       }
 
       showExpenseChange(
-        refundAmount > 0 ? "Expense deleted and refunded." : "Expense deleted.",
+        refundAmount > 0
+          ? isCardExpense
+            ? "Expense deleted and card balance updated."
+            : "Expense deleted and refunded."
+          : "Expense deleted.",
         outcome.change
       );
     },

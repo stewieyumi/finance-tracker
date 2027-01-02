@@ -75,6 +75,7 @@ export function hasSubstantiveGuestData(data: UnifiedFinanceData | null | undefi
   if ((data.library?.expenses?.length ?? 0) > 0) return true;
   if ((data.library?.shoots?.length ?? 0) > 0) return true;
   if ((data.library?.manualTransactions?.length ?? 0) > 0) return true;
+  if ((data.library?.creditCards?.length ?? 0) > 0) return true;
   if (Object.keys(data.logs ?? {}).length > 0) return true;
   if (Object.values(data.wallets ?? {}).some(v => typeof v === "number" && v !== 0)) return true;
   return false;

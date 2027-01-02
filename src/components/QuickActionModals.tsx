@@ -15,6 +15,7 @@ import {
 import { getLocalDateKey, getMonthKey, isValidDateKey, isValidTwiceMonthlySchedule, parseMonthKey } from "../utils/dateHelpers";
 import { formatMoney, getCurrencySymbol, roundMoney } from "../utils/currency";
 import { getDefaultExpenseWalletId, parseWalletBalance } from "../utils/financeHelpers";
+import { computeCreditCardTotals, getActiveCreditCards, getAllCreditCards } from "../utils/creditCards";
 import { readFrequentExpenses } from "../utils/frequentExpenses";
 import { findPossibleDuplicateExpense, readReceiptDraft } from "../utils/receiptDraft";
 import { inferKnownExpenseCategory } from "../utils/notesImport";
@@ -63,6 +64,7 @@ export interface QuickActionModalsProps {
     startMonth: string;
     endMonth: string;
     wallet?: string;
+    linkedCreditCardId?: string;
     monthlyOverrides?: Record<string, number>;
   }) => Bill | null;
   onToggleBillStatus: (bill: BillViewModel, skipWalletMutation?: boolean) => void;
@@ -156,8 +158,15 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
   });
 
   const customWallets = globalData.settings?.customWallets || [];
-  const selectedWalletBalance = form.wallet ? parseWalletBalance(globalData.wallets?.[form.wallet]) : undefined;
+  const activeCreditCards = getActiveCreditCards(globalData);
   const today = getLocalToday();
+  const [fallbackMonth] = useState(() => getMonthKey(new Date()));
+  const creditCardTotals = useMemo(
+    () => computeCreditCardTotals(globalData, fallbackMonth),
+    [globalData, fallbackMonth]
+  );
+  const selectedCreditSummary = creditCardTotals.cards.find(item => item.card.id === form.wallet);
+  const selectedWalletBalance = !selectedCreditSummary && form.wallet ? parseWalletBalance(globalData.wallets?.[form.wallet]) : undefined;
   const frequentExpenses = useMemo(() => readFrequentExpenses(globalData, today), [globalData, today]);
   const duplicate = findPossibleDuplicateExpense(globalData.library?.expenses || [], form);
 
@@ -369,7 +378,10 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                   <p className="mt-1 text-xs text-muted">Tap to fill, then review before saving.</p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     {frequentExpenses.map(expense => {
-                      const walletLabel = customWallets.find(wallet => wallet.id === expense.wallet)?.label || expense.wallet;
+                      const walletLabel =
+                        customWallets.find(wallet => wallet.id === expense.wallet)?.label ||
+                        getAllCreditCards(globalData).find(card => card.id === expense.wallet)?.label ||
+                        expense.wallet;
                       return (
                         <button
                           key={expense.key}
@@ -495,7 +507,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                 </div>
                 <div className="col-span-2 min-w-0">
                   <label htmlFor={`${formId}-wallet`} className="mb-1 block text-[10px] font-semibold uppercase text-faint">
-                    Deduct From
+                    {activeCreditCards.length > 0 ? "Pay With" : "Deduct From"}
                   </label>
                   <select
                     id={`${formId}-wallet`}
@@ -507,16 +519,38 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
                     }}
                     className="box-border min-h-11 w-full min-w-0 rounded-xl border border-strong bg-surface-input px-2 py-2.5 text-[11px] font-semibold uppercase text-primary"
                   >
-                    {customWallets.map(w => (
-                      <option key={w.id} value={w.id}>{w.label}</option>
-                    ))}
+                    {activeCreditCards.length > 0 ? (
+                      <>
+                        <optgroup label="Cash & Wallets">
+                          {customWallets.map(w => (
+                            <option key={w.id} value={w.id}>{w.label}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Credit Cards & Pay-Later">
+                          {activeCreditCards.map(c => (
+                            <option key={c.id} value={c.id}>{c.label}</option>
+                          ))}
+                        </optgroup>
+                      </>
+                    ) : (
+                      customWallets.map(w => (
+                        <option key={w.id} value={w.id}>{w.label}</option>
+                      ))
+                    )}
                   </select>
-                  <p id={`${formId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">
-                    Current balance:{" "}
-                    <span className="privacy-blur font-mono font-semibold">
-                      {selectedWalletBalance?.isValid ? formatMoney(selectedWalletBalance.balance) : "Unavailable"}
-                    </span>
-                  </p>
+                  {selectedCreditSummary ? (
+                    <p id={`${formId}-wallet-balance`} aria-live="polite" className={`mt-1 text-xs ${Number(form.amount) > selectedCreditSummary.availableCredit && !form.alreadyInBalance ? "text-warning" : "text-muted"}`}>
+                      Owed <span className="privacy-blur font-mono font-semibold">{formatMoney(selectedCreditSummary.balanceOwed)}</span> · Avail <span className="privacy-blur font-mono font-semibold">{formatMoney(selectedCreditSummary.availableCredit)}</span>
+                      {!form.alreadyInBalance ? " · Reserves from Safe to Spend" : ""}
+                    </p>
+                  ) : (
+                    <p id={`${formId}-wallet-balance`} aria-live="polite" className="mt-1 text-xs text-muted">
+                      Current balance:{" "}
+                      <span className="privacy-blur font-mono font-semibold">
+                        {selectedWalletBalance?.isValid ? formatMoney(selectedWalletBalance.balance) : "Unavailable"}
+                      </span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -556,7 +590,7 @@ const QuickExpenseModal: React.FC<QuickExpenseModalProps> = ({
 
               <button type="submit" className={`${entryDialogStyles.primary} w-full`}>
                 <CheckCircle2 size={16} aria-hidden="true" />
-                Save Expense
+                {selectedCreditSummary && !form.alreadyInBalance ? "Save on Card" : "Save Expense"}
               </button>
             </fieldset>
           </form>
@@ -638,6 +672,9 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
       startMonth: newBill.startMonth,
       endMonth: newBill.endMonth,
       wallet: newBill.wallet,
+      ...(newBill.type === "Loan / Installment" && newBill.linkedCreditCardId
+        ? { linkedCreditCardId: newBill.linkedCreditCardId }
+        : {}),
       ...(newBill.type === "Loan / Installment" && newBill.monthlyOverrides && Object.keys(newBill.monthlyOverrides).length > 0
         ? { monthlyOverrides: newBill.monthlyOverrides }
         : {}),
@@ -652,6 +689,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
       startMonth: selectedMonth,
       endMonth: selectedMonth,
       wallet: defaultWallet,
+      linkedCreditCardId: "",
       monthlyOverrides: undefined,
     });
 
@@ -753,6 +791,7 @@ export const QuickActionModals: React.FC<QuickActionModalsProps> = ({
         newBill={newBill}
         setNewBill={setNewBill}
         customWallets={customWallets}
+        creditCards={globalData.library?.creditCards}
         onSubmit={handleBillSubmit}
         onCancel={onClose}
       />

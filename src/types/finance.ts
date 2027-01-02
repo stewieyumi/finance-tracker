@@ -1,4 +1,24 @@
-export type BillType = "Bill" | "Subscription" | "Loan / Installment";
+export type BillType = "Bill" | "Subscription" | "Loan / Installment" | "Credit Card";
+export type CreditCardKind = "credit_card" | "pay_later";
+export type CreditStartingBalanceMode = "pay_in_full" | "pay_over_time";
+
+export interface CreditCardAccount {
+  id: string;
+  label: string;
+  kind: CreditCardKind;
+  /** Total credit limit for this card or Pay-Later line (> 0). */
+  creditLimit: number;
+  /** Regular balance owed from swipes and carried-over balance (excludes future linked installment principal). */
+  balanceOwed: number;
+  /** Portion of balanceOwed being paid gradually (not reserved from Safe to Spend). */
+  nonReservedBalance?: number;
+  /** Optional statement cut-off day of month (1-31). */
+  statementDay?: number;
+  /** Optional payment due day of month (1-31). */
+  dueDay?: number;
+  color?: string;
+  archived?: boolean;
+}
 export type ReceivableFrequency = "By Date" | "Monthly" | "Bi-monthly" | "No Specific Date";
 export type ReceivableCategory = string;
 
@@ -24,6 +44,10 @@ export interface ManualTransaction {
   date: string;
   wallet?: string;
   destinationWallet?: string;
+  /** Present when this transfer pays a credit card / Pay-Later account. */
+  destinationCreditCardId?: string;
+  /** Portion of a card payment that reduced nonReservedBalance (for exact reversal). */
+  cardNonReservedDelta?: number;
   /** Separate charge on the source wallet; principal amount remains unchanged. */
   transferFee?: number;
   category?: string;
@@ -39,6 +63,10 @@ export interface Expense {
   merchant: string;
   amount: number;
   deductedAmount?: number;
+  /** Present when this expense was charged to a Credit Card or Pay-Later account. */
+  creditCardId?: string;
+  /** Amount added to the credit card's balanceOwed (0 when logged as already reflected in balance). */
+  creditChargedAmount?: number;
   category: ExpenseCategory | string;
   wallet: string;
   date: string;
@@ -57,6 +85,8 @@ export interface Bill {
   dueDay: string;
   type: BillType;
   wallet?: string;
+  /** Optional Credit Card / Pay-Later account whose credit limit holds this Loan / Installment. */
+  linkedCreditCardId?: string;
   startMonth?: string;
   endMonth?: string;
 }
@@ -329,7 +359,8 @@ export interface UnifiedFinanceData {
     archivedReceivables?: Receivable[];
     shoots: Shoot[];
     expenses?: Expense[];
-  manualTransactions?: ManualTransaction[];
+    manualTransactions?: ManualTransaction[];
+    creditCards?: CreditCardAccount[];
   };
   logs: {
     [monthKey: string]: MonthLog;
@@ -355,6 +386,7 @@ export interface EditFormData {
   status?: ShootStatus;
   startMonth?: string;
   endMonth?: string;
+  linkedCreditCardId?: string;
   linkedShootId?: string;
   paid?: boolean;
   completed?: boolean;

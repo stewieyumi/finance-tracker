@@ -10,6 +10,7 @@ import {
   calculateMonthlyDepositNeeded
 } from "../utils/financialAnalytics";
 import { readDebtPeriodBreakdown, reconcileDebt } from "../utils/debtReconciliation";
+import { computeCreditCardTotals } from "../utils/creditCards";
 import { readBudgetSpending } from "../utils/budgeting";
 import { normalizeGoalMonths, readGoalProgress, readSavingsGoalProgress } from "../utils/goalProgress";
 import { formatMoney } from "../utils/currency";
@@ -63,7 +64,8 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
   const [now] = useState(() => new Date());
 
   const savingsTotals = walletSavingsTotals(globalData);
-  const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments);
+  const cardReserve = computeCreditCardTotals(globalData, selectedMonth).totalCardReserve;
+  const safeToSpend = calculateSafeToSpend(savingsTotals.available, totalUnpaidCommitments + cardReserve);
   const currentMonthDate = parseMonthKey(selectedMonth);
   const isCurrentActiveMonth = now.getFullYear() === currentMonthDate.getFullYear() && now.getMonth() === currentMonthDate.getMonth();
   const totalDaysInMonth = new Date(currentMonthDate.getFullYear(), currentMonthDate.getMonth() + 1, 0).getDate();
@@ -196,7 +198,9 @@ export const FinancialAnalyticsModal: React.FC<FinancialAnalyticsModalProps> = (
                 {formatMoney(safeToSpend)}
               </div>
               <div className="text-[10px] text-faint mt-1 font-mono">
-                Cash after savings minus all remaining unpaid commitments
+                {cardReserve > 0
+                  ? `Cash after savings minus commitments & ${formatMoney(cardReserve)} in card swipes`
+                  : "Cash after savings minus all remaining unpaid commitments"}
               </div>
             </div>
 

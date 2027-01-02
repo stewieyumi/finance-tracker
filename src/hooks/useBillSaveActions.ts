@@ -174,13 +174,23 @@ export function applyBillEdit(
   } else {
     nextBills = prev.library.bills.map(item => {
       if (item.id !== editingId) return item;
+      const nextType = editForm.type ?? item.type;
+      const rawLinkedCardId =
+        editForm.linkedCreditCardId !== undefined
+          ? editForm.linkedCreditCardId
+          : item.linkedCreditCardId;
+      const nextLinkedCardId =
+        nextType === "Loan / Installment" && typeof rawLinkedCardId === "string" && rawLinkedCardId.trim() !== ""
+          ? rawLinkedCardId.trim()
+          : undefined;
       const updatedBill: Bill = {
         id: item.id,
         name: String(editForm.name ?? item.name).trim(),
         amount: inputAmount,
         dueDay: String(editForm.dueDay ?? item.dueDay),
-        type: editForm.type ?? item.type,
+        type: nextType,
         wallet: nextWallet ?? item.wallet,
+        ...(nextLinkedCardId ? { linkedCreditCardId: nextLinkedCardId } : {}),
         startMonth: String(editForm.startMonth ?? item.startMonth ?? ""),
         endMonth: String(editForm.endMonth ?? item.endMonth ?? ""),
       };

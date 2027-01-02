@@ -113,6 +113,7 @@ const hasActiveWallet = (data: UnifiedFinanceData, id?: string): id is string =>
 const resolveWalletLabel = (data: UnifiedFinanceData, id?: string): string =>
   data.settings?.customWallets?.find(wallet => wallet.id === id)?.label ??
   data.settings?.archivedWallets?.find(wallet => wallet.id === id)?.label ??
+  data.library?.creditCards?.find(card => card.id === id)?.label ??
   data.settings?.walletLabels?.[id || ''] ??
   id ??
   'wallet';
@@ -172,6 +173,9 @@ export const applyLedgerSave = (
     oldTx = existingTxs.find(t => t.id === input.editingId);
     if (!oldTx) {
       return { ok: false, data, error: 'This transaction no longer exists.' };
+    }
+    if (oldTx.destinationCreditCardId) {
+      return { ok: false, data, error: 'Delete and re-record card payments from Wallets → Pay Card.' };
     }
     if (
       input.expectedOldTx !== undefined &&
@@ -334,15 +338,17 @@ export const applyLedgerDelete = (
   }
 
   const nextWallets = { ...data.wallets };
+  let nextCreditCards = data.library?.creditCards;
   if (currentTx.postingMode !== 'history-only') {
     const cents = toValidCents(currentTx.amount);
     const fee = feeCents(currentTx.transferFee);
     if (cents === null || fee === null || (currentTx.type !== 'transfer' && fee !== 0) || !Number.isSafeInteger(cents + fee)) {
       return { ok: false, data, error: 'The transaction amount is invalid.' };
     }
+    const isCardPayment = currentTx.type === 'transfer' && Boolean(currentTx.destinationCreditCardId);
     if (
       !hasReversibleWallet(data, currentTx.wallet) ||
-      (currentTx.type === 'transfer' && !hasReversibleWallet(data, currentTx.destinationWallet))
+      (currentTx.type === 'transfer' && !isCardPayment && !hasReversibleWallet(data, currentTx.destinationWallet))
     ) {
       return { ok: false, data, error: 'The original transaction wallet is unavailable.' };
     }
@@ -357,7 +363,32 @@ export const applyLedgerDelete = (
       addDelta(currentTx.wallet, cents);
     } else if (currentTx.type === 'transfer') {
       addDelta(currentTx.wallet, cents + fee);
-      addDelta(currentTx.destinationWallet!, -cents);
+      if (isCardPayment) {
+        const card = (data.library?.creditCards ?? []).find(c => c.id === currentTx.destinationCreditCardId);
+        if (!card) {
+          return { ok: false, data, error: 'The original credit card is unavailable.' };
+        }
+        const currentCardOwed = Math.round(card.balanceOwed * 100);
+        if (!Number.isFinite(card.balanceOwed) || !Number.isSafeInteger(currentCardOwed + cents)) {
+          return { ok: false, data, error: 'Card balance is out of range.' };
+        }
+        const nextCardOwed = currentCardOwed + cents;
+        const currentNonReserved = Math.round((card.nonReservedBalance ?? 0) * 100);
+        const restoredNonReservedDelta =
+          typeof currentTx.cardNonReservedDelta === 'number' && Number.isFinite(currentTx.cardNonReservedDelta) && currentTx.cardNonReservedDelta > 0
+            ? Math.round(currentTx.cardNonReservedDelta * 100)
+            : 0;
+        const nextNonReserved = Math.min(nextCardOwed, currentNonReserved + restoredNonReservedDelta);
+        nextCreditCards = (data.library?.creditCards ?? []).map(entry => {
+          if (entry.id !== card.id) return entry;
+          const updated = { ...entry, balanceOwed: nextCardOwed / 100 };
+          if (nextNonReserved > 0) updated.nonReservedBalance = nextNonReserved / 100;
+          else delete updated.nonReservedBalance;
+          return updated;
+        });
+      } else {
+        addDelta(currentTx.destinationWallet!, -cents);
+      }
     }
 
     for (const [walletId, deltaCents] of deltas.entries()) {
@@ -393,6 +424,7 @@ export const applyLedgerDelete = (
       library: {
         ...data.library,
         manualTransactions: existingTxs.filter(t => t.id !== input.id),
+        ...(nextCreditCards !== undefined ? { creditCards: nextCreditCards } : {}),
       },
       updatedAt: Math.max(now, prevUpdatedAt),
     },
@@ -635,15 +667,17 @@ export const HistoricalLedgerModal: React.FC<Props> = ({
                       </div>
                       {tx.type === 'transfer' && !!tx.transferFee && <span className="privacy-blur text-[10px] text-muted">Fee: {formatMoney(tx.transferFee)}</span>}
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Edit ${tx.title}`}
-                          title="Edit transaction"
-                          onClick={() => openEdit(tx)}
-                          className="grid min-h-9 min-w-9 place-items-center text-faint hover:text-amber-400 rounded-lg hover:bg-amber-500/10 transition"
-                        >
-                          <Edit2 size={14} aria-hidden="true" />
-                        </button>
+                        {!tx.destinationCreditCardId && (
+                          <button
+                            type="button"
+                            aria-label={`Edit ${tx.title}`}
+                            title="Edit transaction"
+                            onClick={() => openEdit(tx)}
+                            className="grid min-h-9 min-w-9 place-items-center text-faint hover:text-amber-400 rounded-lg hover:bg-amber-500/10 transition"
+                          >
+                            <Edit2 size={14} aria-hidden="true" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={`Delete ${tx.title}`}
