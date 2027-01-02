@@ -16,11 +16,13 @@ import {
   ArrowDownLeft,
   CheckCircle2,
   BarChart3,
+  Share2,
 } from "lucide-react";
 import type { MonthlyRecap } from "../utils/monthlyRecap";
 import { formatMoney } from "../utils/currency";
 import { Modal } from "./ui/Modal";
 import { CategorySpendingBreakdown } from "./CategorySpendingBreakdown";
+import { RecapShareModal } from "./RecapShareModal";
 
 interface MonthlyRecapModalProps {
   isOpen: boolean;
@@ -32,7 +34,7 @@ interface MonthlyRecapModalProps {
   reminderText?: string;
 }
 
-type RecapDetailView = "gigs" | "merchants" | "spendingDay" | null;
+type RecapDetailView = "gigs" | "merchants" | "spendingDay" | "share" | null;
 
 function formatShortDate(dateStr: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
@@ -143,14 +145,26 @@ export const MonthlyRecapModal: React.FC<MonthlyRecapModalProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleCloseAll}
-              aria-label={`Close ${recap.month} recap`}
-              className="grid min-h-9 min-w-9 shrink-0 place-items-center rounded-full text-faint hover:bg-fill hover:text-strong transition"
-            >
-              <X size={18} />
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setActiveDetail("share")}
+                aria-label={`Share ${recap.month} recap to story`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-fill px-3 text-xs font-semibold text-primary hover:bg-fill-strong transition"
+              >
+                <Share2 size={13} className="text-blue-400" aria-hidden="true" />
+                <span>Share</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseAll}
+                aria-label={`Close ${recap.month} recap`}
+                className="grid min-h-9 min-w-9 shrink-0 place-items-center rounded-full text-faint hover:bg-fill hover:text-strong transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </header>
 
           {/* Scrollable Content */}
@@ -795,6 +809,11 @@ export const MonthlyRecapModal: React.FC<MonthlyRecapModalProps> = ({
           </footer>
         </div>
       </Modal>
+      <RecapShareModal
+        isOpen={activeDetail === "share"}
+        recap={recap}
+        onClose={() => setActiveDetail(null)}
+      />
     </>
   );
 };
